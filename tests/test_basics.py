@@ -203,7 +203,7 @@ def test_wrapped_propagator():
     If the wrapping and transfer corrections are implemented correctly, the results should be the same
     up to the difference in scaling factor.
     """
-    # n_size = (128, 100, 93)
+    # n_size = (128, 100, 93, 1)
     n_size = (3 * 32 * 1024, 1, 1)
     n_boundary = 16
     domain_single = construct_domain(n_size, n_domains=None, n_boundary=n_boundary, periodic=(True, True, True))

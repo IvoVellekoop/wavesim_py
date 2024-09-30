@@ -30,11 +30,11 @@ if is_supported_platform():
     torch.cuda.memory._record_memory_history(True, trace_alloc_max_entries=100000, 
                                              trace_alloc_record_context=True)
 else:
-    print("This functionality is not supported on your platform.")
-    # On Windows, gives "RuntimeError: record_context_cpp is not support on non-linux non-x86_64 platforms"
+    print(f"Pytorch emory snapshot functionality is not supported on {platform.system()} (non-linux non-x86_64 platforms).")
+    # On Windows, gives "RuntimeError: record_context_cpp is not supported on non-linux non-x86_64 platforms"
 
 # generate a refractive index map
-sim_size = 200 * np.array([1, 2, 2])  # Simulation size in micrometers
+sim_size = 50 * np.array([1, 2, 2])  # Simulation size in micrometers
 wavelength = 1.
 pixel_size = 0.25
 boundary_widths = 20
@@ -52,8 +52,8 @@ print(f"Size of n: {n_size}")
 print(f"Size of n in GB: {n.nbytes / (1024**3):.2f}")
 assert n.imag.min() >= 0, 'Imaginary part of n is negative'
 
-# add boundary conditions and return permittivity (n²) and boundary_widths in format (ax0, ax1, ax2)
-n, boundary_array = preprocess(n, boundary_widths)
+# return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
+n, boundary_array = preprocess(n**2, boundary_widths)  # permittivity is n², but uses the same variable n
 assert n.imag.min() >= 0, 'Imaginary part of n² is negative'
 
 # set up source, with size same as n + 2*boundary_widths, and a point source at the center of the domain
@@ -64,6 +64,7 @@ values = torch.tensor([1.0])  # Amplitude: 1
 n_ext = tuple(np.array(n_size) + 2*boundary_array)
 source = torch.sparse_coo_tensor(indices, values, n_ext, dtype=torch.complex64)
 
+# Set up the domain operators (HelmholtzDomain() or MultiDomain() depending on number of domains)
 # # 1-domain, periodic boundaries (without wrapping correction)
 # periodic = (True, True, True)  # periodic boundaries, wrapped field.
 # n_domains = (1, 1, 1)  # number of domains in each direction
@@ -78,9 +79,8 @@ periodic = tuple(periodic)
 domain = MultiDomain(permittivity=n, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size,
                      n_domains=n_domains)
 
-
+# Run the wavesim iteration and get the computed field
 start = time()
-# Field u and state object with information about the run
 u, iterations, residual_norm = run_algorithm(domain, source, max_iterations=5)
 end = time() - start
 print(f'\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}')

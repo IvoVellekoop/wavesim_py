@@ -30,7 +30,7 @@ class MultiDomain(Domain):
             n_domains: number of domains to split the simulation into.
                 the domain size is not divisible by n_domains, the last domain will be slightly smaller than the other
                 ones. In the future, the domain size may be adjusted to have an efficient fourier transform.
-                is (1,1,1), no domain decomposition.
+                is (1, 1, 1), no domain decomposition.
             n_boundary: Number of points used in the wrapping and domain transfer correction. Default is 8.
             device: 'cpu' to use the cpu, 'cuda' to distribute the simulation over all available cuda devices, 'cuda:x'
                 to use a specific cuda device, a list of strings, e.g., ['cuda:0', 'cuda:1'] to distribute the
@@ -137,6 +137,9 @@ class MultiDomain(Domain):
         """ Get the field in the specified slot, this gathers the fields from all subdomains and puts them in
         one big array
 
+        :param slot: slot to get the data from
+        :param copy: if True, returns a copy of the data. Otherwise, may return the original data possible.
+                      Note that this data may be overwritten by the next call to domain.
         :param device: device on which to store the data. Defaults to the primary device
         """
         domain_data = list_to_array([domain.get(slot) for domain in self.domains.flat], 1).reshape(self.domains.shape)

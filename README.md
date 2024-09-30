@@ -6,12 +6,12 @@
 
 ## What is Wavesim?
 
-Wavesim is a tool to simulate the propagation of waves in complex, inhomogeneous structures. Whereas most available solvers use the popular finite difference time domain (FDTD) method [[1](#id13), [2](#id14), [3](#id10), [4](#id7)], Wavesim is based on the Modified Born Series approach [[5](#id11)]. This method has lower memory requirements, no numerical dispersion, and is faster as compared to FDTD. For more information (and to participate in the forum for discussions, queries, and requests), please visit our website [www.wavesim.org](https://www.wavesim.org/).
+Wavesim is a tool to simulate the propagation of waves in complex, inhomogeneous structures. Whereas most available solvers use the popular finite difference time domain (FDTD) method [[1](#id18), [2](#id14), [3](#id9), [4](#id8)], Wavesim is based on the Modified Born Series approach [[5](#id10)]. This method has lower memory requirements, no numerical dispersion, and is faster as compared to FDTD. For more information (and to participate in the forum for discussions, queries, and requests), please visit our website [www.wavesim.org](https://www.wavesim.org/).
 
 * If you use Wavesim and publish your work, please cite:
-  > [[5](#id11)] [Osnabrugge, G., Leedumrongwatthanakun, S., & Vellekoop, I. M. (2016). A convergent Born series for solving the inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of computational physics, 322*, 113-124.](https://doi.org/10.1016/j.jcp.2016.06.034)
+  > [[5](#id10)] [Osnabrugge, G., Leedumrongwatthanakun, S., & Vellekoop, I. M. (2016). A convergent Born series for solving the inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of computational physics, 322*, 113-124.](https://doi.org/10.1016/j.jcp.2016.06.034)
 
-  > [[6](#id12)] [Osnabrugge, G., Benedictus, M., & Vellekoop, I. M. (2021). Ultra-thin boundary layer for high-accuracy simulations of light propagation. *Optics express, 29*(2), 1649-1658.](https://doi.org/10.1364/OE.412833)
+  > [[6](#id11)] [Osnabrugge, G., Benedictus, M., & Vellekoop, I. M. (2021). Ultra-thin boundary layer for high-accuracy simulations of light propagation. *Optics express, 29*(2), 1649-1658.](https://doi.org/10.1364/OE.412833)
 
 ## Installation
 
@@ -41,7 +41,7 @@ Once the virtual environment is set up with all the required packages, you are r
 
 You can run the code with just three inputs:
 
-* `permittivity`, i.e. refractive index distribution squared (a 3-dimensional array on a regular grid),
+* `permittivity`, i.e. refractive index distribution squared (a 4-dimensional array on a regular grid),
 * `periodic`, a tuple of three booleans to indicate whether the domain is periodic in each dimension [`True`] or not [`False`], and
 * `source`, the same size as permittivity.
 
@@ -59,22 +59,24 @@ Compare 1D free-space propagation with analytic solution
 
 import torch
 import numpy as np
+from time import time
 import sys
 sys.path.append(".")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import run_algorithm  # to run the wavesim iteration
-from wavesim.utilities import preprocess, relative_error
-from __init__ import analytical_solution, plot
+from wavesim.utilities import analytical_solution, preprocess, relative_error
+from __init__ import plot
+
 
 # Parameters
 wavelength = 1.  # wavelength in micrometer (um)
-n_size = (256, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction)
-n = np.ones(n_size, dtype=np.complex64)  # refractive index map
-boundary_widths = 50  # width of the boundary in pixels
+n_size = (256, 1, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction)
+n = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index²) map
+boundary_widths = 16  # width of the boundary in pixels
 
-# add boundary conditions and return permittivity (n²) and boundary_widths in format (ax0, ax1, ax2)
-n, boundary_array = preprocess(n, boundary_widths)  # n is actually n², but uses the same variable
+# return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
+n, boundary_array = preprocess(n**2, boundary_widths)  # permittivity is n², but uses the same variable n
 
 # Source term. This way is more efficient than dense tensor
 indices = torch.tensor([[0 + boundary_array[i] for i, v in enumerate(n_size)]]).T  # Location: center of the domain
@@ -91,25 +93,28 @@ domain = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelengt
 # domain = MultiDomain(permittivity=n, periodic=periodic, wavelength=wavelength, n_domains=(3, 1, 1))
 
 # Run the wavesim iteration and get the computed field
-u_computed = run_algorithm(domain, source, max_iterations=2000)[0]
-u_computed = u_computed.squeeze()[boundary_widths:-boundary_widths]
+start = time()
+u_computed, iterations, residual_norm = run_algorithm(domain, source, max_iterations=2000)
+end = time() - start
+print(f'\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}')
+u_computed = u_computed.squeeze().cpu().numpy()[boundary_widths:-boundary_widths]
 u_ref = analytical_solution(n_size[0], domain.pixel_size, wavelength)
 
 # Compute relative error with respect to the analytical solution
-re = relative_error(u_computed.cpu().numpy(), u_ref)
+re = relative_error(u_computed, u_ref)
 print(f'Relative error: {re:.2e}')
 threshold = 1.e-3
 assert re < threshold, f"Relative error higher than {threshold}"
 
 # Plot the results
-plot(u_computed.cpu().numpy(), u_ref, re)
+plot(u_computed, u_ref, re)
 ```
 
 Apart from the inputs `permittivity`, `periodic`, and `source`, all other parameters have defaults. Details about these are given below (with the default values, if defined).
 
 Parameters in the `Domain` class: `HelmholtzDomain` or `MultiDomain`
 
-* `permittivity`: 3-dimensional array with refractive index-squared distribution in x, y, and z direction. To set up a 1 or 2-dimensional problem, leave the other dimension(s) as 1.
+* `permittivity`: 4-dimensional array with refractive index-squared distribution in x, y, and z direction, and a polarization dimension (unused in Helmholtz case). To set up a 1 or 2-dimensional problem, leave the other dimension(s) as 1.
 * `periodic`: indicates for each dimension whether the simulation is periodic (`True`) or not (`False`). For periodic dimensions, i.e., `periodic` `= [True, True, True]`, the field is wrapped around the domain.
 * `pixel_size` `:float = 0.25`: points per wavelength.
 * `wavelength` `:float = None`: wavelength: wavelength in micrometer (um). If not given, i.e. `None`, it is calculated as `1/pixel_size = 4 um`.
@@ -125,7 +130,7 @@ Parameters in the `Domain` class: `HelmholtzDomain` or `MultiDomain`
 Parameters in the `run_algorithm()` function
 
 * `domain`: the domain object created by HelmholtzDomain() or MultiDomain()
-* `source`: source term, a 3-dimensional array, with the same size as permittivity. Set up amplitude(s) at the desired location(s), following the same principle as permittivity for 1, 2, or 3-dimensional problems.
+* `source`: source term, a 4-dimensional array, with the same size as permittivity. Set up amplitude(s) at the desired location(s), following the same principle as permittivity for 1, 2, or 3-dimensional problems.
 * `alpha` `: float = 0.75`: relaxation parameter for the Richardson iteration
 * `max_iterations` `: int = 1000`: maximum number of iterations
 * `threshold` `: float = 1.e-6`: threshold for the residual norm for stopping the iteration
@@ -140,7 +145,7 @@ The authors declare no conflict of interest.
 
 ## References
 
-<a name="id13"></a>1
+<a name="id18"></a>1
 
 Kane Yee. Numerical solution of initial boundary value problems involving Maxwell's equations in isotropic media. *IEEE Transactions on Antennas and Propagation*, 14(3):302–307, 1966. [doi:10.1109/TAP.1966.1138693](https://doi.org/10.1109/TAP.1966.1138693).
 
@@ -148,18 +153,18 @@ Kane Yee. Numerical solution of initial boundary value problems involving Maxwel
 
 Allen Taflove and Susan C Hagnes. *Computational electrodynamics: The Finite-Difference Time-Domain Method*. Artech House, 1995.
 
-<a name="id10"></a>3
+<a name="id9"></a>3
 
 Ardavan F. Oskooi, David Roundy, Mihai Ibanescu, Peter Bermel, J.D. Joannopoulos, and Steven G. Johnson. MEEP: a flexible free-software package for electromagnetic simulations by the FDTD method. *Computer Physics Communications*, 181(3):687–702, 2010. [doi:10.1016/j.cpc.2009.11.008](https://doi.org/10.1016/j.cpc.2009.11.008).
 
-<a name="id7"></a>4
+<a name="id8"></a>4
 
 Majid Nabavi, M.H. Kamran Siddiqui, and Javad Dargahi. A new 9-point sixth-order accurate compact finite-difference method for the Helmholtz equation. *Journal of Sound and Vibration*, 307(3):972–982, 2007. [doi:10.1016/j.jsv.2007.06.070](https://doi.org/10.1016/j.jsv.2007.06.070).
 
-<a name="id11"></a>5
+<a name="id10"></a>5
 
 Gerwin Osnabrugge, Saroch Leedumrongwatthanakun, and Ivo M Vellekoop. A convergent Born series for solving the inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of computational physics*, 322:113–124, 2016. [doi:10.1016/j.jcp.2016.06.034](https://doi.org/10.1016/j.jcp.2016.06.034).
 
-<a name="id12"></a>6
+<a name="id11"></a>6
 
 Gerwin Osnabrugge, Maaike Benedictus, and Ivo M Vellekoop. Ultra-thin boundary layer for high-accuracy simulations of light propagation. *Optics express*, 29(2):1649–1658, 2021. [doi:10.1364/OE.412833](https://doi.org/10.1364/OE.412833).

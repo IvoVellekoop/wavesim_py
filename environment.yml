@@ -1,6 +1,5 @@
 name: wavesim
 channels:
-  - pytorch
   - nvidia
   - conda-forge
 dependencies:

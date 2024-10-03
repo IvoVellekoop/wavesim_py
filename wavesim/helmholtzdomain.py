@@ -1,7 +1,5 @@
-import torch
 from .domain import Domain
 from .utilities import is_zero
-from torch.cuda import empty_cache
 
 
 class HelmholtzDomain(Domain):

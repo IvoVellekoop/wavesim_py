@@ -1,4 +1,3 @@
-import torch
 import numpy as np
 from .domain import Domain
 from .helmholtzdomain import HelmholtzDomain
@@ -16,9 +15,7 @@ class MultiDomain(Domain):
                  pixel_size: float = 0.25,
                  wavelength: float = None,
                  n_domains: tuple[int, int, int] = (1, 1, 1),
-                 n_boundary: int = 8,
-                 device: str = None,
-                 debug: bool = False):
+                 n_boundary: int = 8):
         """ Takes input parameters for the HelmholtzBase class (and sets up the operators)
 
         Args:
@@ -32,11 +29,6 @@ class MultiDomain(Domain):
                 ones. In the future, the domain size may be adjusted to have an efficient fourier transform.
                 is (1, 1, 1), no domain decomposition.
             n_boundary: Number of points used in the wrapping and domain transfer correction. Default is 8.
-            device: 'cpu' to use the cpu, 'cuda' to distribute the simulation over all available cuda devices, 'cuda:x'
-                to use a specific cuda device, a list of strings, e.g., ['cuda:0', 'cuda:1'] to distribute the
-                simulation over these devices in a round-robin fashion, or None, which is equivalent to 'cuda' if
-                cuda devices are available, and 'cpu' if they are not.
-                todo: implement
             debug: set to True to return inverse_propagator_kernel as output
         """
 
@@ -74,7 +66,6 @@ class MultiDomain(Domain):
         subdomain_periodic = tuple([periodic[i] and n_domains[i] == 1 for i in range(3)])
         Vwrap = None
         for domain_index, p_domain in enumerate(p_domains.flat):
-            # p_domain = torch.tensor(p_domain, device=devices[domain_index % len(devices)])
             self.domains.flat[domain_index] = HelmholtzDomain(permittivity=p_domain.to(devices[domain_index %
                                                                                                len(devices)]),
                                                               pixel_size=pixel_size, wavelength=wavelength,
@@ -107,12 +98,6 @@ class MultiDomain(Domain):
         for domain in self.domains.flat:
             domain.initialize_scale(self.scale)
             empty_cache()  # free up memory before going to run_algorithm
-
-        # create an empty tensor to force the allocation of memory for the Vdot tensor
-        # always 8.1 MiB, irrespective of the domain size
-        for domain in self.domains.flat:
-            domain.empty_vdot = torch.empty((1024, 1036), dtype=domain._x[0].dtype, device=domain.device)
-            del domain.empty_vdot  # frees up the memory, but keeps the segment, so it can be re-used
 
     # Functions implementing the domain interface
     # add_source()
@@ -213,7 +198,7 @@ class MultiDomain(Domain):
                 tc_norm = [a for a in transfer_corrections if a is not None]
                 if tc_norm:
                     if domain.counter < 25:  # counter for the number of iterations with increasing norm
-                        tc_norm = max([torch.vdot(a.view(-1), a.view(-1)).item().real for a in tc_norm])
+                        tc_norm = max([math.vdot(a.view(-1), a.view(-1)).item().real for a in tc_norm])
 
                         if mnum == 0:  # first medium call in preconditioned iteration
                             domain.mnum0[1] = tc_norm

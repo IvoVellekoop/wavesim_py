@@ -1,4 +1,3 @@
-import torch
 from abc import ABCMeta, abstractmethod
 
 
@@ -89,7 +88,7 @@ class Domain(metaclass=ABCMeta):
     def coordinates_f(self, dim):
         """Returns the Fourier-space coordinates along the specified dimension"""
         shapes = [[-1, 1, 1], [1, -1, 1], [1, 1, -1]]
-        return (2 * torch.pi * torch.fft.fftfreq(self.shape[dim], self.pixel_size, device=self.device, 
+        return (2 * torch.pi * torch.fft.fftfreq(self.shape[dim], self.pixel_size, device=self.device,
                                                  dtype=torch.float64)).reshape(shapes[dim]).to(torch.complex64)
 
     def coordinates(self, dim, type: str = 'linear'):

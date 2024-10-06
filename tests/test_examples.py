@@ -1,6 +1,5 @@
 import pytest
 import os
-import torch
 import numpy as np
 from scipy.io import loadmat
 from scipy.signal.windows import gaussian, tukey

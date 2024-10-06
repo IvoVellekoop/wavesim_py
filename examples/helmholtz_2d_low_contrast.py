@@ -7,12 +7,12 @@ Compare with reference solution (matlab repo result).
 """
 
 import os
-import torch
 import numpy as np
 from time import time
 from scipy.io import loadmat
 from PIL.Image import BILINEAR, fromarray, open
 import sys
+
 sys.path.append(".")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
@@ -22,7 +22,6 @@ from __init__ import plot
 
 if os.path.basename(os.getcwd()) == 'examples':
     os.chdir('..')
-
 
 # Parameters
 n_water = 1.33
@@ -39,7 +38,7 @@ n = np.asarray(fromarray(n_im).resize((n_roi, n_roi), BILINEAR))  # Refractive i
 boundary_widths = 40  # Width of the boundary in pixels
 
 # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
-n, boundary_array = preprocess(n**2, boundary_widths)  # permittivity is n², but uses the same variable n
+n, boundary_array = preprocess(n ** 2, boundary_widths)  # permittivity is n², but uses the same variable n
 
 # Source term
 source = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), BILINEAR))
@@ -60,7 +59,7 @@ start = time()
 u_computed, iterations, residual_norm = run_algorithm(domain, source, max_iterations=10000)
 end = time() - start
 print(f'\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}')
-u_computed = u_computed.squeeze().cpu().numpy()[*([slice(boundary_widths, -boundary_widths)]*2)]
+u_computed = u_computed.squeeze().cpu().numpy()[*([slice(boundary_widths, -boundary_widths)] * 2)]
 
 # load dictionary of results from matlab wavesim/anysim for comparison and validation
 u_ref = np.squeeze(loadmat('examples/matlab_results.mat')['u2d_lc'])

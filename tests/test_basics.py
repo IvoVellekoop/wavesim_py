@@ -1,5 +1,5 @@
 import pytest
-import torch
+
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multidomain import MultiDomain
 from . import allclose, random_vector, random_refractive_index, dtype

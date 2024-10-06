@@ -1,5 +1,5 @@
 import pytest
-import torch
+
 from wavesim.utilities import partition, combine
 from . import allclose
 

@@ -14,7 +14,6 @@ The figure is saved as a PDF file.
 # import packages
 import os
 import sys
-import torch
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
@@ -48,7 +47,8 @@ def coordinates_f_sq(n_, pixel_size=0.25):
     :param n_: Number of points
     :param pixel_size: Pixel size. Defaults to 0.25.
     :return: Tensor containing the coordinates in the frequency domain """
-    return (2 * torch.pi * torch.fft.fftfreq(n_, pixel_size))**2
+    return (2 * torch.pi * torch.fft.fftfreq(n_, pixel_size)) ** 2
+
 
 # Define problem parameters
 boundary_widths = 0.
@@ -57,13 +57,14 @@ n_size = 40
 # Fast convolution of Laplacian with point source
 
 # Case 1: 1 domain
-d = int(n_size/2 - 1)  # 1 point before the center
+d = int(n_size / 2 - 1)  # 1 point before the center
 # Point source
 side = torch.zeros(n_size)
 side[d] = 1.0
 # Fast convolution result
-fc1 = (torch.fft.ifftn(coordinates_f_sq(n_size) 
-                       * torch.fft.fftn(side))).real.cpu().numpy()  # discard tiny imaginary part due to numerical errors
+fc1 = (torch.fft.ifftn(coordinates_f_sq(n_size)
+                       * torch.fft.fftn(
+    side))).real.cpu().numpy()  # discard tiny imaginary part due to numerical errors
 
 # Case 2: 2 domains. Fast convolution of Laplacian with point source over 1 subdomain
 # Point source
@@ -95,7 +96,7 @@ diff_ = normalize(diff_, -extremum, extremum, vmin, vmax)
 a_12 = normalize(a_12, -extremum, extremum, vmin, vmax)
 
 # Plot limits
-c = n_size//2  # center of the domain
+c = n_size // 2  # center of the domain
 
 # Plot
 fig = plt.figure(figsize=(12, 6), layout='constrained')
@@ -146,7 +147,7 @@ plt.close('all')
 # Print min and max a_12 values. min/max should be <<1% (for truncation to make sense)
 min_a_12 = a_12[0, -1]
 max_a_12 = a_12[-1, 0]
-percent = (min_a_12/max_a_12) * 100
+percent = (min_a_12 / max_a_12) * 100
 print(f'Wrapping artifact amplitudes: Min {min_a_12:.3f}, Max {max_a_12:.3f}')
 print(f'Min/Max of A_{12} = {percent:.2f} %')
 assert percent < 1, f"Min/Max of A_{12} ratio exceeds 1%: {percent:.2f} %"

@@ -1,5 +1,3 @@
-import torch
-
 dtype = torch.complex64
 
 

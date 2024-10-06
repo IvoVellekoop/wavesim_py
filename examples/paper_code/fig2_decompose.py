@@ -11,7 +11,6 @@ The figure is saved as a PDF file.
 # import packages
 import os
 import sys
-import torch
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams, colors
@@ -44,7 +43,7 @@ n_size = (40, 1, 1)
 # Random refractive index distribution
 torch.manual_seed(0)  # Set the random seed for reproducibility
 n = (torch.normal(mean=1.3, std=0.1, size=n_size, dtype=torch.float32)
-     + 1j * abs(torch.normal(mean=0.05, std=0.02, size=n_size, dtype=torch.float32)))**2
+     + 1j * abs(torch.normal(mean=0.05, std=0.02, size=n_size, dtype=torch.float32))) ** 2
 assert n.imag.min() >= 0, 'Imaginary part of n is negative'
 
 wavelength = 1.
@@ -56,20 +55,20 @@ boundary_widths = 100
 n_o, boundary_array = preprocess(n.numpy(), boundary_widths)
 assert n_o.imag.min() >= 0, 'Imaginary part of n_o is negative'
 
-domain_o = HelmholtzDomain(permittivity=n_o, periodic=periodic, wavelength=wavelength, 
+domain_o = HelmholtzDomain(permittivity=n_o, periodic=periodic, wavelength=wavelength,
                            pixel_size=pixel_size, debug=True)
 
-crop2roi = (slice(boundary_array[0], -boundary_array[0]), 
+crop2roi = (slice(boundary_array[0], -boundary_array[0]),
             slice(boundary_array[0], -boundary_array[0]))
 
 I = np.eye(np.prod(n_size), dtype=np.complex64)
 
 l_plus1_o = full_matrix(domain_operator(domain_o, 'inverse_propagator'))[crop2roi].cpu().numpy()  # L + I
-l_o = (l_plus1_o - I) / domain_o.scale - domain_o.shift.item()*I  # L = (L + I - I) / scaling
+l_o = (l_plus1_o - I) / domain_o.scale - domain_o.shift.item() * I  # L = (L + I - I) / scaling
 
 # Get matrices of A, L, and V operators decomposed into two domains
-domain_2 = MultiDomain(permittivity=n, periodic=(True, True, True), wavelength=wavelength, 
-                       pixel_size=pixel_size, n_domains=(2,1,1), debug=True, n_boundary=0)
+domain_2 = MultiDomain(permittivity=n, periodic=(True, True, True), wavelength=wavelength,
+                       pixel_size=pixel_size, n_domains=(2, 1, 1), debug=True, n_boundary=0)
 
 b_2 = full_matrix(domain_operator(domain_2, 'medium')).cpu().numpy()  # B = I - V
 l_plus1_2 = full_matrix(domain_operator(domain_2, 'inverse_propagator')).cpu().numpy()  # L + I
@@ -77,7 +76,7 @@ l_plus1_2 = full_matrix(domain_operator(domain_2, 'inverse_propagator')).cpu().n
 v_2 = I - b_2
 l_2 = l_plus1_2 - I
 
-l_o = (l_o + domain_2.shift.item()*I) * domain_2.scale
+l_o = (l_o + domain_2.shift.item() * I) * domain_2.scale
 
 l_diff = l_o - l_2
 v_l_diff = v_2 + l_diff
@@ -99,7 +98,7 @@ v_l_diff = normalize(v_l_diff, -extremum, extremum, vmin, vmax)
 a_2 = normalize(a_2, -extremum, extremum, vmin, vmax)
 
 # Create a figure with three subplots in one row
-fig, axs = plt.subplots(1, 3, figsize=(9, 3), sharex=True, sharey=True, 
+fig, axs = plt.subplots(1, 3, figsize=(9, 3), sharex=True, sharey=True,
                         gridspec_kw={'wspace': 0.15, 'width_ratios': [1, 1, 1.094]})
 fraction = 0.046
 pad = 0.04
@@ -109,9 +108,9 @@ cmap = 'seismic'
 ax0 = axs[0]
 im0 = ax0.imshow(a_2, cmap=cmap, extent=extent, vmin=vmin, vmax=vmax)
 ax0.set_title('$A$')
-kwargs0 = dict(transform=ax0.transAxes, ha='center', va='center', 
-              bbox=dict(facecolor='white', edgecolor='black', boxstyle='round,pad=0.1', 
-                        alpha=0.5, linewidth=0.0))
+kwargs0 = dict(transform=ax0.transAxes, ha='center', va='center',
+               bbox=dict(facecolor='white', edgecolor='black', boxstyle='round,pad=0.1',
+                         alpha=0.5, linewidth=0.0))
 ax0.text(0.09, 0.57, '$A_{11}$', **kwargs0)
 ax0.text(0.9, 0.92, '$A_{12}$', **kwargs0)
 ax0.text(0.09, 0.07, '$A_{21}$', **kwargs0)
@@ -124,9 +123,9 @@ ax1.set_title('$L$')
 ax2 = axs[2]
 im2 = ax2.imshow(v_l_diff, cmap=cmap, extent=extent, vmin=vmin, vmax=vmax)
 ax2.set_title('$V$')
-kwargs2 = dict(transform=ax2.transAxes, ha='center', va='center', 
-              bbox=dict(facecolor='white', edgecolor='black', boxstyle='round,pad=0.1', 
-                        alpha=0.5, linewidth=0.0))
+kwargs2 = dict(transform=ax2.transAxes, ha='center', va='center',
+               bbox=dict(facecolor='white', edgecolor='black', boxstyle='round,pad=0.1',
+                         alpha=0.5, linewidth=0.0))
 ax2.text(0.18, 0.64, '$C_{11}$', **kwargs2)
 ax2.text(0.84, 0.84, '$A_{12}$', **kwargs2)
 ax2.text(0.18, 0.15, '$A_{21}$', **kwargs2)

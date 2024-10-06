@@ -6,10 +6,11 @@ This script captures a memory snapshot of the GPU memory usage during the simula
 
 import os
 import sys
-import torch
 import platform
 import numpy as np
 from time import time
+from paper_code.__init__ import random_refractive_index, construct_source
+
 sys.path.append(".")
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multidomain import MultiDomain
@@ -23,14 +24,15 @@ if os.path.basename(os.getcwd()) == 'examples':
 
 
 def is_supported_platform():
-    return platform.system().lower() == "linux" and sys.maxsize > 2**32
+    return platform.system().lower() == "linux" and sys.maxsize > 2 ** 32
 
 
 if is_supported_platform():
-    torch.cuda.memory._record_memory_history(True, trace_alloc_max_entries=100000, 
+    torch.cuda.memory._record_memory_history(True, trace_alloc_max_entries=100000,
                                              trace_alloc_record_context=True)
 else:
-    print(f"Pytorch emory snapshot functionality is not supported on {platform.system()} (non-linux non-x86_64 platforms).")
+    print(
+        f"Pytorch emory snapshot functionality is not supported on {platform.system()} (non-linux non-x86_64 platforms).")
     # On Windows, gives "RuntimeError: record_context_cpp is not supported on non-linux non-x86_64 platforms"
 
 # generate a refractive index map

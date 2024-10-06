@@ -6,17 +6,16 @@ Compare 1D free-space propagation with analytic solution
 (see analytical_solution in __init__.py) .
 """
 
-import torch
 import numpy as np
 from time import time
 import sys
+
 sys.path.append(".")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import run_algorithm  # to run the wavesim iteration
 from wavesim.utilities import analytical_solution, preprocess, relative_error
 from __init__ import plot
-
 
 # Parameters
 wavelength = 1.  # wavelength in micrometer (um)
@@ -25,12 +24,12 @@ n = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index²) map
 boundary_widths = 16  # width of the boundary in pixels
 
 # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
-n, boundary_array = preprocess(n**2, boundary_widths)  # permittivity is n², but uses the same variable n
+n, boundary_array = preprocess(n ** 2, boundary_widths)  # permittivity is n², but uses the same variable n
 
 # Source term. This way is more efficient than dense tensor
 indices = torch.tensor([[0 + boundary_array[i] for i, v in enumerate(n_size)]]).T  # Location: center of the domain
 values = torch.tensor([1.0])  # Amplitude: 1
-n_ext = tuple(np.array(n_size) + 2*boundary_array)
+n_ext = tuple(np.array(n_size) + 2 * boundary_array)
 source = torch.sparse_coo_tensor(indices, values, n_ext, dtype=torch.complex64)
 
 # Set up the domain operators (HelmholtzDomain() or MultiDomain() depending on number of domains)

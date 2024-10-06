@@ -1,5 +1,5 @@
 import pytest
-import torch
+
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multidomain import MultiDomain
 from wavesim.iteration import domain_operator

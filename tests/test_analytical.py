@@ -1,5 +1,5 @@
 import pytest
-import torch
+
 import numpy as np
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multidomain import MultiDomain

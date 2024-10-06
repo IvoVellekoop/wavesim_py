@@ -1,6 +1,5 @@
 import os
 import sys
-import torch
 import numpy as np
 from time import time
 from torch.fft import fftn, ifftn, fftshift
@@ -15,7 +14,6 @@ from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import run_algorithm  # to run the wavesim iteration
 from wavesim.utilities import preprocess, normalize, relative_error
-
 
 font = {'family': 'serif', 'serif': ['Times New Roman'], 'size': 13}
 rc('font', **font)
@@ -140,10 +138,10 @@ def sim_3d_random(filename, sim_size, n_domains, n_boundary=8, full_residuals=Fa
         sim_time = time() - start
 
         # crop the field to the region of interest
-        u = u[*(slice(boundary_widths[i], 
+        u = u[*(slice(boundary_widths[i],
                       u.shape[i] - boundary_widths[i]) for i in range(3))].cpu().numpy()
-        n = np.sqrt(n[*(slice(boundary_widths[i], 
-                      n.shape[i] - boundary_widths[i]) for i in range(3))].real)
+        n = np.sqrt(n[*(slice(boundary_widths[i],
+                              n.shape[i] - boundary_widths[i]) for i in range(3))].real)
 
         np.savez_compressed(f'{filename}.npz',
                             n=n,

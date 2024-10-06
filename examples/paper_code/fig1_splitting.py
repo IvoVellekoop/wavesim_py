@@ -14,7 +14,6 @@ The figure is saved as a PDF file.
 # import packages
 import os
 import sys
-import torch
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams, colors
@@ -54,8 +53,8 @@ pixel_size = wavelength / 4
 periodic = (True, True, True)
 
 # Get matrices of A, L (with wrapping artifacts), and V operators
-domain = HelmholtzDomain(permittivity=n**2, periodic=periodic, 
-                         wavelength=wavelength, pixel_size=pixel_size, 
+domain = HelmholtzDomain(permittivity=n ** 2, periodic=periodic,
+                         wavelength=wavelength, pixel_size=pixel_size,
                          debug=True)
 domain.set_source(0)
 b = full_matrix(domain_operator(domain, 'medium')).cpu().numpy()  # B = I - V
@@ -67,22 +66,22 @@ l = l_plus1 - I
 
 # Get matrices of A, L, and V for large domain without wraparound artifacts
 boundary_widths = 100
-n, boundary_array = preprocess((n**2).numpy(), boundary_widths)
+n, boundary_array = preprocess((n ** 2).numpy(), boundary_widths)
 assert n.imag.min() >= 0, 'Imaginary part of n is negative'
-domain_o = HelmholtzDomain(permittivity=n, periodic=periodic, 
-                           wavelength=wavelength, pixel_size=pixel_size, 
+domain_o = HelmholtzDomain(permittivity=n, periodic=periodic,
+                           wavelength=wavelength, pixel_size=pixel_size,
                            debug=True)
 
-crop2roi = (slice(boundary_array[0], -boundary_array[0]), 
+crop2roi = (slice(boundary_array[0], -boundary_array[0]),
             slice(boundary_array[0], -boundary_array[0]))
 b_o = full_matrix(domain_operator(domain_o, 'medium'))[crop2roi].cpu().numpy()  # B = I - V
 l_plus1_o = full_matrix(domain_operator(domain_o, 'inverse_propagator'))[crop2roi].cpu().numpy()  # L + I
 
-v_o = (I - b_o) / domain_o.scale + domain_o.shift.item()*I  # V = (I - B) / scaling
-l_o = (l_plus1_o - I) / domain_o.scale - domain_o.shift.item()*I  # L = (L + I - I) / scaling
+v_o = (I - b_o) / domain_o.scale + domain_o.shift.item() * I  # V = (I - B) / scaling
+l_o = (l_plus1_o - I) / domain_o.scale - domain_o.shift.item() * I  # L = (L + I - I) / scaling
 
-v_o = (v_o - domain.shift.item()*I) * domain.scale
-l_o = (l_o + domain.shift.item()*I) * domain.scale
+v_o = (v_o - domain.shift.item() * I) * domain.scale
+l_o = (l_o + domain.shift.item() * I) * domain.scale
 
 a_o = l_o + v_o  # A = L + V
 
@@ -104,7 +103,7 @@ a_o = normalize(a_o, -extremum, extremum, vmin, vmax)
 l_o = normalize(l_o, -extremum, extremum, vmin, vmax)
 
 # Create a figure with four subplots in one row
-fig, axs = plt.subplots(1, 4, figsize=(12, 3), sharex=True, sharey=True, 
+fig, axs = plt.subplots(1, 4, figsize=(12, 3), sharex=True, sharey=True,
                         gridspec_kw={'wspace': 0.15, 'width_ratios': [1, 1, 1, 1.094]})
 fraction = 0.046
 pad = 0.04

@@ -12,7 +12,7 @@ The figure is saved as a PDF file.
 # import packages
 import os
 import sys
-import torch
+
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams, colors
@@ -45,7 +45,7 @@ n_size = (40, 1, 1)
 # Random refractive index distribution
 torch.manual_seed(0)  # Set the random seed for reproducibility
 n = (torch.normal(mean=1.3, std=0.1, size=n_size, dtype=torch.float32)
-     + 1j * abs(torch.normal(mean=0.05, std=0.02, size=n_size, dtype=torch.float32)))**2
+     + 1j * abs(torch.normal(mean=0.05, std=0.02, size=n_size, dtype=torch.float32))) ** 2
 assert n.imag.min() >= 0, 'Imaginary part of n is negative'
 
 wavelength = 1.
@@ -55,8 +55,8 @@ periodic = (True, True, True)
 I = np.eye(np.prod(n_size), dtype=np.complex64)
 
 # Get matrices of A, L, and V operators (with truncated corrections) decomposed into two domains
-domain_c = MultiDomain(permittivity=n, periodic=(False, True, True), wavelength=wavelength, 
-                       pixel_size=pixel_size, n_domains=(2,1,1), n_boundary=6, debug=True)
+domain_c = MultiDomain(permittivity=n, periodic=(False, True, True), wavelength=wavelength,
+                       pixel_size=pixel_size, n_domains=(2, 1, 1), n_boundary=6, debug=True)
 
 b_c = full_matrix(domain_operator(domain_c, 'medium')).cpu().numpy()  # B = I - V
 l_plus1_c = full_matrix(domain_operator(domain_c, 'inverse_propagator')).cpu().numpy()  # L + I
@@ -83,7 +83,7 @@ l_c = normalize(l_c, -extremum, extremum, vmin, vmax)
 # Plot (a) A, (b) L, and (c) V with truncated corrections
 
 # Create a figure with three subplots in one row
-fig, axs = plt.subplots(1, 3, figsize=(9, 3), sharex=True, sharey=True, 
+fig, axs = plt.subplots(1, 3, figsize=(9, 3), sharex=True, sharey=True,
                         gridspec_kw={'wspace': 0.15, 'width_ratios': [1, 1, 1.094]})
 fraction = 0.046
 pad = 0.04

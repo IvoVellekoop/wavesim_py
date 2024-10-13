@@ -17,6 +17,7 @@ class Array(ABC):
     """
 
     sparse: bool
+    shape: tuple[int, ...]
 
     @abstractmethod
     def gather(self):
@@ -157,6 +158,10 @@ class NumpyArray(Array):
     def sparse(self):
         return False
 
+    @property
+    def shape(self):
+        return self.d.shape
+
     def gather(self):
         return self.d
 
@@ -176,12 +181,13 @@ class NumpySparse(Array):
         # convert the position-value pairs to slices-value pairs
         sd = []
         for pos, value in data:
-            if np.isscalar(value):
-                shape = (1,) * len(pos)
-            else:
-                shape = value.shape
-            slices = tuple([slice(p, p + shape[d]) for d, p in enumerate(pos)])
-            sd.append((slices, value))
+            slices = []
+            value_shape = value.shape if not np.isscalar(value) else (1,) * len(pos)
+            for p, vs, s in zip(pos, value_shape, shape):
+                if p < 0 or p + vs > s:
+                    raise ValueError(f"Position {pos} with size {value_shape} is out of bounds for shape {shape}")
+                slices.append(slice(p, p + vs))
+            sd.append((tuple(slices), value))
         self.sd = tuple(sd)
 
     @property
@@ -210,6 +216,7 @@ class NumpyEngine(Engine):
         assert matrix.dense
         assert x.dense
         assert out.dense
+        assert matrix.shape[1] == x.shape[axis]
 
         d_in = x.d
         d_shape = np.prod(d_in.shape[:axis]), -1, np.prod(d_in.shape[axis + 1 :])
@@ -228,6 +235,7 @@ class NumpyEngine(Engine):
         """Computes out->α·a + β·b.
         Supports sparse data for a or b, but not for both."""
         assert out.dense
+        assert a.shape == b.shape == out.shape
 
         if a.sparse:
             if b.sparse:
@@ -247,11 +255,14 @@ class NumpyEngine(Engine):
         """Computes α·a + offset"""
         assert a.dense
         assert out.dense
+        assert a.shape == out.shape
+
         _scale(alpha, a.d, offset, out.d)
 
     def inner_product(self, a: NumpyArray, b: NumpyArray) -> complex:
         assert a.dense
         assert b.dense
+        assert a.shape == b.shape
 
         retval = np.vdot(a.d, b.d)
         return retval.real if a is b else retval  # remove small imaginary part if present
@@ -287,6 +298,8 @@ class NumpyEngine(Engine):
         return x.d(*[compute_slice(dd) for dd in range(len(widths))])
 
     def enclosing_circle(self, x: NumpyArray) -> tuple[complex, float]:
+        assert x.dense
+
         r_min = np.min(x.d.real)
         r_max = np.max(x.d.real)
         i_min = np.min(x.d.imag)
@@ -298,6 +311,8 @@ class NumpyEngine(Engine):
     def multiply(self, a: NumpyArray, b: NumpyArray, out: NumpyArray):
         assert a.dense
         assert b.dense
+        assert out.dense
+        assert a.shape == b.shape == out.shape
 
         np.multiply(a.d, b.d, out=out.d)
 
@@ -305,6 +320,7 @@ class NumpyEngine(Engine):
         assert x.dense
         assert kernel.dense
         assert out.dense
+        assert x.shape == kernel.shape == out.shape
 
         if x is not out:
             np.copyto(out.d, x.d)
@@ -317,6 +333,7 @@ class NumpyEngine(Engine):
         assert x.dense
         assert kernel.dense
         assert out.dense
+        assert x.shape == kernel.shape == out.shape
 
         if x is not out:
             np.copyto(out.d, x.d)

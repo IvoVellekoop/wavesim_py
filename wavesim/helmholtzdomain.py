@@ -211,7 +211,7 @@ class HelmholtzDomain(Domain):
         # new way: uses exact Laplace kernel in real space, and returns Fourier transform of that
         x = self.coordinates(dim, "periodic")
         if x.size == 1:
-            return np.array(0.0, dtype=np.float64), 0.0
+            return np.array(0.0, dtype=np.float64), np.zeros((1, 1, 1))
 
         x = x * np.pi / self.pixel_size
         c = np.cos(x)

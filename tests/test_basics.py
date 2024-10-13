@@ -29,8 +29,8 @@ def construct_source(domain):
     """Construct a sparse-matrix source with some points at the corners and in the center"""
     # each source is a combination of position and data (scalar or 3-D array
     s1 = ([domain.shape[0] // 2, 0, 0], 1.0)
-    s2 = ([domain.shape[1] // 2, 0, 0], np.array([[[1.0, 1.0]]]))
-    s3 = ([domain.shape[2] // 2, 0, domain.shape[2] - 1], 1.0)
+    s2 = ([domain.shape[0] // 2, domain.shape[1] - 1, 0], 1.0)
+    s3 = ([0, 0, domain.shape[2] // 2], np.array([[[1.0], [1.0]]]))
     return domain.sparse((s1, s2, s3))
 
 

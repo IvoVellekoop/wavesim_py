@@ -14,17 +14,13 @@ classifiers = [
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
 
-[[tool.poetry.source]]
-name = "pytorch-gpu"
-url = "https://download.pytorch.org/whl/cu121"
-priority = "explicit"
+[tool.black]
+line-length = 120
 
 [tool.poetry.dependencies]
 python = "^3.11"
-numpy = "<2.0.0"
 scipy = "^1.14.0"
-torch = {version = "2.3.1+cu121", source = "pytorch-gpu"}
-torchvision = {version = "0.18.1+cu121", source = "pytorch-gpu"}
+numba = ">=0.6.0"
 
 [tool.poetry.group.dev.dependencies]
 matplotlib = "^3.9.1"

@@ -6,17 +6,19 @@ from torch.cuda import empty_cache
 
 
 class MultiDomain(Domain):
-    """ Class for generating medium (B) and propagator (L+1)^(-1) operators, scaling,
-     and setting up wrapping and transfer corrections """
+    """Class for generating medium (B) and propagator (L+1)^(-1) operators, scaling,
+    and setting up wrapping and transfer corrections"""
 
-    def __init__(self,
-                 permittivity,
-                 periodic: tuple[bool, bool, bool],
-                 pixel_size: float = 0.25,
-                 wavelength: float = None,
-                 n_domains: tuple[int, int, int] = (1, 1, 1),
-                 n_boundary: int = 8):
-        """ Takes input parameters for the HelmholtzBase class (and sets up the operators)
+    def __init__(
+        self,
+        permittivity,
+        periodic: tuple[bool, bool, bool],
+        pixel_size: float = 0.25,
+        wavelength: float = None,
+        n_domains: tuple[int, int, int] = (1, 1, 1),
+        n_boundary: int = 8,
+    ):
+        """Takes input parameters for the HelmholtzBase class (and sets up the operators)
 
         Args:
             permittivity: Permittivity distribution, must be 3-d.
@@ -46,9 +48,12 @@ class MultiDomain(Domain):
 
         # enumerate the cuda devices. We will assign the domains to the devices in a round-robin fashion.
         # we use the first GPU as primary device
-        if device is None or device == 'cuda':
-            devices = [f'cuda:{device_id}' for device_id in
-                       range(torch.cuda.device_count())] if torch.cuda.is_available() else ['cpu']
+        if device is None or device == "cuda":
+            devices = (
+                [f"cuda:{device_id}" for device_id in range(torch.cuda.device_count())]
+                if torch.cuda.is_available()
+                else ["cpu"]
+            )
         else:
             devices = [device]
 
@@ -66,11 +71,15 @@ class MultiDomain(Domain):
         subdomain_periodic = tuple([periodic[i] and n_domains[i] == 1 for i in range(3)])
         Vwrap = None
         for domain_index, p_domain in enumerate(p_domains.flat):
-            self.domains.flat[domain_index] = HelmholtzDomain(permittivity=p_domain.to(devices[domain_index %
-                                                                                               len(devices)]),
-                                                              pixel_size=pixel_size, wavelength=wavelength,
-                                                              n_boundary=n_boundary, periodic=subdomain_periodic,
-                                                              stand_alone=False, Vwrap=Vwrap)
+            self.domains.flat[domain_index] = HelmholtzDomain(
+                permittivity=p_domain.to(devices[domain_index % len(devices)]),
+                pixel_size=pixel_size,
+                wavelength=wavelength,
+                boundary_widths=n_boundary,
+                periodic=subdomain_periodic,
+                stand_alone=False,
+                Vwrap=Vwrap,
+            )
             Vwrap = self.domains.flat[domain_index].Vwrap  # re-use wrapping matrix
 
         # determine the optimal shift
@@ -109,17 +118,17 @@ class MultiDomain(Domain):
     # propagator()
     # set_source()
     def add_source(self, slot: int, weight: float):
-        """ Add the source to the field in slot """
+        """Add the source to the field in slot"""
         for domain in self.domains.flat:
             domain.add_source(slot, weight)
 
     def clear(self, slot: int):
-        """ Clear the field in the specified slot """
+        """Clear the field in the specified slot"""
         for domain in self.domains.flat:
             domain.clear(slot)
 
     def get(self, slot: int, copy=False, device=None):
-        """ Get the field in the specified slot, this gathers the fields from all subdomains and puts them in
+        """Get the field in the specified slot, this gathers the fields from all subdomains and puts them in
         one big array
 
         :param slot: slot to get the data from
@@ -137,9 +146,9 @@ class MultiDomain(Domain):
             domain.set(slot, part)
 
     def inner_product(self, slot_a: int, slot_b: int):
-        """ Compute the inner product of the fields in slots a and b
+        """Compute the inner product of the fields in slots a and b
 
-        Note: 
+        Note:
             Use sqrt(inner_product(slot_a, slot_a)) to compute the norm of the field in slot_a.
             There is a large but inconsistent difference in performance between vdot and linalg.norm.
             Execution time can vary a factor of 3 or more between the two, depending on the input size
@@ -151,12 +160,12 @@ class MultiDomain(Domain):
         return inner_product
 
     def medium(self, slot_in: int, slot_out: int, mnum=None):
-        """ Apply the medium operator B, including wrapping corrections.
+        """Apply the medium operator B, including wrapping corrections.
 
         Args:
             slot_in: slot holding the input field
             slot_out: slot that will receive the result
-            mnum: # of the medium() call in preconditioned iteration. 
+            mnum: # of the medium() call in preconditioned iteration.
                   0 for first, 1 for second medium call.
         """
 
@@ -206,7 +215,7 @@ class MultiDomain(Domain):
                             domain.mnum1[1] = tc_norm
 
                             # if norm is high, domain is set to active
-                            if domain.mnum0[1] >= 1.e-7 or domain.mnum1[1] >= 1.e-7:
+                            if domain.mnum0[1] >= 1.0e-7 or domain.mnum1[1] >= 1.0e-7:
                                 domain.active = True
                                 domain.counter = 25
                             # if norm is monotonically increasing, increase the counter
@@ -231,22 +240,22 @@ class MultiDomain(Domain):
                 domain.apply_corrections(wrap_corrections, transfer_corrections, slot_out)
 
     def mix(self, weight_a: float, slot_a: int, weight_b: float, slot_b: int, slot_out: int):
-        """ Mix the fields in slots a and b and store the result in slot_out """
+        """Mix the fields in slots a and b and store the result in slot_out"""
         for domain in self.domains.flat:
             domain.mix(weight_a, slot_a, weight_b, slot_b, slot_out)
 
     def propagator(self, slot_in: int, slot_out: int):
-        """ Apply propagator operators (L+1)^-1 to subdomains/patches of x."""
+        """Apply propagator operators (L+1)^-1 to subdomains/patches of x."""
         for domain in self.domains.flat:
             domain.propagator(slot_in, slot_out)
 
     def inverse_propagator(self, slot_in: int, slot_out: int):
-        """ Apply inverse propagator operators L+1 to subdomains/patches of x."""
+        """Apply inverse propagator operators L+1 to subdomains/patches of x."""
         for domain in self.domains.flat:
             domain.inverse_propagator(slot_in, slot_out)
 
     def set_source(self, source):
-        """ Split the source into subdomains and store in the subdomain states."""
+        """Split the source into subdomains and store in the subdomain states."""
         if source is None or is_zero(source):
             for domain in self.domains.flat:
                 domain.set_source(None)

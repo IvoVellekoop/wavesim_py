@@ -1,36 +1,42 @@
+from typing import Optional
+
+import numpy as np
 import pytest
 
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multidomain import MultiDomain
-from . import allclose, random_vector, random_refractive_index, dtype
+from wavesim.numpyengine import NumpyEngine
+from . import allclose, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
 
 
-def construct_domain(n_size, n_domains, n_boundary, periodic=(False, False, True)):
-    """ Construct a domain or multi-domain"""
-    torch.manual_seed(12345)
-    n = random_refractive_index(n_size)
+def construct_domain(n_size, n_domains, n_boundary):
+    """Construct a domain or multi-domain"""
+    engine = NumpyEngine()
+    permittivity = random_permittivity(n_size)
     if n_domains is None:  # single domain
-        return HelmholtzDomain(permittivity=n, periodic=periodic, n_boundary=n_boundary)
+        return HelmholtzDomain(
+            permittivity=permittivity, boundary_widths=n_boundary, pixel_size=0.25, wavelength=1.0, engine=engine
+        )
     else:
-        return MultiDomain(permittivity=n, periodic=periodic, n_boundary=n_boundary,
-                           n_domains=n_domains)
+        return MultiDomain(
+            permittivity=permittivity, boundary_widths=n_boundary, pixel_size=0.25, wavelength=1.0, engine=engine
+        )
 
 
-def construct_source(n_size):
-    """ Construct a sparse-matrix source with some points at the corners and in the center"""
-    locations = torch.tensor([
-        [n_size[0] // 2, 0, 0],
-        [n_size[1] // 2, 0, 0],
-        [n_size[2] // 2, 0, n_size[2] - 1]])
-
-    return torch.sparse_coo_tensor(locations, torch.tensor([1, 1, 1]), n_size, dtype=dtype)
+def construct_source(domain):
+    """Construct a sparse-matrix source with some points at the corners and in the center"""
+    # each source is a combination of position and data (scalar or 3-D array
+    s1 = ([domain.shape[0] // 2, 0, 0], 1.0)
+    s2 = ([domain.shape[1] // 2, 0, 0], np.array([[[1.0, 1.0]]]))
+    s3 = ([domain.shape[2] // 2, 0, domain.shape[2] - 1], 1.0)
+    return domain.sparse((s1, s2, s3))
 
 
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])
 @pytest.mark.parametrize("n_domains", [None, (1, 1, 1), (3, 2, 1)])
-def test_basics(n_size: tuple[int, int, int], n_domains: tuple[int, int, int] | None):
+def test_basics(n_size: tuple[int, int, int], n_domains: Optional[tuple[int, int, int]]):
     """Tests the basic functionality of the Domain and MultiDomain classes
 
     Tests constructing a domain, subdividing data over subdomains,
@@ -39,14 +45,14 @@ def test_basics(n_size: tuple[int, int, int], n_domains: tuple[int, int, int] | 
     """
 
     # construct the (multi-) domain operator
-    domain = construct_domain(n_size, n_domains, n_boundary=8)
+    domain = construct_domain(n_size, n_domains, n_boundary=(8, 0, 0))
 
     # test coordinates
     assert domain.shape == n_size
     for dim in range(3):
         coordinates = domain.coordinates(dim)
         assert coordinates.shape[dim] == n_size[dim]
-        assert coordinates.numel() == n_size[dim]
+        assert coordinates.size == n_size[dim]
 
         coordinates_f = domain.coordinates_f(dim)
         assert coordinates_f.shape == coordinates.shape
@@ -54,44 +60,47 @@ def test_basics(n_size: tuple[int, int, int], n_domains: tuple[int, int, int] | 
 
         if n_size[dim] > 1:
             assert allclose(coordinates.flatten()[1] - coordinates.flatten()[0], domain.pixel_size)
-            assert allclose(coordinates_f.flatten()[1] - coordinates_f.flatten()[0],
-                            2.0 * torch.pi / (n_size[dim] * domain.pixel_size))
+            assert allclose(
+                coordinates_f.flatten()[1] - coordinates_f.flatten()[0],
+                2.0 * np.pi / (n_size[dim] * domain.pixel_size),
+            )
 
     # construct a random vector for testing operators
-    x = random_vector(n_size, device=domain.device)
-    y = random_vector(n_size, device=domain.device)
+    x = random_vector(n_size)
+    y = random_vector(n_size)
 
     # perform some very basic checks
     # mainly, this tests if the partitioning and composition works correctly
-    domain.set(0, x)
-    domain.set(1, y)
-    assert x.device == domain.device
-    assert allclose(domain.get(0), x)
-    assert allclose(domain.get(1), y)
+    ax = domain.allocate(x)
+    ay = domain.allocate(y)
+    assert allclose(ax.gather(), x)
+    assert allclose(ay.gather(), y)
 
-    inp = domain.inner_product(0, 1)
-    assert allclose(inp, torch.vdot(x.flatten(), y.flatten()))
+    inp = domain.inner_product(ax, ay)
+    assert allclose(inp, np.vdot(x, y), ulptol=1000)  # some error is possible due to the summation order
 
     # construct a source and test adding it
-    domain.clear(0)
-    assert allclose(domain.get(0), 0.0)
-    source = construct_source(n_size)
-    domain.set_source(source)
-    domain.add_source(0, 0.9)
-    domain.add_source(0, 1.1)
-    assert allclose(domain.get(0), 2.0 * source)
-    x[0, 0, 0] = 1
-    y[0, 0, 0] = 2
+    az = domain.allocate(0.0)
+    assert allclose(az, 0.0)
+    source = construct_source(domain)
+    domain.mix(0.9, source, 1.0, az, out=az)
+    domain.mix(1.1, source, 1.0, az, out=az)
+    az2 = domain.allocate()
+    sd = source.to_dense()
+    domain.scalar_multiply(2.0, sd, out=az2)
+    assert allclose(az, az2)
+
     # test mixing: α x + β y
     # make sure to include the special cases α=0, β=0, α=1, β=1 and α+β=1
     # since they may be optimized and thus have different code paths
     for alpha in [0.0, 1.0, 0.25, -0.1]:
         for beta in [0.0, 1.0, 0.75]:
-            for out_slot in [0, 1]:
-                domain.set(0, x)
-                domain.set(1, y)
-                domain.mix(alpha, 0, beta, 1, out_slot)
-                assert allclose(domain.get(out_slot), alpha * x + beta * y)
+            for out in [ax, ay]:
+                ax = domain.allocate(x)
+                ay = domain.allocate(y)
+                domain.mix(alpha, ax, beta, ay, out=out)
+                print(f"{alpha} * x + {beta} * y")
+                assert allclose(out.gather(), alpha * x + beta * y)
 
 
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])
@@ -134,15 +143,18 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
         k_relative = torch.tensor((0.2, -0.15, 0.4), dtype=torch.float64)
         k = 2 * torch.pi * torch.round(k_relative * n_size) / n_size  # in 1/pixels
         k[n_size == 1] = 0.0
-        plane_wave = torch.exp(1j * (
-                k[0] * torch.arange(n_size[0], device=domain.device).reshape(-1, 1, 1) +
-                k[1] * torch.arange(n_size[1], device=domain.device).reshape(1, -1, 1) +
-                k[2] * torch.arange(n_size[2], device=domain.device).reshape(1, 1, -1)))
+        plane_wave = torch.exp(
+            1j
+            * (
+                k[0] * torch.arange(n_size[0], device=domain.device).reshape(-1, 1, 1)
+                + k[1] * torch.arange(n_size[1], device=domain.device).reshape(1, -1, 1)
+                + k[2] * torch.arange(n_size[2], device=domain.device).reshape(1, 1, -1)
+            )
+        )
         domain.set(0, plane_wave)
         domain.inverse_propagator(0, 0)
         result = domain.get(0)
-        laplace_kernel = (k[0] ** 2 + k[1] ** 2 + k[
-            2] ** 2) / domain.pixel_size ** 2  # -∇² [negative of laplace kernel]
+        laplace_kernel = (k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size**2  # -∇² [negative of laplace kernel]
         correct_result = (1.0 + domain.scale * (laplace_kernel + domain.shift)) * plane_wave  # L+1 =  scale·(-∇²) + 1.
         # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
         # the Fourier-space kernel
@@ -156,10 +168,15 @@ def test_basic_wrapping():
     """
     n_size = (10, 1, 1)
     n_boundary = 2
-    source = torch.sparse_coo_tensor(torch.tensor([[(n_size[0] - 1) // 2, 0, 0]]).T, torch.tensor([1.0]), n_size,
-                                     dtype=dtype)
-    domain = MultiDomain(permittivity=torch.ones(n_size, dtype=dtype), n_domains=(2, 1, 1),
-                         n_boundary=n_boundary, periodic=(False, True, True))
+    source = torch.sparse_coo_tensor(
+        torch.tensor([[(n_size[0] - 1) // 2, 0, 0]]).T, torch.tensor([1.0]), n_size, dtype=dtype
+    )
+    domain = MultiDomain(
+        permittivity=torch.ones(n_size, dtype=dtype),
+        n_domains=(2, 1, 1),
+        n_boundary=n_boundary,
+        periodic=(False, True, True),
+    )
     domain.clear(0)
     domain.set_source(source)
     domain.add_source(0, 1.0)
@@ -193,7 +210,7 @@ def test_basic_wrapping():
     # of the left domain should be non-zero (wrapping correction)
     # and the first n_boundary elements of the right domain should be non-zero
     total2 = torch.squeeze(domain.get(1))
-    assert allclose(total2.real[0:n_boundary], -total2.real[n_size[0] // 2:n_size[0] // 2 + n_boundary])
+    assert allclose(total2.real[0:n_boundary], -total2.real[n_size[0] // 2 : n_size[0] // 2 + n_boundary])
 
 
 def test_wrapped_propagator():

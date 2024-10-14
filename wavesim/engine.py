@@ -291,7 +291,7 @@ def convolve(x: Array, kernel: Array, *, out: Array):
     out.engine.convolve(x, kernel, out=out)
 
 
-def deconvolve(self, x: Array, kernel: Array, *, out: Array):
+def deconvolve(x: Array, kernel: Array, *, out: Array):
     """Computes the deconvolution of x by y through a fast convolution
 
     out = F⁻¹(F(x) / F(y))

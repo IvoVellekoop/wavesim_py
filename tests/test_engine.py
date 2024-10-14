@@ -1,7 +1,8 @@
 """Tests the basic operations (mix, add, convolve, etc.) for the various engines"""
 
+import numpy as np
 import pytest
-from wavesim.engine import mix, add, subtract, multiply, convolve, deconvolve
+from wavesim.engine import mix, add, subtract, multiply, convolve, deconvolve, scale
 from wavesim.numpyengine import NumpyEngine
 from . import random_vector, allclose
 
@@ -14,6 +15,19 @@ y = random_vector(shape)
 def engine(request):
     engine = request.param()
     return engine
+
+
+@pytest.fixture(params=("x", "y", "z"))
+def xyz(engine, request):
+    ax = engine.allocate(x)
+    ay = engine.allocate(y)
+    if request.param == "x":
+        az = ax
+    elif request.param == "y":
+        az = ay
+    else:
+        az = engine.allocate(None, shape=x.shape)
+    return ax, ay, az
 
 
 def test_allocate(engine):
@@ -43,63 +57,62 @@ def test_allocate(engine):
     assert allclose(x, ax.gather())
 
 
-@pytest.mark.parametrize("out", ["x", "y", "z"])
-def test_add(engine, out):
+def test_add(xyz):
     """Tests adding two arrays"""
-    ax = engine.allocate(x)
-    ay = engine.allocate(y)
-    if out == "x":
-        az = ax
-    elif out == "y":
-        az = ay
-    else:
-        az = engine.allocate(None, shape=x.shape)
+    ax, ay, az = xyz
     add(ax, ay, out=az)
     assert allclose(x + y, az.gather())
 
 
-@pytest.mark.parametrize("out", ["x", "y", "z"])
-def test_subtract(engine, out):
+def test_subtract(xyz):
     """Tests subtracting two arrays"""
-    ax = engine.allocate(x)
-    ay = engine.allocate(y)
-    if out == "x":
-        az = ax
-    elif out == "y":
-        az = ay
-    else:
-        az = engine.allocate(None, shape=x.shape)
+    ax, ay, az = xyz
     subtract(ax, ay, out=az)
     assert allclose(x - y, az.gather())
 
 
-@pytest.mark.parametrize("out", ["x", "y", "z"])
-def test_multiply(engine, out):
+def test_multiply(xyz):
     """Tests pointwise multiplication of two arrays"""
-    ax = engine.allocate(x)
-    ay = engine.allocate(y)
-    if out == "x":
-        az = ax
-    elif out == "y":
-        az = ay
-    else:
-        az = engine.allocate(None, shape=x.shape)
+    ax, ay, az = xyz
     multiply(ax, ay, out=az)
     assert allclose(x * y, az.gather())
 
 
 @pytest.mark.parametrize("alpha", [1.0, 0.0, 0.5, -1.0])
 @pytest.mark.parametrize("beta", [1.0, 0.0, 0.5, -1.0])
-@pytest.mark.parametrize("out", ["x", "y", "z"])
-def test_mix(engine, alpha, beta, out):
+def test_mix(xyz, alpha, beta):
     """Tests mixing two arrays"""
-    ax = engine.allocate(x)
-    ay = engine.allocate(y)
-    if out == "x":
-        az = ax
-    elif out == "y":
-        az = ay
-    else:
-        az = engine.allocate(None, shape=x.shape)
+    ax, ay, az = xyz
     mix(alpha, ax, beta, ay, out=az)
     assert allclose(alpha * x + beta * y, az.gather())
+
+
+def test_scale(xyz, engine):
+    """Tests scaling an array"""
+    ax, _, az = xyz
+    scale(2.0, ax, offset=3.0, out=az)
+    assert allclose(2.0 * x + 3.0, az.gather())
+
+
+def test_convolve(xyz):
+    """Tests convolving two arrays"""
+    ax, ay, az = xyz
+    if az is ay:
+        with pytest.raises(ValueError):
+            convolve(ax, ay, out=az)
+    else:
+        convolve(ax, ay, out=az)
+        correct = np.fft.ifftn(np.fft.fftn(x) * y)
+        assert allclose(correct, az.gather())
+
+
+def test_deconvolve(xyz):
+    """Tests convolving two arrays"""
+    ax, ay, az = xyz
+    if az is ay:
+        with pytest.raises(ValueError):
+            deconvolve(ax, ay, out=az)
+    else:
+        deconvolve(ax, ay, out=az)
+        correct = np.fft.ifftn(np.fft.fftn(x) / y)
+        assert allclose(correct, az.gather())

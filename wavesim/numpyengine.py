@@ -15,10 +15,12 @@ class NumpyArray(Array):
     """
 
     def __init__(self, data: np.ndarray, pos=None):
+        """Constructs a new NumpyArray.
+        This copies the data, so the input array can be modified without affecting the new array."""
         if pos is None:
             pos = (0,) * data.ndim
         super().__init__(pos, data.shape, _numpy_engine)
-        self.d = data
+        self.d = np.array(data)
 
     def _slice(self, slices: Sequence[slice]) -> "NumpyArray":
         subdata = self.d[*slices]
@@ -110,19 +112,23 @@ class NumpyEngine(Engine):
         np.multiply(a.d, b.d, out=out.d)
 
     def convolve(self, x: NumpyArray, kernel: NumpyArray, *, out: NumpyArray):
+        if kernel is out:
+            raise ValueError("The output array must be different from the kernel")
         if x is not out:
             np.copyto(out.d, x.d)
 
         fft.fftn(out.d, overwrite_x=True)
-        out *= kernel
+        out.d *= kernel.d
         fft.ifftn(out.d, overwrite_x=True)
 
     def deconvolve(self, x: NumpyArray, kernel: NumpyArray, *, out: NumpyArray):
+        if kernel is out:
+            raise ValueError("The output array must be different from the kernel")
         if x is not out:
             np.copyto(out.d, x.d)
 
         fft.fftn(out.d, overwrite_x=True)
-        out /= kernel
+        out.d /= kernel.d
         fft.ifftn(out.d, overwrite_x=True)
 
 

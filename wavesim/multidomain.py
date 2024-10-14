@@ -1,8 +1,14 @@
+from typing import Sequence, Optional
+
 import numpy as np
 from .domain import Domain
 from .helmholtzdomain import HelmholtzDomain
+from .numpyengine import Engine, array_like, sparse_data, Array, scalar
 from .utilities import partition, combine, list_to_array, is_zero
-from torch.cuda import empty_cache
+
+
+class MultiArray(Array):
+    pass
 
 
 class MultiDomain(Domain):
@@ -11,27 +17,30 @@ class MultiDomain(Domain):
 
     def __init__(
         self,
-        permittivity,
-        periodic: tuple[bool, bool, bool],
-        pixel_size: float = 0.25,
-        wavelength: float = None,
-        n_domains: tuple[int, int, int] = (1, 1, 1),
-        n_boundary: int = 8,
+        *,
+        engines: Sequence[Engine],
+        permittivity: np.ndarray,
+        n_domains: tuple[int, int, int],
+        pixel_size: float,
+        **kwargs,
     ):
-        """Takes input parameters for the HelmholtzBase class (and sets up the operators)
+        """Construct a domain object with the given permittivity and allocate memory.
+
+        Note: the permittivity array is stored in one of the temporary memory slots and will be overwritten during
+              processing. This means that no copy is kept (to save memory), and the data should not be used after
+              calling this function.
+        Note: all operations performed on this domain will use the same pytorch device and data type as the
+              permittivity array.
 
         Args:
-            permittivity: Permittivity distribution, must be 3-d.
-            periodic: Indicates for each dimension whether the simulation is periodic or not.
-                periodic dimensions, the field is wrapped around the domain.
-            pixel_size: Grid spacing in wavelengths.
+            permittivity: permittivity (n²) map. Must be a 3-dimensional array of complex float32 or float64.
+                Its shape (n_x, n_y, n_z) is used to determine the size of the domain, and the device and datatype are
+                used for all operations.
+            pixel_size: grid spacing (in wavelength units).
             wavelength: wavelength in micrometer (um).
-            n_domains: number of domains to split the simulation into.
-                the domain size is not divisible by n_domains, the last domain will be slightly smaller than the other
-                ones. In the future, the domain size may be adjusted to have an efficient fourier transform.
-                is (1, 1, 1), no domain decomposition.
-            n_boundary: Number of points used in the wrapping and domain transfer correction. Default is 8.
-            debug: set to True to return inverse_propagator_kernel as output
+            boundary_widths: Number of pixels used for the boundary correction. Use 0 for periodic boundaries.
+            engine: backend for the computations.
+            n_domains: number of subdomains in each dimension.
         """
 
         # Takes the input parameters and returns these in the appropriate format, with more parameters for setting up
@@ -46,104 +55,30 @@ class MultiDomain(Domain):
         if not len(n_domains) == 3:
             raise ValueError("The number of domains must be a 3-tuple")
 
-        # enumerate the cuda devices. We will assign the domains to the devices in a round-robin fashion.
-        # we use the first GPU as primary device
-        if device is None or device == "cuda":
-            devices = (
-                [f"cuda:{device_id}" for device_id in range(torch.cuda.device_count())]
-                if torch.cuda.is_available()
-                else ["cpu"]
-            )
-        else:
-            devices = [device]
-
-        if not torch.is_tensor(permittivity):
-            permittivity = torch.tensor(permittivity)
-        super().__init__(pixel_size, permittivity.shape, torch.device(devices[0]))
-        self.periodic = np.array(periodic)
+        super().__init__(pixel_size, permittivity.shape, engine=None)
 
         # compute domain boundaries in each dimension
         self.domains = np.empty(n_domains, dtype=HelmholtzDomain)
-        self.n_domains = n_domains
 
         # distribute the permittivity map over the subdomains.
-        p_domains = partition(permittivity, self.n_domains)
-        subdomain_periodic = tuple([periodic[i] and n_domains[i] == 1 for i in range(3)])
-        Vwrap = None
-        for domain_index, p_domain in enumerate(p_domains.flat):
-            self.domains.flat[domain_index] = HelmholtzDomain(
-                permittivity=p_domain.to(devices[domain_index % len(devices)]),
+        # assign engines in a round-robin fashion
+        domain_permittivities, self.domain_boundaries = partition(permittivity, n_domains)
+        for engine_index, idx in enumerate(np.ndindex(n_domains)):
+            self.domains[idx] = HelmholtzDomain(
+                permittivity=domain_permittivities[idx],
                 pixel_size=pixel_size,
-                wavelength=wavelength,
-                boundary_widths=n_boundary,
-                periodic=subdomain_periodic,
+                engine=engines[engine_index % len(engines)],
                 stand_alone=False,
-                Vwrap=Vwrap,
+                **kwargs,
             )
-            Vwrap = self.domains.flat[domain_index].Vwrap  # re-use wrapping matrix
-
-        # determine the optimal shift
-        limits = np.array([domain.V_bounds for domain in self.domains.flat])
-        r_min = np.min(limits[:, 0])
-        r_max = np.max(limits[:, 1])
-        # i_min = np.min(limits[:, 2])
-        # i_max = np.max(limits[:, 3])
-        center = 0.5 * (r_min + r_max)  # + 0.5j * (i_min + i_max)
-
-        # shift L and V to minimize norm of V
-        Vscat_norm = 0.0
-        Vwrap_norm = 0.0
-        for domain in self.domains.flat:
-            Vscat_norm = np.maximum(Vscat_norm, domain.initialize_shift(center))
-            Vwrap_norm = np.maximum(Vwrap_norm, domain.Vwrap_norm)
-
-        # the factor 2 is because the same matrix is used twice (for domain transfer and wrapping correction)
-        Vwrap_norm = 2 * Vwrap_norm if max(n_domains) > 1 else Vwrap_norm
 
         # compute the scaling factor
         # apply the scaling to compute the final form of all operators in the iteration
-        self.shift = center
-        self.scale = 0.95j / (Vscat_norm + Vwrap_norm)
+        self.shift = 0.0
+        self.scale = min(domain.scale for domain in self.domains.flat)
         for domain in self.domains.flat:
-            domain.initialize_scale(self.scale)
-            empty_cache()  # free up memory before going to run_algorithm
-
-    # Functions implementing the domain interface
-    # add_source()
-    # clear()
-    # get()
-    # inner_product()
-    # medium()
-    # mix()
-    # propagator()
-    # set_source()
-    def add_source(self, slot: int, weight: float):
-        """Add the source to the field in slot"""
-        for domain in self.domains.flat:
-            domain.add_source(slot, weight)
-
-    def clear(self, slot: int):
-        """Clear the field in the specified slot"""
-        for domain in self.domains.flat:
-            domain.clear(slot)
-
-    def get(self, slot: int, copy=False, device=None):
-        """Get the field in the specified slot, this gathers the fields from all subdomains and puts them in
-        one big array
-
-        :param slot: slot to get the data from
-        :param copy: if True, returns a copy of the data. Otherwise, may return the original data possible.
-                      Note that this data may be overwritten by the next call to domain.
-        :param device: device on which to store the data. Defaults to the primary device
-        """
-        domain_data = list_to_array([domain.get(slot) for domain in self.domains.flat], 1).reshape(self.domains.shape)
-        return combine(domain_data, device)
-
-    def set(self, slot: int, data):
-        """Copy the date into the specified slot"""
-        parts = partition(data, self.n_domains)
-        for domain, part in zip(self.domains.flat, parts.flat):
-            domain.set(slot, part)
+            domain.scale = self.scale
+            domain.initialize_scale()
 
     def inner_product(self, slot_a: int, slot_b: int):
         """Compute the inner product of the fields in slots a and b
@@ -199,45 +134,7 @@ class MultiDomain(Domain):
                 return domain_edges[*tuple(x_neighbor), edge - offset]
 
             transfer_corrections = [get_neighbor(edge) for edge in range(6)]
-
-            # check if domain should be active in the iteration or not
-            if mnum is None:  # always active outside iteration (mnum==None) or in debug mod
-                domain.active = True
-            else:  # check based on the norm of the transfer corrections
-                tc_norm = [a for a in transfer_corrections if a is not None]
-                if tc_norm:
-                    if domain.counter < 25:  # counter for the number of iterations with increasing norm
-                        tc_norm = max([math.vdot(a.view(-1), a.view(-1)).item().real for a in tc_norm])
-
-                        if mnum == 0:  # first medium call in preconditioned iteration
-                            domain.mnum0[1] = tc_norm
-                        elif mnum == 1:  # second medium call in preconditioned iteration
-                            domain.mnum1[1] = tc_norm
-
-                            # if norm is high, domain is set to active
-                            if domain.mnum0[1] >= 1.0e-7 or domain.mnum1[1] >= 1.0e-7:
-                                domain.active = True
-                                domain.counter = 25
-                            # if norm is monotonically increasing, increase the counter
-                            elif domain.mnum0[-1] > domain.mnum0[-2] and domain.mnum1[-1] > domain.mnum1[-2]:
-                                domain.counter += 1
-                            else:
-                                domain.counter = 0
-                                # if the norm is not increasing and source is zero, domain is set to inactive
-                                if domain._source is not None and torch.sum(domain._source).item().real == 0.0:
-                                    domain.active = False
-                                else:
-                                    domain.active = True
-                                    domain.counter = 25
-
-                            # current norm becomes previous norm
-                            domain.mnum0[0] = domain.mnum0[1]
-                            domain.mnum1[0] = domain.mnum1[1]
-                    else:
-                        domain.active = True
-
-            if domain.active:
-                domain.apply_corrections(wrap_corrections, transfer_corrections, slot_out)
+            domain.apply_corrections(wrap_corrections, transfer_corrections, slot_out)
 
     def mix(self, weight_a: float, slot_a: int, weight_b: float, slot_b: int, slot_out: int):
         """Mix the fields in slots a and b and store the result in slot_out"""
@@ -254,11 +151,37 @@ class MultiDomain(Domain):
         for domain in self.domains.flat:
             domain.inverse_propagator(slot_in, slot_out)
 
-    def set_source(self, source):
-        """Split the source into subdomains and store in the subdomain states."""
-        if source is None or is_zero(source):
-            for domain in self.domains.flat:
-                domain.set_source(None)
-        else:
-            for domain, source in zip(self.domains.flat, partition(source, self.n_domains).flat):
-                domain.set_source(source)
+    def allocate(self, data: Optional[array_like] = None):
+        return MultiArray([(domain.offset, domain.allocate(data)) for domain in self.domains.flat])
+
+    def sparse(self, data: sparse_data) -> MultiArray:
+        """Creates a sparse array with the specified values at the specified locations.
+        This function splits the data into subdomains and creates a MultiArray object.
+        Args:
+            data: A tuple of (position, value) pairs, where each position is the starting coordinate of a non-zero block,
+                and ``value `` is a scalar or np.ndarray holding the values of the block.
+        """
+        # first, construct lists for each domain
+        domain_data = [[] for _ in self.domains.flat]
+
+        # split the data into subdomains
+
+        for domain in self.domains.flat:
+            domain.sparse(data)
+        return self._engine.sparse(data, shape=self.shape)
+
+    def add(self, a: Array, b: Array, *, out: Array):
+        """Adds two data arrays and stores the result in the specified slot"""
+        self._engine.add(a, b, out=out)
+
+    def subtract(self, a: Array, b: Array, *, out: Array):
+        """Subtracts two data arrays and stores the result in the specified slot"""
+        self._engine.subtract(a, b, out=out)
+
+    def multiply(self, a: Array, b: Array, *, out: Array):
+        """Multiplies two data arrays and stores the result in the specified slot"""
+        self._engine.multiply(a, b, out=out)
+
+    def scalar_multiply(self, a: complex, b: Array, *, offset: scalar = 0.0, out: Array):
+        """Multiplies a data array with a scalar and stores the result in the specified slot"""
+        self._engine.scale(a, b, offset=offset, out=out)

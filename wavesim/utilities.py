@@ -3,6 +3,8 @@ from typing import Sequence
 from itertools import chain
 from scipy.special import exp1
 
+from wavesim.numpyengine import sparse_data
+
 
 # Preprocessing functions. These functions are used to preprocess the input parameters , i.e.,
 # to add absorption and boundaries to the permittivity (refractive index²).
@@ -149,13 +151,22 @@ def list_to_array(input: list, depth: int) -> np.ndarray:
     return array
 
 
-def partition(x: np.ndarray, n_domains: tuple[int, ...]) -> np.ndarray:
-    """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes."""
-    parts = [x]
-    for d, n in enumerate(n_domains):
-        parts = [subpart for p in parts for subpart in np.array_split(p, n, axis=d)]
+def partition(x: np.ndarray, n_domains: tuple[int, ...]) -> sparse_data:
+    """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes.
+    Returns the subarrays as a sparse_data structure, which is a tuple of (position, value) pairs.
+    """
+    domains = [(), x]
 
-    return np.array(parts, dtype=object).reshape(n_domains)
+    for d, n in enumerate(n_domains):  # iterate over the dimensions of the domain splitting
+        sub_positions = []
+        sub_parts = []
+        for pos, part in domains:
+            sub_parts.extend(np.array_split(part, n, axis=d))
+            d_positions = np.cumsum([0] + [p.shape[d] for p in sub_parts[:-1]])
+            sub_positions.extend([pos + (d,) for d in d_positions])  # append start indices for this dimension
+        domains = zip(sub_positions, sub_parts)
+
+    return domains
 
 
 # Used in tests

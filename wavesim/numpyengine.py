@@ -10,23 +10,6 @@ array_like = Union[np.ndarray, scalar]
 sparse_data = tuple[tuple[tuple[int, ...], array_like], ...]
 
 
-class Array(ABC):
-    """Array interface, common for all backends
-
-    An array is basically an opaque structure that is only accessed by the engine that created it.
-    """
-
-    sparse: bool
-    shape: tuple[int, ...]
-
-    @abstractmethod
-    def gather(self):
-        """Return the data as a numpy array"""
-        ...
-
-    @property
-    def dense(self):
-        return not self.sparse
 
 
 class Engine(ABC):
@@ -169,13 +152,12 @@ class NumpyArray(Array):
         return self
 
 
-class NumpySparse(Array):
-    """Numpy-implementation of the array interface.
-
-    This implementation is not shared, it is only used internally by the numpy engine.
+class MultiArray(Array):
+    """Array holding multiple subarrays.
+    Used for sparse arrays and domain decomposition.
     """
 
-    def __init__(self, engine, data: sparse_data, shape: tuple[int, ...]):
+    def __init__(self, engine, arrays: Sequence[Array], shape: tuple[int, ...]):
         self.engine = engine
         self.shape = shape
         # convert the position-value pairs to slices-value pairs

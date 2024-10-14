@@ -31,13 +31,13 @@ class HelmholtzDomain(Domain):
 
     def __init__(
         self,
+        *,
         engine,
         permittivity: nd,
         pixel_size: float,
         wavelength: float,
         boundary_widths: tuple[int, int, int] = (8, 8, 8),
         stand_alone=True,
-        Vwrap=None,
     ):
         """Construct a domain object with the given permittivity and allocate memory.
 
@@ -59,7 +59,6 @@ class HelmholtzDomain(Domain):
                  making it equivalent to the original Wavesim algorithm.
                  Set to False when part of a multi-domain, where the all subdomains need to be considered together to
                  compute the shift and scale factors.
-            Vwrap: optional wrapping matrix, when omitted and not in stand-alone mode, the matrix will be computed.
             engine: backend for the computations.
         """
         super().__init__(pixel_size, permittivity.shape, engine)

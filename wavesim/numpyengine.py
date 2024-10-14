@@ -10,8 +10,6 @@ array_like = Union[np.ndarray, scalar]
 sparse_data = tuple[tuple[tuple[int, ...], array_like], ...]
 
 
-
-
 class Engine(ABC):
     """Engine interface, common for all backends
 

@@ -1,9 +1,8 @@
 from abc import ABC, abstractmethod
 
-class Array(ABC):
-    """Array interface, common for all backends
 
-    """
+class Array(ABC):
+    """Array interface, common for all backends"""
 
     pos: tuple[int, ...]
     shape: tuple[int, ...]

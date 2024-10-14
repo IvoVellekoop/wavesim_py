@@ -3,7 +3,7 @@ from typing import Optional
 
 import numpy as np
 
-from wavesim.numpyengine import Engine, Array, array_like, scalar
+from .engine import Engine, Array, array_like, scalar
 
 
 class Domain(metaclass=ABCMeta):
@@ -26,49 +26,10 @@ class Domain(metaclass=ABCMeta):
     def allocate(self, data: Optional[array_like] = None):
         return self._engine.allocate(self.shape, data)
 
-    def sparse(self, data: tuple[tuple[tuple[int, ...], array_like], ...]) -> Array:
-        """Creates a sparse array with the specified values at the specified locations
-        Args:
-            data: A tuple of (position, value) pairs, where each position is the starting coordinate of a non-zero block,
-                and ``value `` is a scalar or np.ndarray holding the values of the block.
-        """
-        return self._engine.sparse(data, shape=self.shape)
-
-    def inner_product(self, a: Array, b: Array) -> complex:
-        """Computes the inner product of two data vectors
-
-        Note:
-            The vectors may be represented as multidimensional arrays,
-            but these arrays must be contiguous for this operation to work.
-            Although it would be possible to use flatten(), this would create a
-            copy when the array is not contiguous, causing a hidden performance hit.
-        """
-        return self._engine.inner_product(a, b)
-
     @abstractmethod
     def medium(self, x: Array, *, out: Array):
         """Applies the operator 1-Vscat."""
         pass
-
-    def mix(self, weight_a: complex, a: Array, weight_b: complex, b: Array, *, out: Array):
-        """Mixes two data arrays and stores the result in the specified slot"""
-        self._engine.mix(weight_a, a, weight_b, b, out=out)
-
-    def add(self, a: Array, b: Array, *, out: Array):
-        """Adds two data arrays and stores the result in the specified slot"""
-        self._engine.add(a, b, out=out)
-
-    def subtract(self, a: Array, b: Array, *, out: Array):
-        """Subtracts two data arrays and stores the result in the specified slot"""
-        self._engine.subtract(a, b, out=out)
-
-    def multiply(self, a: Array, b: Array, *, out: Array):
-        """Multiplies two data arrays and stores the result in the specified slot"""
-        self._engine.multiply(a, b, out=out)
-
-    def scalar_multiply(self, a: complex, b: Array, *, offset: scalar = 0.0, out: Array):
-        """Multiplies a data array with a scalar and stores the result in the specified slot"""
-        self._engine.scale(a, b, offset=offset, out=out)
 
     @abstractmethod
     def propagator(self, x: Array, *, out: Array):

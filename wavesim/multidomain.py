@@ -3,12 +3,9 @@ from typing import Sequence, Optional
 import numpy as np
 from .domain import Domain
 from .helmholtzdomain import HelmholtzDomain
-from .numpyengine import Engine, array_like, sparse_data, Array, scalar
+from .engine import Array, Engine, MultiArray
+from .base import array_like, scalar
 from .utilities import partition, combine, list_to_array, is_zero
-
-
-class MultiArray(Array):
-    pass
 
 
 class MultiDomain(Domain):
@@ -153,35 +150,3 @@ class MultiDomain(Domain):
 
     def allocate(self, data: Optional[array_like] = None):
         return MultiArray([(domain.offset, domain.allocate(data)) for domain in self.domains.flat])
-
-    def sparse(self, data: sparse_data) -> MultiArray:
-        """Creates a sparse array with the specified values at the specified locations.
-        This function splits the data into subdomains and creates a MultiArray object.
-        Args:
-            data: A tuple of (position, value) pairs, where each position is the starting coordinate of a non-zero block,
-                and ``value `` is a scalar or np.ndarray holding the values of the block.
-        """
-        # first, construct lists for each domain
-        domain_data = [[] for _ in self.domains.flat]
-
-        # split the data into subdomains
-
-        for domain in self.domains.flat:
-            domain.sparse(data)
-        return self._engine.sparse(data, shape=self.shape)
-
-    def add(self, a: Array, b: Array, *, out: Array):
-        """Adds two data arrays and stores the result in the specified slot"""
-        self._engine.add(a, b, out=out)
-
-    def subtract(self, a: Array, b: Array, *, out: Array):
-        """Subtracts two data arrays and stores the result in the specified slot"""
-        self._engine.subtract(a, b, out=out)
-
-    def multiply(self, a: Array, b: Array, *, out: Array):
-        """Multiplies two data arrays and stores the result in the specified slot"""
-        self._engine.multiply(a, b, out=out)
-
-    def scalar_multiply(self, a: complex, b: Array, *, offset: scalar = 0.0, out: Array):
-        """Multiplies a data array with a scalar and stores the result in the specified slot"""
-        self._engine.scale(a, b, offset=offset, out=out)

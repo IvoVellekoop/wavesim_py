@@ -71,14 +71,17 @@ def preconditioned_iteration(
     if tmp is x:
         raise ValueError("x and slot_tmp should be different")
 
-    domain.medium(x, tmp)  # [tmp] = B·x
-    domain.mix(1.0, tmp, domain.scale, source, out=out)  # [tmp] = B·x + c·y
-    domain.propagator(tmp, tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
-    domain.subtract(x, tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)
-    domain.medium(tmp, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
+    medium = domain.medium
+    propagator = domain.propagator
+
+    medium(x, out=tmp)  # [tmp] = B·x
+    mix(1.0, tmp, domain.scale, source, out=out)  # [tmp] = B·x + c·y
+    propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
+    subtract(x, tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)
+    medium(tmp, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
     # optionally compute norm of residual of preconditioned system
-    retval = domain.inner_product(tmp, tmp) if compute_norm2 else 0.0
-    domain.mix(1.0, x, -alpha, tmp, out=out)  # [out] = x - α B x + α B (L+1)⁻¹ (B·x + c·y)
+    retval = inner_product(tmp, tmp) if compute_norm2 else 0.0
+    mix(1.0, x, -alpha, tmp, out=out)  # [out] = x - α B x + α B (L+1)⁻¹ (B·x + c·y)
     return retval
 
 

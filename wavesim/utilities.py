@@ -3,7 +3,7 @@ from typing import Sequence
 from itertools import chain
 from scipy.special import exp1
 
-from wavesim.numpyengine import sparse_data
+from wavesim.engine import Array, MultiArray
 
 
 # Preprocessing functions. These functions are used to preprocess the input parameters , i.e.,
@@ -151,22 +151,19 @@ def list_to_array(input: list, depth: int) -> np.ndarray:
     return array
 
 
-def partition(x: np.ndarray, n_domains: tuple[int, ...]) -> sparse_data:
+def partition(x: Array, n_domains: tuple[int, ...]) -> MultiArray:
     """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes.
     Returns the subarrays as a sparse_data structure, which is a tuple of (position, value) pairs.
     """
-    domains = [(), x]
-
+    parts = x
     for d, n in enumerate(n_domains):  # iterate over the dimensions of the domain splitting
-        sub_positions = []
-        sub_parts = []
-        for pos, part in domains:
-            sub_parts.extend(np.array_split(part, n, axis=d))
-            d_positions = np.cumsum([0] + [p.shape[d] for p in sub_parts[:-1]])
-            sub_positions.extend([pos + (d,) for d in d_positions])  # append start indices for this dimension
-        domains = zip(sub_positions, sub_parts)
+        smaller_size = parts.shape[d] // n
+        larger_count = parts.shape[d] % smaller_size
+        smaller_count = n - larger_count
+        end_points = np.cumsum((smaller_size + 1,), *larger_count + (smaller_size,) * smaller_count)
+        parts = parts.split(d, end_points[:-2])  # split the domain in the d-th dimension into n parts
 
-    return domains
+    return parts
 
 
 # Used in tests

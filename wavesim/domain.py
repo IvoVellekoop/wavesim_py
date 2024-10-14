@@ -3,7 +3,7 @@ from typing import Optional
 
 import numpy as np
 
-from .engine import Engine, Array, array_like, scalar
+from .multiarray import Engine, Array, array_like, scalar
 
 
 class Domain(metaclass=ABCMeta):

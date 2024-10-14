@@ -1,3 +1,4 @@
+import wavesim.functions
 from .domain import Domain
 from .numpyengine import Array
 from .utilities import is_zero
@@ -75,7 +76,7 @@ def preconditioned_iteration(
     propagator = domain.propagator
 
     medium(x, out=tmp)  # [tmp] = B·x
-    mix(1.0, tmp, domain.scale, source, out=out)  # [tmp] = B·x + c·y
+    mix(1.0, tmp, wavesim.functions.scale, source, out=out)  # [tmp] = B·x + c·y
     propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
     subtract(x, tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)
     medium(tmp, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
@@ -153,7 +154,7 @@ def domain_operator(domain: Domain, function: str, **kwargs):
 
     def potential_(dom, x, out):
         dom.medium(x, out=out)
-        dom.subtract(x, out, out=out)
+        wavesim.functions.subtract(x, out, out=out)
 
     fn = {
         "medium": domain.medium,

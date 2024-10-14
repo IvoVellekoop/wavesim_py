@@ -2,7 +2,8 @@
 
 import numpy as np
 import pytest
-from wavesim.engine import mix, add, subtract, multiply, convolve, deconvolve, scale
+from wavesim.multiarray import MultiArray
+from wavesim.functions import scale, mix, add, subtract, convolve, deconvolve, multiply
 from wavesim.numpyengine import NumpyEngine
 from . import random_vector, allclose
 
@@ -116,3 +117,22 @@ def test_deconvolve(xyz):
         deconvolve(ax, ay, out=az)
         correct = np.fft.ifftn(np.fft.fftn(x) / y)
         assert allclose(correct, az.gather())
+
+
+def test_slicing(engine):
+    ax = engine.allocate(x)
+    assert allclose(x, ax.gather())
+    assert allclose(x[1:], ax[1:].gather())
+    assert allclose(x[1:, 2:], ax[1:, 2:].gather())
+    assert allclose(x[1:, 2:, 3:], ax[1:, 2:, 3:].gather())
+    assert allclose(x[1:, 2:, 3:4], ax[1:, 2:, 3:4].gather())
+    assert allclose(x[:, :2], ax[:, :2].gather())
+    assert allclose(x[1:, 2:, ::2], ax[1:, 2:, ::2].gather())
+    assert allclose(x[1:2, 2:3, 3:4:5], ax[1:2, 2:3, 3:4:5].gather())
+    assert allclose(x[1:2:3, 2:3:4, 3:4:5], ax[1:2:3, 2:3:4, 3:4:5].gather())
+
+
+def test_sparse(engine):
+    # construct a sparse array
+    a1 = engine.allocate(np.zeros((3, 4, 5)))
+    sparse = MultiArray()

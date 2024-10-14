@@ -4,8 +4,8 @@ from numba import njit
 import numpy as np
 from scipy import fft
 
-from .engine import Array, Engine
-from .base import array_like, scalar
+from . import multiarray
+from .base import array_like, scalar, Array, Engine
 
 
 class NumpyArray(Array):

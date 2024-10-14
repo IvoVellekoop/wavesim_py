@@ -2,8 +2,7 @@ from typing import Union
 
 import numpy as np
 
-from wavesim.engine import Array
-from wavesim.base import array_like
+from wavesim.base import array_like, Array
 
 
 def random_vector(shape: tuple[int, ...]) -> np.ndarray:

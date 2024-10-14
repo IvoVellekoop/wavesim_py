@@ -3,7 +3,7 @@ from typing import Sequence
 from itertools import chain
 from scipy.special import exp1
 
-from wavesim.engine import Array, MultiArray
+from wavesim.multiarray import Array, MultiArray
 
 
 # Preprocessing functions. These functions are used to preprocess the input parameters , i.e.,

@@ -3,12 +3,12 @@ from typing import Sequence
 from itertools import chain
 from scipy.special import exp1
 
-from wavesim.multiarray import Array, MultiArray
+from wavesim.multiengine import Array, MultiArray
 
 
 # Preprocessing functions. These functions are used to preprocess the input parameters , i.e.,
 # to add absorption and boundaries to the permittivity (refractive index²).
-def preprocess(permittivity, boundary_widths: tuple[int, ...]):
+def preprocess(permittivity, boundary_widths: shape_type):
     """Preprocess the input parameters for the simulation.
     Add absorption and boundaries to the permittivity (refractive index²),
     and return the preprocessed permittivity and boundaries in the format (ax0, ax1, ax2).
@@ -94,7 +94,7 @@ def check_input_len(x, e, n_dims):
     return np.array(x)
 
 
-def pad_boundaries(x: np.ndarray, boundary_widths: tuple[int, ...], boundary_post=None, mode="constant") -> np.ndarray:
+def pad_boundaries(x: np.ndarray, boundary_widths: shape_type, boundary_post=None, mode="constant") -> np.ndarray:
     """Pad 'x' with boundaries in all dimensions using numpy pad
     If boundary_post is specified separately, pad with boundary_widths (before) and boundary_post (after).
 
@@ -151,7 +151,7 @@ def list_to_array(input: list, depth: int) -> np.ndarray:
     return array
 
 
-def partition(x: Array, n_domains: tuple[int, ...]) -> MultiArray:
+def partition(x: Array, n_domains: shape_type) -> MultiArray:
     """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes.
     Returns the subarrays as a sparse_data structure, which is a tuple of (position, value) pairs.
     """

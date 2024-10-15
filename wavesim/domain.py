@@ -3,7 +3,7 @@ from typing import Optional
 
 import numpy as np
 
-from .multiarray import Engine, Array, array_like, scalar
+from .multiengine import Engine, Array, array_like, scalar
 
 
 class Domain(metaclass=ABCMeta):
@@ -16,7 +16,7 @@ class Domain(metaclass=ABCMeta):
     the domain size, decomposition, floating point accuracy, etc.
     """
 
-    def __init__(self, pixel_size: float, shape: tuple[int, ...], engine: Engine):
+    def __init__(self, pixel_size: float, shape: shape_type, engine: Engine):
         self.pixel_size = pixel_size
         self.scale = None
         self.shift = None

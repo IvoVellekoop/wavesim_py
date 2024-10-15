@@ -3,8 +3,8 @@ from typing import Sequence, Optional
 import numpy as np
 from .domain import Domain
 from .helmholtzdomain import HelmholtzDomain
-from .multiarray import Array, Engine, MultiArray
-from .base import array_like, scalar
+from .multiengine import Array, Engine, MultiArray
+from .engine import array_like, scalar
 from .utilities import partition, combine, list_to_array, is_zero
 
 

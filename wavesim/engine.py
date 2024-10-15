@@ -1,17 +1,17 @@
-from itertools import chain
-from typing import Union, Sequence, Optional
-
 import numpy as np
+from itertools import chain
+from typing import Union, Sequence, Optional, SupportsIndex
 from abc import ABC, abstractmethod
 
 scalar = Union[float, complex]
 array_like = Union[np.ndarray, scalar]
+shape_type = tuple[int, ...]
 
 
 class Array(ABC):
     """Array interface, common for all backends"""
 
-    def __init__(self, pos: tuple[int, ...], shape: tuple[int, ...], engine: "Engine"):
+    def __init__(self, pos: shape_type, shape: shape_type, engine: "Engine"):
         self.pos = pos
         self.shape = shape
         self.engine = engine
@@ -21,7 +21,7 @@ class Array(ABC):
     def is_multi(self) -> bool:
         return False
 
-    def __getitem__(self, slices: Union[slice, Sequence[slice]]) -> Optional["Array"]:
+    def __getitem__(self, slices: Union[slice, Sequence[Union[slice, SupportsIndex]]]) -> Optional["Array"]:
         """Return a view of the array with the specified slices.
 
         Returns None if the slices are located outside of the object.
@@ -29,17 +29,35 @@ class Array(ABC):
         """
         # Check if slices are out of bounds. When completely out of bounds, return None
         # when partially out of bounds, adjust the bounds so that the slice fits
-        if isinstance(slices, slice):
+        if not isinstance(slices, tuple):
             slices = (slices,)
         new_slices = []
         for d, s in enumerate(slices):
-            start = max(0, s.start - self.pos[d]) if s.start is not None else 0
-            stop = min(self.shape[d], s.stop - self.pos[d]) if s.stop is not None else self.shape[d]
-            if start >= stop:
-                return None
-            new_slices.append(slice(start, stop, s.step))
+            if isinstance(s, slice):
+                start = max(0, s.start - self.pos[d]) if s.start is not None else 0
+                stop = min(self.shape[d], s.stop - self.pos[d]) if s.stop is not None else self.shape[d]
+                step = s.step
+                if start >= stop:
+                    stop = start
+            else:
+                start = s
+                stop = s + 1
+                step = None
+            new_slices.append(slice(start, stop, step))
 
         return self._slice(new_slices)
+
+    def __setitem__(self, slices: Sequence[Union[slice, SupportsIndex]], value: Union["Array", array_like]):
+        """Set the data of the array with the specified slices.
+
+        The value can be a scalar, a numpy array, or another Array object.
+        """
+        s = self[slices]
+        s.set(value)
+
+    def set(self, src: Union["Array", array_like]):
+        """Copy the data from src to this array"""
+        raise NotImplementedError(f"copy_from not implemented for {self}")
 
     @property
     def ndim(self):
@@ -99,6 +117,10 @@ class Engine(ABC):
     These functions also provide type and size checking. These checks do not need to be done in the engine itself..
     """
 
+    def copy(self, src: Array, *, out: Array):
+        """Copy the data from src to out"""
+        raise NotImplementedError(f"copy not implemented for {self}")
+
     @abstractmethod
     def matmul(self, matrix: Array, x: Array, axis: int, *, out: Array):
         """Matrix multiplication with specified matrix along specified axis
@@ -144,7 +166,7 @@ class Engine(ABC):
         raise NotImplementedError(f"deconvolve not implemented for {self}")
 
     def allocate(
-        self, data: Optional[array_like], shape: Optional[tuple[int, ...]], pos: Optional[tuple[int, ...]] = None
+        self, data: Optional[array_like], shape: Optional[shape_type], pos: Optional[shape_type] = None
     ) -> Array:
         """Allocates new memory and optionally fill it with data from a numpy array or scalar
 

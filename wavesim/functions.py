@@ -1,6 +1,6 @@
 from abc import abstractmethod
 
-from wavesim.base import scalar, Array
+from wavesim.engine import scalar, Array
 
 
 def scale(alpha: scalar, a: Array, *, offset: scalar = 0.0, out: Array):
@@ -33,6 +33,9 @@ def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
     """Computes α·a + β·b
     This is the only function that can combine sparse and non-sparse data.
     """
+    assert a.pos == b.pos == out.pos
+    assert a.shape == b.shape == out.shape
+
     if a.is_multi:
         if b.is_multi:
             raise ValueError("Cannot mix two sparse arrays")
@@ -44,9 +47,8 @@ def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
         for subarray in b:
             o = out[subarray.slices]
             o.engine.mix(alpha, o, beta, subarray, out=o)
+        return
 
-    assert a.pos == b.pos == out.pos
-    assert a.shape == b.shape == out.shape
     assert a.engine is b.engine is out.engine
 
     out.engine.mix(alpha, a, beta, b, out=out)

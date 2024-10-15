@@ -4,8 +4,8 @@ from numba import njit
 import numpy as np
 from scipy import fft
 
-from . import multiarray
-from .base import array_like, scalar, Array, Engine
+from . import multiengine
+from .engine import array_like, scalar, Array, Engine, shape_type
 
 
 class NumpyArray(Array):
@@ -14,18 +14,29 @@ class NumpyArray(Array):
     This implementation is not shared, it is only used internally by the numpy engine.
     """
 
-    def __init__(self, data: np.ndarray, pos=None):
+    def __init__(self, data: np.ndarray, pos=None, copy=True):
         """Constructs a new NumpyArray.
-        This copies the data, so the input array can be modified without affecting the new array."""
+        Args:
+            data: numpy array to copy into the new array
+            pos: position of the array in the global array
+            copy: if True, the data is copied into the new array. If False and the data is in the correct format, the data array is stored directly
+        """
         if pos is None:
             pos = (0,) * data.ndim
         super().__init__(pos, data.shape, _numpy_engine)
-        self.d = np.array(data)
+
+        self.d = np.array(data) if copy else np.asarray(data)
 
     def _slice(self, slices: Sequence[slice]) -> "NumpyArray":
         subdata = self.d[*slices]
         subpos = tuple(p + s.start for p, s in zip(self.pos, slices))
-        return NumpyArray(subdata, subpos)
+        return NumpyArray(subdata, subpos, copy=False)
+
+    def set(self, value: Union["NumpyArray", array_like]):
+        if isinstance(value, NumpyArray):
+            self.d[:] = value.d
+        else:
+            self.d[:] = value
 
     def gather(self):
         return self.d
@@ -66,8 +77,8 @@ class NumpyEngine(Engine):
         self,
         data: Optional[array_like],
         *,
-        shape: Optional[tuple[int, ...]] = None,
-        pos: Optional[tuple[int, ...]] = None,
+        shape: Optional[shape_type] = None,
+        pos: Optional[shape_type] = None,
     ) -> Array:
         """Allocates new memory and optionally fill it with data from a numpy array or scalar
 
@@ -76,17 +87,15 @@ class NumpyEngine(Engine):
             data: data to fill the array with. If None, the array is uninitialized. If a scalar, the array is filled with this scalar. If a numpy array, this data is copied into the new array.
         """
         dtype = np.complex64
-        if shape is None:
-            shape = data.shape
 
         if data is None:
             d = np.empty(shape, dtype=dtype)
         elif np.isscalar(data):
             d = np.full(shape, data, dtype=dtype)
         else:
-            if data.shape != shape:
-                raise ValueError(f"Expected shape {shape}, got {data.shape}")
             d = np.asarray(data, dtype=dtype)
+            if shape is not None and d.shape != shape:
+                raise ValueError(f"Expected shape {shape}, got {data.shape}")
 
         return NumpyArray(d, pos)
 

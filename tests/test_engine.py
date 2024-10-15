@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from wavesim.multiarray import MultiArray
+from wavesim.multiengine import MultiArray
 from wavesim.functions import scale, mix, add, subtract, convolve, deconvolve, multiply
 from wavesim.numpyengine import NumpyEngine
 from . import random_vector, allclose
@@ -56,6 +56,13 @@ def test_allocate(engine):
     assert ax.shape == x.shape
     assert ax.pos == (1, 2, 3)
     assert allclose(x, ax.gather())
+
+
+def test_mutable():
+    """Tests if the array is mutable"""
+    ax = NumpyEngine().allocate(x)
+    ax[0] = -1
+    assert allclose(ax.gather()[0], -1)
 
 
 def test_add(xyz):
@@ -121,6 +128,7 @@ def test_deconvolve(xyz):
 
 def test_slicing(engine):
     ax = engine.allocate(x)
+    # basic slicing
     assert allclose(x, ax.gather())
     assert allclose(x[1:], ax[1:].gather())
     assert allclose(x[1:, 2:], ax[1:, 2:].gather())
@@ -131,8 +139,29 @@ def test_slicing(engine):
     assert allclose(x[1:2, 2:3, 3:4:5], ax[1:2, 2:3, 3:4:5].gather())
     assert allclose(x[1:2:3, 2:3:4, 3:4:5], ax[1:2:3, 2:3:4, 3:4:5].gather())
 
+    # test if slices are writable
+    ax[1:, 1:2] = -2
+    assert allclose(ax[1:, 1:2].gather(), -2)
+
 
 def test_sparse(engine):
     # construct a sparse array
-    a1 = engine.allocate(np.zeros((3, 4, 5)))
-    sparse = MultiArray()
+    a1 = engine.allocate(((1, 2, 3), (4, 5, 6)), pos=(0, 5))
+    a2 = engine.allocate(((1, 2),), pos=(3, 5))
+    a3 = engine.allocate(6, pos=(0, 0))
+    aout = engine.allocate(5, pos=(4, 8))
+    sparse = MultiArray((a1, a2), shape=(4, 8))
+    sg = sparse.gather()
+    assert sg.shape == (4, 8)
+    assert allclose(sg[0:2, 5:8], a1.gather())
+    assert allclose(sg[3, 5:7], a2.gather())
+
+    s3 = MultiArray((a3,), shape=(4, 8))
+    add(sparse, a3, out=sparse)
+    sg = sparse.gather()
+    assert allclose(sg[0:2, 5:8], a1.gather())
+    assert allclose(sg[3, 5:7], a2.gather())
+    assert allclose(sg[0, 0], 6)
+
+    with pytest.raises(IndexError):
+        MultiArray((aout), shape=(4, 8))

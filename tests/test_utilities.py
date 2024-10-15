@@ -9,7 +9,7 @@ from . import random_vector
 
 @pytest.mark.parametrize("size", [(5, 4, 6), (7, 15, 32), (3, 5, 6)])
 @pytest.mark.parametrize("n_domains", [(1, 2, 3), (3, 3, 3), (2, 4, 1)])
-def test_partition_combine(size: tuple[int, ...], n_domains: tuple[int, ...]):
+def test_partition_combine(size: shape_type, n_domains: shape_type):
     x = random_vector(size)
 
     partitions = partition(x, n_domains)

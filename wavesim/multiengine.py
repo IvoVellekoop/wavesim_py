@@ -1,7 +1,7 @@
-from typing import Sequence
+from typing import Sequence, Optional
 import numpy as np
 
-from .base import scalar, Array, Engine
+from .engine import scalar, shape_type, Array, Engine
 from .numpyengine import NumpyArray
 from .functions import add, inner_product, scale, multiply, matmul, mix
 
@@ -17,20 +17,23 @@ class MultiArray(Array):
         add(total, self, out=total)  # mix in
         return total.gather()
 
-    def __init__(self, subarrays: Sequence[Array], pos=None, shape=None):
-        self.subarrays = subarrays
-        if len(subarrays) == 0:
-            zeros = (0,) * len(pos)
-            super().__init__(zeros, zeros, _multiengine)
-            return
-
-        ndim = subarrays[0].ndim
+    def __init__(self, subarrays: Sequence[Array], shape: shape_type, pos: Optional[shape_type] = None):
         if pos is None:
-            pos = tuple([min(sub.pos[d] for sub in subarrays) for d in range(ndim)])
-        if shape is None:
-            shape = tuple([max(sub.pos[d] + sub.shape[d] for sub in subarrays) - pos[d] for d in range(ndim)])
+            pos = (0,) * len(shape)
 
+        # check if all subarrays fit in the array bounds
+        for sub in subarrays:
+            if any([sp < p or sp + ss > p + s for sp, ss, p, s in zip(sub.pos, sub.shape, pos, shape)]):
+                raise IndexError(
+                    f"Subarray is out of bounds. Subarray position {sub.pos} and shape {sub.shape} must be within the array bounds with position {pos} and shape {shape}"
+                )
+
+        self.subarrays = subarrays
         super().__init__(pos, shape, _multiengine)
+
+    @property
+    def is_multi(self) -> bool:
+        return True
 
     def __iter__(self):
         return iter(self.subarrays)

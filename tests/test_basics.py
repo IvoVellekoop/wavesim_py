@@ -85,41 +85,39 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
     """
 
     # construct the (multi-) domain operator
-    domain = construct_domain(n_size, n_domains, n_boundary=8)
+    domain = construct_domain(n_size, n_domains, periodic=(False, True, True))
 
     # assert that (L+1) (L+1)^-1 x = x
-    x = random_vector(n_size)
-    domain.set(0, x)
-    domain.propagator(0, 0)
-    domain.inverse_propagator(0, 0)
-    x_reconstructed = domain.get(0)
-    assert allclose(x, x_reconstructed)
+    x_orig = random_vector(n_size)
+    x = domain.allocate(x_orig)
+    domain.propagator(x, out=x)
+    domain.inverse_propagator(x, out=x)
+    assert allclose(x.gather(), x_orig)
 
     # also assert that (L+1)^-1 (L+1) x = x, use different slots for input and output
-    domain.set(0, x)
-    domain.inverse_propagator(0, 1)
-    domain.propagator(1, 1)
-    x_reconstructed = domain.get(1)
-    assert allclose(x, x_reconstructed)
+    y = domain.allocate()
+    domain.inverse_propagator(x, out=y)
+    domain.propagator(y, out=y)
+    assert allclose(y.gather(), x_orig)
 
     # for the non-decomposed case, test if the propagator gives the correct value
     if n_domains is None:
-        n_size = torch.tensor(n_size, dtype=torch.float64)
+        n_size = np.array(n_size, dtype=np.float64)
         # choose |k| <  Nyquist, make sure k is at exact grid point in Fourier space
-        k_relative = torch.tensor((0.2, -0.15, 0.4), dtype=torch.float64)
-        k = 2 * torch.pi * torch.round(k_relative * n_size) / n_size  # in 1/pixels
+        k_relative = np.array((0.2, -0.15, 0.4), dtype=np.float64)
+        k = 2 * np.pi * np.round(k_relative * n_size) / n_size  # in 1/pixels
         k[n_size == 1] = 0.0
-        plane_wave = torch.exp(
+        plane_wave = np.exp(
             1j
             * (
-                k[0] * torch.arange(n_size[0], device=domain.device).reshape(-1, 1, 1)
-                + k[1] * torch.arange(n_size[1], device=domain.device).reshape(1, -1, 1)
-                + k[2] * torch.arange(n_size[2], device=domain.device).reshape(1, 1, -1)
+                k[0] * np.arange(n_size[0]).reshape(-1, 1, 1)
+                + k[1] * np.arange(n_size[1]).reshape(1, -1, 1)
+                + k[2] * np.arange(n_size[2]).reshape(1, 1, -1)
             )
         )
-        domain.set(0, plane_wave)
-        domain.inverse_propagator(0, 0)
-        result = domain.get(0)
+        x = domain.allocate(plane_wave)
+        domain.inverse_propagator(x, out=x)
+        result = x.gather()
         laplace_kernel = (k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size**2  # -∇² [negative of laplace kernel]
         correct_result = (1.0 + domain.scale * (laplace_kernel + domain.shift)) * plane_wave  # L+1 =  scale·(-∇²) + 1.
         # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to

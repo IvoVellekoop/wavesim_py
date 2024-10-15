@@ -4,7 +4,7 @@ import numpy as np
 from scipy import fft
 from .domain import Domain
 from numpy import ndarray as nd
-from .functions import scale
+from .functions import scale, convolve, deconvolve, multiply
 from .engine import Array, scalar, Factory
 
 
@@ -125,11 +125,11 @@ class HelmholtzDomain(Domain):
             the wrapping correction is applied by the medium() function of the multi-domain object
             and this function should not be called directly.
         """
-        self._engine.multiply(x, self._Bscat, out=out)
+        multiply(x, self._Bscat, out=out)
 
     def propagator(self, x: Array, out: Array):
         """Applies the operator (L+1)^-1 x."""
-        self._engine.convolve(x, self._propagator_kernel, out=out)
+        convolve(x, self._propagator_kernel, out=out)
 
     def inverse_propagator(self, x: Array, out: Array):
         """Applies the operator (L+1) x .
@@ -138,7 +138,7 @@ class HelmholtzDomain(Domain):
         and can be used to evaluate the residue of the solution.
         It is not optimized (using div, which may be slow)
         """
-        self._engine.deconvolve(x, self._propagator_kernel, out=out)
+        deconvolve(x, self._propagator_kernel, out=out)
 
     def compute_corrections(self, x: Array, out: tuple[Array, ...]):
         """Computes the edge corrections by multiplying the first and last pixels of each line with

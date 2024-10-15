@@ -11,14 +11,11 @@ shape_type = Sequence[int]  # will be converted to tuple in the constructor
 class Array(ABC):
     """Array interface, common for all backends"""
 
-    def __init__(self, pos: shape_type, shape: shape_type):
+    def __init__(self, pos: shape_type, shape: shape_type, dtype: np.dtype):
         self.pos = tuple(pos)
         self.shape = tuple(shape)
         self.slices = tuple(slice(p, p + s, 1) for p, s in zip(pos, shape))
-
-    @property
-    def is_multi(self) -> bool:
-        return False
+        self.dtype = dtype
 
     def __getitem__(self, slices: Union[slice, Sequence[Union[slice, SupportsIndex]]]) -> Optional["Array"]:
         """Return a view of the array with the specified slices.
@@ -46,7 +43,7 @@ class Array(ABC):
                 step = 1
             new_slices.append(slice(start, stop, step))
 
-        return self._slice(new_slices)
+        return self._slice(tuple(new_slices))
 
     def __setitem__(self, slices: Sequence[Union[slice, SupportsIndex]], value: Union["Array", array_like]):
         """Set the data of the array with the specified slices.
@@ -87,7 +84,7 @@ class Array(ABC):
         return tuple(parts)
 
     @abstractmethod
-    def _slice(self, slices: Sequence[slice]) -> "Array":
+    def _slice(self, slices: tuple[slice, ...]) -> "Array":
         """Returns a slice of the array.
 
         This function is called by __getitem__ to create a view of the array.
@@ -101,7 +98,6 @@ class Array(ABC):
         """Return the data as a numpy array"""
         ...
 
-    @abstractmethod
     def matmul(self, matrix: "Array", x: "Array", axis: int):
         """Matrix multiplication with specified matrix along specified axis and returns the result in self
         Args:
@@ -111,14 +107,41 @@ class Array(ABC):
          Returns:
             The result of the matrix multiplication, with the specified axis now having size N
         """
-        ...
+        raise NotImplementedError(f"matmul not implemented for {self}")
 
-    @abstractmethod
     def mix(self, alpha: scalar, a: "Array", beta: scalar, b: "Array"):
         """Computes α·a + β·b
-        This is the only function that can handle sparse data, and only in the first argument and returns the result in self
+
+        If a, b and self are the array class, this will call _mix.
+        Otherwise, this will call _mix_into and add.
+        """
+        assert a.shape == b.shape == self.shape
+        assert a.pos == b.pos == self.pos
+        if a.__class__ is b.__class__ is self.__class__:
+            self._mix(alpha, a, beta, b)
+        else:
+            if a._mix_into(alpha, beta, b, out=self):
+                return
+            if b._mix_into(beta, alpha, a, out=self):
+                return
+            raise ValueError(f"Mixing not supported between {a.__class__}, {b.__class__}, and {self.__class__}")
+
+    @abstractmethod
+    def _mix(self, alpha: scalar, a: "Array", beta: scalar, b: "Array"):
+        """Computes α·a + β·b -> self
+
+        a, b and self are guaranteed to have the same array class and the same size and position
         """
         ...
+
+    def _mix_into(self, alpha: scalar, beta: scalar, b: "Array", *, out: "Array") -> bool:
+        """Computes α·self + β·b -> out
+
+        This function is called when b or out have different array classes
+        Returns:
+            True if the operation was performed, False if the data types were not compatible with this operation
+        """
+        return False
 
     @abstractmethod
     def inner_product(self, b: "Array") -> complex:
@@ -142,15 +165,13 @@ class Array(ABC):
         """
         raise NotImplementedError(f"allocate not implemented for {self}")
 
-    @abstractmethod
     def multiply(self, a: "Array", b: "Array"):
         """Element-wise multiplication."""
-        ...
+        raise NotImplementedError(f"multiply not implemented for {self}")
 
-    @abstractmethod
     def divide(self, a: "Array", b: "Array"):
         """Element-wise division."""
-        ...
+        raise NotImplementedError(f"divide not implemented for {self}")
 
     @abstractmethod
     def scale(self, alpha: scalar, a: "Array", *, offset: scalar = 0.0):

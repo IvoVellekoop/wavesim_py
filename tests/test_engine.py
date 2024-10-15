@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from wavesim.multiengine import MultiArray
+from wavesim.multiengine import BlockArray, SparseArray
 from wavesim.functions import scale, mix, add, subtract, convolve, deconvolve, multiply
 from wavesim.numpyengine import NumpyArray
 from . import random_vector, allclose
@@ -153,18 +153,18 @@ def test_sparse(engine):
     a2 = engine(((1, 2),), pos=(3, 5))
     a3 = engine(6, shape=(1, 1), pos=(0, 0))
     aout = engine(5, shape=(1, 1), pos=(4, 8))
-    sparse = MultiArray((a1, a2), shape=(4, 8))
+    sparse = SparseArray((a1, a2), shape=(4, 8))
     sg = sparse.gather()
     assert sg.shape == (4, 8)
     assert allclose(sg[0:2, 5:8], a1.gather())
     assert allclose(sg[3, 5:7], a2.gather())
 
-    s3 = MultiArray((a3,), shape=(4, 8))
-    add(sparse, a3, out=sparse)
+    s3 = SparseArray((a3,), shape=(4, 8))
+    add(sparse, s3, out=sparse)
     sg = sparse.gather()
     assert allclose(sg[0:2, 5:8], a1.gather())
     assert allclose(sg[3, 5:7], a2.gather())
     assert allclose(sg[0, 0], 6)
 
     with pytest.raises(IndexError):
-        MultiArray((aout), shape=(4, 8))
+        SparseArray((aout), shape=(4, 8))

@@ -2,8 +2,8 @@ import numpy as np
 from typing import Sequence
 from itertools import chain
 from scipy.special import exp1
-
-from wavesim.multiengine import Array, MultiArray
+from engine import shape_type, Array
+from wavesim.multiengine import Array, BlockArray
 
 
 # Preprocessing functions. These functions are used to preprocess the input parameters , i.e.,
@@ -151,7 +151,7 @@ def list_to_array(input: list, depth: int) -> np.ndarray:
     return array
 
 
-def partition(x: Array, n_domains: shape_type) -> MultiArray:
+def partition(x: Array, n_domains: shape_type) -> BlockArray:
     """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes.
     Returns the subarrays as a sparse_data structure, which is a tuple of (position, value) pairs.
     """

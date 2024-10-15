@@ -3,7 +3,7 @@ from typing import Sequence, Optional
 import numpy as np
 from .domain import Domain
 from .helmholtzdomain import HelmholtzDomain
-from .multiengine import Array, MultiArray
+from .multiengine import Array, BlockArray
 from .engine import array_like, scalar
 from .utilities import partition, combine, list_to_array, is_zero
 
@@ -149,4 +149,4 @@ class MultiDomain(Domain):
             domain.inverse_propagator(slot_in, slot_out)
 
     def allocate(self, data: Optional[array_like] = None):
-        return MultiArray([(domain.offset, domain.allocate(data)) for domain in self.domains.flat])
+        return BlockArray([(domain.offset, domain.allocate(data)) for domain in self.domains.flat])

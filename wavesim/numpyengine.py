@@ -40,9 +40,9 @@ class NumpyArray(Array):
                 raise ValueError(f"Expected shape {shape}, got {data.shape}")
         if pos is None:
             pos = (0,) * self.d.ndim
-        super().__init__(pos, self.d.shape)
+        super().__init__(pos, self.d.shape, self.d.dtype)
 
-    def _slice(self, slices: Sequence[slice]) -> "NumpyArray":
+    def _slice(self, slices: tuple[slice, ...]) -> "NumpyArray":
         subdata = self.d[*slices]
         subpos = tuple(p + s.start for p, s in zip(self.pos, slices))
         return NumpyArray(subdata, pos=subpos, copy=False)
@@ -70,25 +70,8 @@ class NumpyArray(Array):
         d_out = self.d.reshape(d_shape)
         np.einsum("ba,cad->cbd", matrix.d, d_in, out=d_out)
 
-    def mix(self, alpha: complex, a: Array, beta: complex, b: Array):
+    def _mix(self, alpha: complex, a: "NumpyArray", beta: complex, b: "NumpyArray"):
         """Computes out->α·a + β·b."""
-        assert a.shape == b.shape == self.shape
-        assert a.pos == b.pos
-        self.pos = a.pos
-
-        if a.is_multi and b.is_multi:
-            self.set(0.0)
-            self.mix(alpha, self, beta, b)
-        elif a.is_multi and not b.is_multi:
-            self.mix(beta, b, alpha, a)
-        elif b.is_multi and not a.is_multi:
-            if not (a is self and alpha == 1.0):
-                self.scale(alpha, a)  # α·a->self
-            for subarray in b:
-                o = self[subarray.slices]
-                o.mix(alpha, o, beta, subarray)
-            return
-
         _mix(alpha, a.d, beta, b.d, self.d)
 
     def scale(self, alpha: scalar, a: "NumpyArray", *, offset: scalar = 0.0):

@@ -5,16 +5,16 @@ from abc import ABC, abstractmethod
 
 scalar = Union[float, complex]
 array_like = Union[np.ndarray, scalar]
-shape_type = tuple[int, ...]
+shape_type = Sequence[int]  # will be converted to tuple in the constructor
 
 
 class Array(ABC):
     """Array interface, common for all backends"""
 
     def __init__(self, pos: shape_type, shape: shape_type):
-        self.pos = pos
-        self.shape = shape
-        self.slices = tuple(slice(p, p + s) for p, s in zip(pos, shape))
+        self.pos = tuple(pos)
+        self.shape = tuple(shape)
+        self.slices = tuple(slice(p, p + s, 1) for p, s in zip(pos, shape))
 
     @property
     def is_multi(self) -> bool:
@@ -38,10 +38,12 @@ class Array(ABC):
                 step = s.step
                 if start >= stop:
                     stop = start
+                if step is None:
+                    step = 1
             else:
                 start = s
                 stop = s + 1
-                step = None
+                step = 1
             new_slices.append(slice(start, stop, step))
 
         return self._slice(new_slices)
@@ -90,7 +92,7 @@ class Array(ABC):
 
         This function is called by __getitem__ to create a view of the array.
         Positions are *relative* to the start of the array (relative to self.pos)
-        The slices are all guaranteed lie inside the array boundaries and have a step of 1.
+        The slices are all guaranteed lie inside the array boundaries
         """
         ...
 
@@ -149,14 +151,6 @@ class Array(ABC):
     def divide(self, a: "Array", b: "Array"):
         """Element-wise division."""
         ...
-
-    def add(self, a: "Array", b: "Array"):
-        """Element-wise addition."""
-        self.mix(1.0, a, 1.0, b)
-
-    def subtract(self, a: "Array", b: "Array"):
-        """Element-wise subtraction."""
-        self.mix(1.0, a, -1.0, b)
 
     @abstractmethod
     def scale(self, alpha: scalar, a: "Array", *, offset: scalar = 0.0):

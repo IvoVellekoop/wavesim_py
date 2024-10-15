@@ -59,6 +59,11 @@ class NumpyArray(Array):
     def matmul(self, matrix: "NumpyArray", x: "NumpyArray", axis: int):
         # create a view of both input and output, where the axis over which we don't multiply are
         # squashed to one axis before 'axis', and one axis after 'axis'
+        assert matrix.shape[1] == x.shape[axis]
+        assert self.shape == x.shape[:axis] + (matrix.shape[0],) + x.shape[axis + 1 :]
+        assert matrix.pos == (0, 0)
+        self.pos = x.pos
+
         d_in = x.d
         d_shape = np.prod(d_in.shape[:axis]), -1, np.prod(d_in.shape[axis + 1 :])
         d_in = d_in.reshape(d_shape)
@@ -67,6 +72,10 @@ class NumpyArray(Array):
 
     def mix(self, alpha: complex, a: Array, beta: complex, b: Array):
         """Computes out->α·a + β·b."""
+        assert a.shape == b.shape == self.shape
+        assert a.pos == b.pos
+        self.pos = a.pos
+
         if a.is_multi and b.is_multi:
             self.set(0.0)
             self.mix(alpha, self, beta, b)
@@ -84,9 +93,15 @@ class NumpyArray(Array):
 
     def scale(self, alpha: scalar, a: "NumpyArray", *, offset: scalar = 0.0):
         """Computes α·a + offset"""
+        assert a.shape == self.shape
+        self.pos = a.pos
+
         _scale(alpha, a.d, offset, self.d)
 
     def inner_product(self, b: "NumpyArray") -> complex:
+        assert self.shape == b.shape
+        assert self.pos == b.pos
+
         retval = np.vdot(self.d, b.d)
         return retval.real if self is b else retval  # remove small imaginary part if present
 
@@ -109,9 +124,17 @@ class NumpyArray(Array):
         return c, r
 
     def multiply(self, a: "NumpyArray", b: "NumpyArray"):
+        assert a.shape == b.shape == self.shape
+        assert a.pos == b.pos
+        self.pos = a.pos
+
         np.multiply(a.d, b.d, out=self.d)
 
     def divide(self, a: "NumpyArray", b: "NumpyArray"):
+        assert a.shape == b.shape == self.shape
+        assert a.pos == b.pos
+        self.pos = a.pos
+
         np.divide(a.d, b.d, out=self.d)
 
     def fft(self, axes: Optional[Sequence[int]] = None):

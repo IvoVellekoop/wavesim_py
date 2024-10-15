@@ -3,6 +3,7 @@ import numpy as np
 
 from .engine import scalar, shape_type, Array
 from .numpyengine import NumpyArray
+from .functions import add
 
 
 class MultiArray(Array):
@@ -13,7 +14,7 @@ class MultiArray(Array):
 
     def gather(self):
         total = NumpyArray(np.zeros(self.shape, dtype=np.complex64), pos=self.pos)
-        total.add(total, self)  # mix in
+        add(total, self, out=total)  # mix in
         return total.gather()
 
     def __init__(self, subarrays: Sequence[Array], shape: shape_type, pos: Optional[shape_type] = None):
@@ -38,9 +39,6 @@ class MultiArray(Array):
         return iter(self.subarrays)
 
     def _slice(self, slices: Sequence[slice]) -> "Array":
-        # add the position to the slices
-        slices = [slice(p + s.start, p + s.stop) for p, s in zip(self.pos[: len(slices)], slices)]
-
         # slice each of the subarrays. This automatically adjust bounds and returns None if the slice is out of bounds
         parts = [sub[slices] for sub in self.subarrays]
 
@@ -50,17 +48,16 @@ class MultiArray(Array):
         if len(parts) == 1:
             return parts[0]
 
-        return MultiArray(parts)  # 0, 2 or more parts
+        # compute the shape of the output from the slices
+        sh = [(s.stop - s.start) // s.step for s in slices]
+
+        return MultiArray(parts, shape=sh)  # 0, 2 or more parts
 
     def matmul(self, matrix: "MultiArray", x: "MultiArray", axis: int):
         for submatrix, subx, subout in zip(matrix, x, self):
             subout.matmul(submatrix, subx, axis)
 
     def mix(self, alpha: scalar, a: "MultiArray", beta: scalar, b: "MultiArray"):
-        if not a.is_multi:
-            a = (a,)
-        if not b.is_multi:
-            b = (b,)
         for suba, subb, subout in zip(a, b, self):
             subout.mix(alpha, suba, beta, subb)
 

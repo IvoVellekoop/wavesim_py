@@ -50,14 +50,12 @@ def inner_product(a: Array, b: Array) -> complex:
 
 def add(a: Array, b: Array, *, out: Array):
     """Computes a + b"""
-    # default implementation
-    out.add(a, b)
+    out.mix(1.0, a, 1.0, b)
 
 
 def subtract(a: Array, b: Array, *, out: Array):
     """Computes a - b"""
-    # default implementation
-    mix(1.0, a, -1.0, b, out=out)
+    out.mix(1.0, a, -1.0, b)
 
 
 def convolve(x: Array, kernel: Array, *, out: Array):
@@ -65,9 +63,6 @@ def convolve(x: Array, kernel: Array, *, out: Array):
 
     out = F⁻¹(F(x) · F(y))
     """
-    assert x.pos == kernel.pos == out.pos
-    assert x.shape == kernel.shape == out.shape
-
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
     if x is not out:

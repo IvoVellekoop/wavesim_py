@@ -1,5 +1,3 @@
-from abc import abstractmethod
-
 from wavesim.engine import scalar, Array
 
 
@@ -7,9 +5,8 @@ def scale(alpha: scalar, a: Array, *, offset: scalar = 0.0, out: Array):
     """Computes α·a + offset"""
     assert a.pos == out.pos
     assert a.shape == out.shape
-    assert a.engine is out.engine
 
-    out.engine.scale(alpha, a, offset=offset, out=out)
+    out.scale(alpha, a, offset=offset)
 
 
 def matmul(matrix: Array, x: Array, axis: int, *, out: Array):
@@ -22,11 +19,10 @@ def matmul(matrix: Array, x: Array, axis: int, *, out: Array):
     Returns:
         The result of the matrix multiplication, with the specified axis now having size N
     """
-    assert matrix.engine == x.engine == out.engine
     assert matrix.shape[1] == x.shape[axis]
     assert out.shape == x.shape[:axis] + (matrix.shape[0],) + x.shape[axis + 1 :]
 
-    out.engine.matmul(matrix, x, axis, out=out)
+    out.matmul(matrix, x, axis)
 
 
 def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
@@ -36,22 +32,7 @@ def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
     assert a.pos == b.pos == out.pos
     assert a.shape == b.shape == out.shape
 
-    if a.is_multi:
-        if b.is_multi:
-            raise ValueError("Cannot mix two sparse arrays")
-        return mix(beta, b, alpha, a, out=out)  # swap a and b
-
-    if b.is_multi:
-        if not (alpha == 1.0 and a is out):
-            scale(alpha, a, out=out)  # α·a->out
-        for subarray in b:
-            o = out[subarray.slices]
-            o.engine.mix(alpha, o, beta, subarray, out=o)
-        return
-
-    assert a.engine is b.engine is out.engine
-
-    out.engine.mix(alpha, a, beta, b, out=out)
+    out.mix(alpha, a, beta, b)
 
 
 def inner_product(a: Array, b: Array) -> complex:
@@ -63,15 +44,14 @@ def inner_product(a: Array, b: Array) -> complex:
     """
     assert a.pos == b.pos
     assert a.shape == b.shape
-    assert a.engine is b.engine
 
-    return a.engine.inner_product(a, b)
+    return a.inner_product(b)
 
 
 def add(a: Array, b: Array, *, out: Array):
     """Computes a + b"""
     # default implementation
-    mix(1.0, a, 1.0, b, out=out)
+    out.add(a, b)
 
 
 def subtract(a: Array, b: Array, *, out: Array):
@@ -87,41 +67,37 @@ def convolve(x: Array, kernel: Array, *, out: Array):
     """
     assert x.pos == kernel.pos == out.pos
     assert x.shape == kernel.shape == out.shape
-    assert x.engine is kernel.engine is out.engine
 
-    out.engine.convolve(x, kernel, out=out)
+    if kernel is out:
+        raise ValueError("The output array must be different from the kernel")
+    if x is not out:
+        out.set(x)
+    out.fft()
+    out.multiply(out, kernel)
+    out.ifft()
 
 
 def deconvolve(x: Array, kernel: Array, *, out: Array):
-    """Computes the deconvolution of x by y through a fast convolution
-
-    out = F⁻¹(F(x) / F(y))
-    """
-    assert x.pos == kernel.pos == out.pos
-    assert x.shape == kernel.shape == out.shape
-    assert x.engine is kernel.engine is out.engine
-
-    out.engine.deconvolve(x, kernel, out=out)
-
-
-@abstractmethod
-def enclosing_circle(self, x: Array) -> tuple[complex, float]:
-    """Computes a circle enclosing all complex values in the array
-
-    The circle does not need to be the smallest enclosing circle. It just should be large enough to contain all values:
-
-    max |x-c| ≤ r
-
-    Returns:
-        (c:complex, r:float) the center and radius of the circle
-    """
-    return x.engine.enclosing_circle(x)
+    if kernel is out:
+        raise ValueError("The output array must be different from the kernel")
+    if x is not out:
+        out.set(x)
+    out.fft()
+    out.divide(out, kernel)
+    out.ifft()
 
 
 def multiply(a: Array, b: Array, out: Array):
     """Element-wise multiplication."""
     assert a.pos == b.pos == out.pos
     assert a.shape == b.shape == out.shape
-    assert a.engine is b.engine is out.engine
 
-    out.engine.multiply(a, b, out=out)
+    out.multiply(a, b)
+
+
+def divide(a: Array, b: Array, out: Array):
+    """Element-wise multiplication."""
+    assert a.pos == b.pos == out.pos
+    assert a.shape == b.shape == out.shape
+
+    out.divide(a, b)

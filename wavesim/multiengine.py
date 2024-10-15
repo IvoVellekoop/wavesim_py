@@ -1,9 +1,8 @@
 from typing import Sequence, Optional
 import numpy as np
 
-from .engine import scalar, shape_type, Array, Engine
+from .engine import scalar, shape_type, Array
 from .numpyengine import NumpyArray
-from .functions import add, inner_product, scale, multiply, matmul, mix
 
 
 class MultiArray(Array):
@@ -13,8 +12,8 @@ class MultiArray(Array):
     """
 
     def gather(self):
-        total = NumpyArray(np.zeros(self.shape, dtype=np.complex64), self.pos)
-        add(total, self, out=total)  # mix in
+        total = NumpyArray(np.zeros(self.shape, dtype=np.complex64), pos=self.pos)
+        total.add(total, self)  # mix in
         return total.gather()
 
     def __init__(self, subarrays: Sequence[Array], shape: shape_type, pos: Optional[shape_type] = None):
@@ -29,7 +28,7 @@ class MultiArray(Array):
                 )
 
         self.subarrays = subarrays
-        super().__init__(pos, shape, _multiengine)
+        super().__init__(pos, shape)
 
     @property
     def is_multi(self) -> bool:
@@ -53,37 +52,29 @@ class MultiArray(Array):
 
         return MultiArray(parts)  # 0, 2 or more parts
 
+    def matmul(self, matrix: "MultiArray", x: "MultiArray", axis: int):
+        for submatrix, subx, subout in zip(matrix, x, self):
+            subout.matmul(submatrix, subx, axis)
 
-class _MultiEngine(Engine):
-    """Engine for MultiArray objects
+    def mix(self, alpha: scalar, a: "MultiArray", beta: scalar, b: "MultiArray"):
+        if not a.is_multi:
+            a = (a,)
+        if not b.is_multi:
+            b = (b,)
+        for suba, subb, subout in zip(a, b, self):
+            subout.mix(alpha, suba, beta, subb)
 
-    For all operations, all inputs and outputs must be MultiArray objects, with
-    the same number of sub-arrays.
-    Each corresponding sub-array in inputs and outputs must have the same position, shape, and engine.
-    These parameters may vary between sub-arrays.
+    def inner_product(self, a: "MultiArray") -> complex:
+        return sum(suba.inner_product(subb) for suba, subb in zip(a, self))
 
-    Note:
-        The only operation that combines MultiArrays with other arrays is the mix operation.
-    """
+    def scale(self, alpha: scalar, a: "MultiArray", *, offset: scalar = 0.0):
+        for suba, subout in zip(a, self):
+            suba(alpha, suba, offset=offset)
 
-    def matmul(self, matrix: MultiArray, x: MultiArray, axis: int, *, out: MultiArray):
-        for submatrix, subx, subout in zip(matrix, x, out):
-            matmul(submatrix, subx, axis, out=subout)
+    def multiply(self, a: "MultiArray", b: "MultiArray"):
+        for suba, subb, subout in zip(a, b, self):
+            subout.multiply(suba, subb)
 
-    def mix(self, alpha: scalar, a: MultiArray, beta: scalar, b: MultiArray, *, out: MultiArray):
-        for suba, subb, subout in zip(a, b, out):
-            mix(alpha, suba, beta, subb, out=subout)
-
-    def inner_product(self, a: MultiArray, b: MultiArray) -> complex:
-        return sum(inner_product(suba, subb) for suba, subb in zip(a, b))
-
-    def scale(self, alpha: scalar, a: MultiArray, *, offset: scalar = 0.0, out: MultiArray):
-        for suba, subout in zip(a, out):
-            scale(alpha, suba, offset=offset, out=subout)
-
-    def multiply(self, a: MultiArray, b: MultiArray, out: MultiArray):
-        for suba, subb, subout in zip(a, b, out):
-            multiply(suba, subb, out=subout)
-
-
-_multiengine = _MultiEngine()  # singleton instance of the MultiEngine
+    def divide(self, a: "MultiArray", b: "MultiArray"):
+        for suba, subb, subout in zip(a, b, self):
+            subout.divide(suba, subb)

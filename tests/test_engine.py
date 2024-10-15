@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from wavesim.multiengine import MultiArray
 from wavesim.functions import scale, mix, add, subtract, convolve, deconvolve, multiply
-from wavesim.numpyengine import NumpyEngine
+from wavesim.numpyengine import NumpyArray
 from . import random_vector, allclose
 
 shape = (3, 4, 5)
@@ -12,22 +12,22 @@ x = random_vector(shape)
 y = random_vector(shape)
 
 
-@pytest.fixture(params=(NumpyEngine,))
+@pytest.fixture(params=(NumpyArray,))
 def engine(request):
-    engine = request.param()
+    engine = request.param
     return engine
 
 
 @pytest.fixture(params=("x", "y", "z"))
 def xyz(engine, request):
-    ax = engine.allocate(x)
-    ay = engine.allocate(y)
+    ax = engine(x)
+    ay = engine(y)
     if request.param == "x":
         az = ax
     elif request.param == "y":
         az = ay
     else:
-        az = engine.allocate(None, shape=x.shape)
+        az = engine(None, shape=x.shape)
     return ax, ay, az
 
 
@@ -35,24 +35,27 @@ def test_allocate(engine):
     """Tests allocating new arrays and gathering back the data"""
 
     # assign with array value
-    ax = engine.allocate(x)
+    ax = engine(x)
     assert ax.shape == x.shape
     assert ax.pos == (0, 0, 0)
     assert allclose(x, ax.gather())
 
     # assign with constant value
-    ax = engine.allocate(1.0, shape=x.shape)
+    ax = engine(1.0, shape=x.shape)
     assert ax.shape == x.shape
     assert ax.pos == (0, 0, 0)
     assert allclose(1.0, ax.gather())
 
+    with pytest.raises(ValueError):
+        engine(1.0, pos=(0, 0, 0))  # missing shape
+
     # allocate non-initialized
-    ax = engine.allocate(None, shape=x.shape)
+    ax = engine(None, shape=x.shape)
     assert ax.shape == x.shape
     assert ax.pos == (0, 0, 0)
 
     # allocate with position
-    ax = engine.allocate(x, shape=x.shape, pos=(1, 2, 3))
+    ax = engine(x, shape=x.shape, pos=(1, 2, 3))
     assert ax.shape == x.shape
     assert ax.pos == (1, 2, 3)
     assert allclose(x, ax.gather())
@@ -60,7 +63,7 @@ def test_allocate(engine):
 
 def test_mutable():
     """Tests if the array is mutable"""
-    ax = NumpyEngine().allocate(x)
+    ax = NumpyArray(x)
     ax[0] = -1
     assert allclose(ax.gather()[0], -1)
 
@@ -127,7 +130,7 @@ def test_deconvolve(xyz):
 
 
 def test_slicing(engine):
-    ax = engine.allocate(x)
+    ax = engine(x)
     # basic slicing
     assert allclose(x, ax.gather())
     assert allclose(x[1:], ax[1:].gather())
@@ -146,10 +149,10 @@ def test_slicing(engine):
 
 def test_sparse(engine):
     # construct a sparse array
-    a1 = engine.allocate(((1, 2, 3), (4, 5, 6)), pos=(0, 5))
-    a2 = engine.allocate(((1, 2),), pos=(3, 5))
-    a3 = engine.allocate(6, pos=(0, 0))
-    aout = engine.allocate(5, pos=(4, 8))
+    a1 = engine(((1, 2, 3), (4, 5, 6)), pos=(0, 5))
+    a2 = engine(((1, 2),), pos=(3, 5))
+    a3 = engine(6, shape=(1, 1), pos=(0, 0))
+    aout = engine(5, shape=(1, 1), pos=(4, 8))
     sparse = MultiArray((a1, a2), shape=(4, 8))
     sg = sparse.gather()
     assert sg.shape == (4, 8)

@@ -4,8 +4,7 @@ from numba import njit
 import numpy as np
 from scipy import fft
 
-from . import multiengine
-from .engine import array_like, scalar, Array, Engine, shape_type
+from .engine import array_like, scalar, Array, shape_type
 
 
 class NumpyArray(Array):
@@ -14,23 +13,39 @@ class NumpyArray(Array):
     This implementation is not shared, it is only used internally by the numpy engine.
     """
 
-    def __init__(self, data: np.ndarray, pos=None, copy=True):
+    def __init__(
+        self,
+        data: Optional[array_like],
+        *,
+        shape: Optional[shape_type] = None,
+        pos: Optional[shape_type] = None,
+        copy=True,
+        dtype=np.complex64,
+    ):
         """Constructs a new NumpyArray.
         Args:
             data: numpy array to copy into the new array
             pos: position of the array in the global array
             copy: if True, the data is copied into the new array. If False and the data is in the correct format, the data array is stored directly
         """
+        if data is None:
+            self.d = np.empty(shape, dtype=dtype)
+        elif np.isscalar(data):
+            if shape is None:
+                raise ValueError("Shape must be specified for scalar data")
+            self.d = np.full(shape, data, dtype=dtype)
+        else:
+            self.d = np.asarray(data, dtype=dtype) if copy else data
+            if shape is not None and self.d.shape != shape:
+                raise ValueError(f"Expected shape {shape}, got {data.shape}")
         if pos is None:
-            pos = (0,) * data.ndim
-        super().__init__(pos, data.shape, _numpy_engine)
-
-        self.d = np.array(data) if copy else np.asarray(data)
+            pos = (0,) * self.d.ndim
+        super().__init__(pos, self.d.shape)
 
     def _slice(self, slices: Sequence[slice]) -> "NumpyArray":
         subdata = self.d[*slices]
         subpos = tuple(p + s.start for p, s in zip(self.pos, slices))
-        return NumpyArray(subdata, subpos, copy=False)
+        return NumpyArray(subdata, pos=subpos, copy=False)
 
     def set(self, value: Union["NumpyArray", array_like]):
         if isinstance(value, NumpyArray):
@@ -41,104 +56,71 @@ class NumpyArray(Array):
     def gather(self):
         return self.d
 
-
-class NumpyEngine(Engine):
-    """Engine for the numpy backend"""
-
-    def matmul(self, matrix: NumpyArray, x: NumpyArray, axis: int, *, out: NumpyArray):
+    def matmul(self, matrix: "NumpyArray", x: "NumpyArray", axis: int):
         # create a view of both input and output, where the axis over which we don't multiply are
         # squashed to one axis before 'axis', and one axis after 'axis'
         d_in = x.d
         d_shape = np.prod(d_in.shape[:axis]), -1, np.prod(d_in.shape[axis + 1 :])
         d_in = d_in.reshape(d_shape)
-        d_out = out.d.reshape(d_shape)
+        d_out = self.d.reshape(d_shape)
         np.einsum("ba,cad->cbd", matrix.d, d_in, out=d_out)
 
-    def mix(
-        self,
-        alpha: complex,
-        a: NumpyArray,
-        beta: complex,
-        b: NumpyArray,
-        out: NumpyArray,
-    ):
+    def mix(self, alpha: complex, a: Array, beta: complex, b: Array):
         """Computes out->α·a + β·b."""
-        _mix(alpha, a.d, beta, b.d, out.d)
+        if a.is_multi and b.is_multi:
+            self.set(0.0)
+            self.mix(alpha, self, beta, b)
+        elif a.is_multi and not b.is_multi:
+            self.mix(beta, b, alpha, a)
+        elif b.is_multi and not a.is_multi:
+            if not (a is self and alpha == 1.0):
+                self.scale(alpha, a)  # α·a->self
+            for subarray in b:
+                o = self[subarray.slices]
+                o.mix(alpha, o, beta, subarray)
+            return
 
-    def scale(self, alpha: scalar, a: NumpyArray, *, offset: scalar = 0.0, out: NumpyArray):
+        _mix(alpha, a.d, beta, b.d, self.d)
+
+    def scale(self, alpha: scalar, a: "NumpyArray", *, offset: scalar = 0.0):
         """Computes α·a + offset"""
-        _scale(alpha, a.d, offset, out.d)
+        _scale(alpha, a.d, offset, self.d)
 
-    def inner_product(self, a: NumpyArray, b: NumpyArray) -> complex:
-        retval = np.vdot(a.d, b.d)
-        return retval.real if a is b else retval  # remove small imaginary part if present
+    def inner_product(self, b: "NumpyArray") -> complex:
+        retval = np.vdot(self.d, b.d)
+        return retval.real if self is b else retval  # remove small imaginary part if present
 
-    def allocate(
-        self,
-        data: Optional[array_like],
-        *,
-        shape: Optional[shape_type] = None,
-        pos: Optional[shape_type] = None,
-    ) -> Array:
-        """Allocates new memory and optionally fill it with data from a numpy array or scalar
-
-        Args:
-            shape: shape of the array
-            data: data to fill the array with. If None, the array is uninitialized. If a scalar, the array is filled with this scalar. If a numpy array, this data is copied into the new array.
-        """
-        dtype = np.complex64
-
-        if data is None:
-            d = np.empty(shape, dtype=dtype)
-        elif np.isscalar(data):
-            d = np.full(shape, data, dtype=dtype)
-        else:
-            d = np.asarray(data, dtype=dtype)
-            if shape is not None and d.shape != shape:
-                raise ValueError(f"Expected shape {shape}, got {data.shape}")
-
-        return NumpyArray(d, pos)
-
-    def edges(self, x: NumpyArray, widths: Sequence[int]):
+    def edges(self, widths: Sequence[int]):
         def compute_slice(dd) -> tuple[slice, ...]:
             if dd % 2 == 0:
                 return (slice(None),) * dd // 2 + (slice(0, widths[dd]),)
             else:
                 return (slice(None),) * dd // 2 + (slice(-widths[dd], None),)
 
-        return x.d(*[compute_slice(dd) for dd in range(len(widths))])
+        return self.d(*[compute_slice(dd) for dd in range(len(widths))])
 
-    def enclosing_circle(self, x: NumpyArray) -> tuple[complex, float]:
-        r_min = np.min(x.d.real)
-        r_max = np.max(x.d.real)
-        i_min = np.min(x.d.imag)
-        i_max = np.max(x.d.imag)
+    def enclosing_circle(self) -> tuple[complex, float]:
+        r_min = np.min(self.d.real)
+        r_max = np.max(self.d.real)
+        i_min = np.min(self.d.imag)
+        i_max = np.max(self.d.imag)
         c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
-        r = np.max(np.abs(x.d - c))
+        r = np.max(np.abs(self.d - c))
         return c, r
 
-    def multiply(self, a: NumpyArray, b: NumpyArray, out: NumpyArray):
-        np.multiply(a.d, b.d, out=out.d)
+    def multiply(self, a: "NumpyArray", b: "NumpyArray"):
+        np.multiply(a.d, b.d, out=self.d)
 
-    def convolve(self, x: NumpyArray, kernel: NumpyArray, *, out: NumpyArray):
-        if kernel is out:
-            raise ValueError("The output array must be different from the kernel")
-        if x is not out:
-            np.copyto(out.d, x.d)
+    def divide(self, a: "NumpyArray", b: "NumpyArray"):
+        np.divide(a.d, b.d, out=self.d)
 
-        fft.fftn(out.d, overwrite_x=True)
-        out.d *= kernel.d
-        fft.ifftn(out.d, overwrite_x=True)
+    def fft(self, axes: Optional[Sequence[int]] = None):
+        """Perform an in-place FFT along the specified axis"""
+        fft.fftn(self.d, axes=axes, overwrite_x=True)
 
-    def deconvolve(self, x: NumpyArray, kernel: NumpyArray, *, out: NumpyArray):
-        if kernel is out:
-            raise ValueError("The output array must be different from the kernel")
-        if x is not out:
-            np.copyto(out.d, x.d)
-
-        fft.fftn(out.d, overwrite_x=True)
-        out.d /= kernel.d
-        fft.ifftn(out.d, overwrite_x=True)
+    def ifft(self, axes: Optional[Sequence[int]] = None):
+        """Perform an in-place inverse FFT along the specified axis"""
+        fft.ifftn(self.d, axes=axes, overwrite_x=True)
 
 
 # Kernels for the numpy engine. These are optimized with numba
@@ -166,6 +148,3 @@ if __name__ == "__main__":
     print(f"Using inccurate reciprocal:{'rcp' in asm}")
     print(f"Using inccurate reciprocal square root:{'rsqrt' in asm}")
     pass
-
-
-_numpy_engine = NumpyEngine()  # singleton engine instance

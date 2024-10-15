@@ -185,3 +185,20 @@ class Array(ABC):
     def ifft(self, axes: Optional[Sequence[int]] = None):
         """Perform an in-place inverse FFT along the specified axis"""
         raise NotImplementedError(f"ifft not implemented for {self}")
+
+    def factory(self) -> "Factory":
+        """Returns a factory object that can be used to create new arrays with properties equal to the current array."""
+        return Factory(self.__class__, pos=self.pos, shape=self.shape, dtype=self.dtype)
+
+
+class Factory:
+    def __init__(self, constructor: callable, **kwargs):
+        self.constructor = constructor
+        self.arguments = kwargs
+
+    def new(self, data: Optional[array_like] = None, **kwargs):
+        """Return an empty array with the same shape, position, and data type as this array, unless overridden."""
+        kwargs = {**self.arguments, **kwargs}  # use defaults for missing arguments
+        if not (data is None or np.isscalar(data)):
+            kwargs["shape"] = data.shape
+        return self.constructor(data, **kwargs)

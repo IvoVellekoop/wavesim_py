@@ -2,8 +2,8 @@ import numpy as np
 from typing import Sequence
 from itertools import chain
 from scipy.special import exp1
-from engine import shape_type, Array
-from wavesim.multiengine import Array, BlockArray
+from .engine import shape_type, Array
+from .multiengine import BlockArray
 
 
 # Preprocessing functions. These functions are used to preprocess the input parameters , i.e.,

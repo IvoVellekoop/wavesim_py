@@ -3,7 +3,7 @@ from typing import Optional
 
 import numpy as np
 
-from .multiengine import Array, array_like, scalar
+from .engine import Array, Factory, array_like, scalar, shape_type
 
 
 class Domain(metaclass=ABCMeta):
@@ -16,15 +16,24 @@ class Domain(metaclass=ABCMeta):
     the domain size, decomposition, floating point accuracy, etc.
     """
 
-    def __init__(self, pixel_size: float, shape: shape_type, engine: Engine):
+    def __init__(
+        self,
+        *,
+        pixel_size: float,
+        shape: shape_type,
+        dtype=np.dtype,
+        engine: Factory,
+        periodic: tuple[bool, bool, bool],
+    ):
         self.pixel_size = pixel_size
         self.scale = None
         self.shift = None
         self.shape = shape
         self._engine = engine
+        self.periodic = periodic
 
     def allocate(self, data: Optional[array_like] = None):
-        return self._engine.allocate(self.shape, data)
+        return self._engine.new(data, shape=self.shape)
 
     @abstractmethod
     def medium(self, x: Array, *, out: Array):

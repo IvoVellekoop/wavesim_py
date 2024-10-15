@@ -22,7 +22,7 @@ def test_no_propagation():
     permittivity = random_permittivity(shape)
     engine = NumpyEngine()
     domain = HelmholtzDomain(
-        permittivity=permittivity, pixel_size=0.25, wavelength=1.0, boundary_widths=(0, 0, 0), engine=engine
+        permittivity=permittivity, pixel_size=0.25, wavelength=1.0, boundary_width=(0, 0, 0), engine=engine
     )
 
     # manually disable the propagator, and test if, indeed, we are solving the system (2 π n / λ)² x = y
@@ -86,7 +86,7 @@ def test_residual(size, boundary_widths: tuple[int, int, int]):
     # construct a simulation
     engine = NumpyEngine()
     domain = HelmholtzDomain(
-        permittivity=permittivity, pixel_size=0.25, wavelength=1.0, boundary_widths=boundary_widths, engine=engine
+        permittivity=permittivity, pixel_size=0.25, wavelength=1.0, boundary_width=boundary_widths, engine=engine
     )
 
     # construct a source term

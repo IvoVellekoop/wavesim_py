@@ -41,7 +41,7 @@ def construct_domain(n_size, n_domains, n_boundary, periodic=(False, False, True
     )  # random refractive index between 1 and 2
     n.imag = 0.1 * torch.maximum(n.imag, torch.tensor(0.0))  # a positive imaginary part of n corresponds to absorption
     if n_domains is None:  # single domain
-        return HelmholtzDomain(permittivity=n, periodic=periodic, boundary_widths=n_boundary)
+        return HelmholtzDomain(permittivity=n, periodic=periodic, boundary_width=n_boundary)
     else:
         return MultiDomain(permittivity=n, periodic=periodic, n_boundary=n_boundary, n_domains=n_domains)
 

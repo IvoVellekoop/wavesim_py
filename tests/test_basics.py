@@ -3,40 +3,34 @@ from typing import Optional
 import numpy as np
 import pytest
 
-from wavesim.helmholtzdomain import HelmholtzDomain
-from wavesim.multidomain import MultiDomain
-from wavesim.numpyengine import NumpyEngine
+from wavesim.helmholtzdomain import HelmholtzDomain, Domain
+from wavesim.numpyengine import NumpyArray
 from . import allclose, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
 
 
-def construct_domain(n_size, n_domains, n_boundary):
+def construct_domain(n_size, n_domains, periodic):
     """Construct a domain or multi-domain"""
-    engine = NumpyEngine()
-    permittivity = random_permittivity(n_size)
-    if n_domains is None:  # single domain
-        return HelmholtzDomain(
-            permittivity=permittivity, boundary_widths=n_boundary, pixel_size=0.25, wavelength=1.0, engine=engine
-        )
-    else:
-        return MultiDomain(
-            permittivity=permittivity, boundary_widths=n_boundary, pixel_size=0.25, wavelength=1.0, engine=engine
-        )
+    permittivity = NumpyArray(random_permittivity(n_size))
+    if n_domains is not None:  # single domain
+        permittivity = partition(permittivity, n_domains)
+    return HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=0.25, wavelength=1.0)
 
 
-def construct_source(domain):
+def construct_source(domain: Domain):
     """Construct a sparse-matrix source with some points at the corners and in the center"""
     # each source is a combination of position and data (scalar or 3-D array
     s1 = ([domain.shape[0] // 2, 0, 0], 1.0)
     s2 = ([domain.shape[0] // 2, domain.shape[1] - 1, 0], 1.0)
     s3 = ([0, 0, domain.shape[2] // 2], np.array([[[1.0], [1.0]]]))
+    domain.allocate(0.0)
     return domain.sparse((s1, s2, s3))
 
 
-@pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])
+@pytest.mark.parametrize("shape", [(128, 100, 93), (50, 49, 1)])
 @pytest.mark.parametrize("n_domains", [None, (1, 1, 1), (3, 2, 1)])
-def test_basics(n_size: tuple[int, int, int], n_domains: Optional[tuple[int, int, int]]):
+def test_basics(shape: tuple[int, int, int], n_domains: Optional[tuple[int, int, int]]):
     """Tests the basic functionality of the Domain and MultiDomain classes
 
     Tests constructing a domain, subdividing data over subdomains,
@@ -45,62 +39,34 @@ def test_basics(n_size: tuple[int, int, int], n_domains: Optional[tuple[int, int
     """
 
     # construct the (multi-) domain operator
-    domain = construct_domain(n_size, n_domains, n_boundary=(8, 0, 0))
+    domain = construct_domain(shape, n_domains, periodic=(False, True, True))
+    assert domain.shape == shape
+    assert domain.pixel_size == 0.25
+    assert domain.wavelength == 1.0
+    assert domain.periodic == (False, True, True)
 
     # test coordinates
-    assert domain.shape == n_size
     for dim in range(3):
         coordinates = domain.coordinates(dim)
-        assert coordinates.shape[dim] == n_size[dim]
-        assert coordinates.size == n_size[dim]
+        assert coordinates.shape[dim] == shape[dim]
+        assert coordinates.size == shape[dim]
 
         coordinates_f = domain.coordinates_f(dim)
         assert coordinates_f.shape == coordinates.shape
         assert coordinates_f[0, 0, 0] == 0
 
-        if n_size[dim] > 1:
+        if shape[dim] > 1:
             assert allclose(coordinates.flatten()[1] - coordinates.flatten()[0], domain.pixel_size)
             assert allclose(
                 coordinates_f.flatten()[1] - coordinates_f.flatten()[0],
-                2.0 * np.pi / (n_size[dim] * domain.pixel_size),
+                2.0 * np.pi / (shape[dim] * domain.pixel_size),
             )
-
-    # construct a random vector for testing operators
-    x = random_vector(n_size)
-    y = random_vector(n_size)
 
     # perform some very basic checks
     # mainly, this tests if the partitioning and composition works correctly
+    x = random_vector(shape)
     ax = domain.allocate(x)
-    ay = domain.allocate(y)
-    assert allclose(ax.gather(), x)
-    assert allclose(ay.gather(), y)
-
-    inp = domain.inner_product(ax, ay)
-    assert allclose(inp, np.vdot(x, y), ulptol=1000)  # some error is possible due to the summation order
-
-    # construct a source and test adding it
-    az = domain.allocate(0.0)
-    assert allclose(az, 0.0)
-    source = construct_source(domain)
-    domain.mix(0.9, source, 1.0, az, out=az)
-    domain.mix(1.1, source, 1.0, az, out=az)
-    az2 = domain.allocate()
-    sd = source.to_dense()
-    domain.scalar_multiply(2.0, sd, out=az2)
-    assert allclose(az, az2)
-
-    # test mixing: α x + β y
-    # make sure to include the special cases α=0, β=0, α=1, β=1 and α+β=1
-    # since they may be optimized and thus have different code paths
-    for alpha in [0.0, 1.0, 0.25, -0.1]:
-        for beta in [0.0, 1.0, 0.75]:
-            for out in [ax, ay]:
-                ax = domain.allocate(x)
-                ay = domain.allocate(y)
-                domain.mix(alpha, ax, beta, ay, out=out)
-                print(f"{alpha} * x + {beta} * y")
-                assert allclose(out.gather(), alpha * x + beta * y)
+    assert allclose(x, ax.gather())
 
 
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])

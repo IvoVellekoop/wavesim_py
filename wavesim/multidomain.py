@@ -15,7 +15,7 @@ class MultiDomain(Domain):
     def __init__(
         self,
         *,
-        engines: Sequence[Engine],
+        engines,
         permittivity: np.ndarray,
         n_domains: tuple[int, int, int],
         pixel_size: float,

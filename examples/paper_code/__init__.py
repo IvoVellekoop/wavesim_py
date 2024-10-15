@@ -129,7 +129,7 @@ def sim_3d_random(filename, sim_size, n_domains, n_boundary=8, full_residuals=Fa
                 periodic=periodic,
                 wavelength=wavelength,
                 pixel_size=pixel_size,
-                boundary_widths=n_boundary,
+                boundary_width=n_boundary,
                 device=device,
             )
             n_domains = (1, 1, 1)

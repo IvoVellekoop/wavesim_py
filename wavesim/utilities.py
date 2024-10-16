@@ -1,43 +1,26 @@
 import numpy as np
-from scipy.special import exp1
 from .array import shape_type, Array
 from .multiarray import BlockArray
+from .numpyarray import NumpyArray
+from .functions import split
 
 
 # Preprocessing functions. These functions are used to preprocess the input parameters , i.e.,
 # to add absorption and boundaries to the permittivity (refractive index²).
-def preprocess(permittivity, boundary_widths: shape_type):
+def add_absorbing_boundaries(permittivity: Array, boundary_widths: shape_type):
     """Preprocess the input parameters for the simulation.
     Add absorption and boundaries to the permittivity (refractive index²),
     and return the preprocessed permittivity and boundaries in the format (ax0, ax1, ax2).
 
-    :param permittivity: Refractive index²
-    :param boundary_widths: Boundary widths (in pixels)
-    :return: Preprocessed permittivity (refractive index²) with boundaries and absorption
+    :param permittivity: Refractive index². This is modified in place to add the absorbing boundaries
+    :param boundary_widths: Boundary widths (in pixels). Must be a tuple with a value for each dimension.
     """
-    permittivity = check_input_dims(permittivity)  # Ensure permittivity is a 3-d array
-    if permittivity.dtype != np.complex64:
-        permittivity = permittivity.astype(np.complex64)
-    n_dims = permittivity.ndim  # Number of dimensions
-    n_roi = np.array(permittivity.shape)  # Num of points in ROI (Region of Interest)
+    if permittivity.ndim != 3:
+        raise ValueError("The permittivity must be a 3-dimensional array")
+    if np.isscalar(boundary_widths):
+        boundary_widths = (boundary_widths,) * permittivity.ndim
 
-    # Ensure boundary_widths is a 3-element array of ints with 0s after n_dims
-    boundary_widths = check_input_len(boundary_widths, 0, n_dims).astype(int)
-
-    permittivity = add_absorption(permittivity, boundary_widths, n_roi, n_dims)
-
-    return permittivity, boundary_widths
-
-
-def add_absorption(m, boundary_widths, n_roi, n_dims):
-    """Add (weighted) absorption to the permittivity (refractive index squared)
-
-    :param m: array (permittivity)
-    :param boundary_widths: Boundary widths
-    :param n_roi: Number of points in the region of interest
-    :param n_dims: Number of dimensions
-    :return: m with absorption
-    """
+    # for each axis, construct a linear ramp boundary layer
     w = np.ones_like(m)  # Weighting function (1 everywhere)
     w = pad_boundaries(w, boundary_widths, mode="linear_ramp")  # pad w using linear_ramp
     a = 1 - w  # for absorption, inverse weighting 1 - w
@@ -62,36 +45,6 @@ def boundary_(x):
     return ((np.arange(1, x + 1) - 0.21).T / (x + 0.66)).astype(np.float32)
 
 
-def check_input_dims(x):
-    """Expand arrays to 3 dimensions (e.g. permittivity (refractive index²) or source)
-
-    :param x: Input array
-    :return: x with 3 dimensions
-    """
-    for _ in range(3 - x.ndim):
-        x = np.expand_dims(x, axis=-1)  # Expand dimensions to 3
-    return x
-
-
-def check_input_len(x, e, n_dims):
-    """Check the length of input arrays and expand them to 3 elements if necessary. Either repeat or add 'e'
-
-    :param x: Input array
-    :param e: Element to add
-    :param n_dims: Number of dimensions
-    :return: Array with 3 elements
-    """
-    if isinstance(x, int) or isinstance(x, float):  # If x is a single number
-        x = n_dims * tuple((x,)) + (3 - n_dims) * (e,)  # Repeat the number n_dims times, and add (3-n_dims) e's
-    elif len(x) == 1:  # If x is a single element list or tuple
-        x = n_dims * tuple(x) + (3 - n_dims) * (e,)  # Repeat the element n_dims times, and add (3-n_dims) e's
-    elif isinstance(x, list) or isinstance(x, tuple):  # If x is a list or tuple
-        x += (3 - len(x)) * (e,)  # Add (3-len(x)) e's
-    if isinstance(x, np.ndarray):  # If x is a numpy array
-        x = np.concatenate((x, np.zeros(3 - len(x))))  # Concatenate with (3-len(x)) zeros
-    return np.array(x)
-
-
 def pad_boundaries(x: np.ndarray, boundary_widths: shape_type, boundary_post=None, mode="constant") -> np.ndarray:
     """Pad 'x' with boundaries in all dimensions using numpy pad
     If boundary_post is specified separately, pad with boundary_widths (before) and boundary_post (after).
@@ -109,158 +62,6 @@ def pad_boundaries(x: np.ndarray, boundary_widths: shape_type, boundary_post=Non
 
     pad_width = tuple(zip(boundary_widths, boundary_post))  # pairs ((a0, b0), (a1, b1), (a2, b2))
     return np.pad(x, pad_width, mode)
-
-
-# Domain decomposition functions.
-def combine(domains: np.ndarray) -> np.ndarray:
-    """Concatenates a 3-d array of 3-d tensors into a single array
-
-    Args:
-        domains: 3-d array of 3-d tensors
-    """
-    return np.block(domains)
-
-
-def list_to_array(input: list, depth: int) -> np.ndarray:
-    """Convert a nested list of depth `depth` to a numpy object array"""
-    # todo: simplify!
-    # first determine the size of the final array
-    size = np.zeros(depth, dtype=int)
-    outer = input
-    for i in range(depth):
-        size[i] = len(outer)
-        outer = outer[0]
-
-    # allocate memory
-    array = np.empty(size, dtype=object)
-
-    # flatten the input array
-    for i in range(depth - 1):
-        input = sum(input, input[0][0:0])  # works both for tuples and lists
-
-    # copy to the output array
-    ra = array.reshape(-1)
-    assert ra.base is not None  # must be a view
-    for i in range(ra.size):
-        if input[i] is None or input[i].is_sparse or input[i].is_contiguous():
-            ra[i] = input[i]
-        else:
-            ra[i] = input[i].contiguous()
-    return array
-
-
-def partition(x: Array, n_domains: shape_type) -> BlockArray:
-    """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes.
-    Returns the subarrays as a sparse_data structure, which is a tuple of (position, value) pairs.
-    """
-    parts = x
-    for d, n in enumerate(n_domains):  # iterate over the dimensions of the domain splitting
-        smaller_size = parts.shape[d] // n
-        larger_count = parts.shape[d] % smaller_size
-        smaller_count = n - larger_count
-        end_points = np.cumsum((smaller_size + 1,), *larger_count + (smaller_size,) * smaller_count)
-        parts = parts.split(d, end_points[:-2])  # split the domain in the d-th dimension into n parts
-
-    return parts
-
-
-# Metrics
-def max_abs_error(e, e_true):
-    """(Normalized) Maximum Absolute Error (MAE) ||e-e_true||_{inf} / ||e_true||
-
-    :param e: Computed field
-    :param e_true: True field
-    :return: (Normalized) MAE
-    """
-    return np.max(np.abs(e - e_true)) / np.linalg.norm(e_true)
-
-
-def max_relative_error(e, e_true):
-    """Computes the maximum error, normalized by the rms of the true field
-
-    :param e: Computed field
-    :param e_true: True field
-    :return: (Normalized) Maximum Relative Error
-    """
-    return np.max(np.abs(e - e_true)) / np.sqrt(np.mean(np.abs(e_true) ** 2))
-
-
-def relative_error(e, e_true):
-    """Relative error ``⟨|e-e_true|^2⟩ / ⟨|e_true|^2⟩``
-
-    :param e: Computed field
-    :param e_true: True field
-    :return: Relative Error
-    """
-    return np.nanmean(np.abs(e - e_true) ** 2) / np.nanmean(np.abs(e_true) ** 2)
-
-
-# Miscellaneous functions
-## 1D analytical solution for Helmholtz equation
-def analytical_solution(n_size0, pixel_size, wavelength=None):
-    """Compute analytic solution for 1D case"""
-    x = np.arange(0, n_size0 * pixel_size, pixel_size, dtype=np.float32)
-    x = np.pad(x, (n_size0, n_size0), mode="constant", constant_values=np.nan)
-    h = pixel_size
-    # wavenumber (k)
-    if wavelength is None:
-        k = 1.0 * 2.0 * np.pi * pixel_size
-    else:
-        k = 1.0 * 2.0 * np.pi / wavelength
-    phi = k * x
-    u_theory = 1.0j * h / (2 * k) * np.exp(1.0j * phi) - h / (4 * np.pi * k) * (  # propagating plane wave
-        np.exp(1.0j * phi) * (exp1(1.0j * (k - np.pi / h) * x) - exp1(1.0j * (k + np.pi / h) * x))
-        - np.exp(-1.0j * phi) * (-exp1(-1.0j * (k - np.pi / h) * x) + exp1(-1.0j * (k + np.pi / h) * x))
-    )
-    small = np.abs(k * x) < 1.0e-10  # special case for values close to 0
-    u_theory[small] = 1.0j * h / (2 * k) * (1 + 2j * np.arctanh(h * k / np.pi) / np.pi)  # exact value at 0.
-    return u_theory[n_size0:-n_size0]
-
-
-## Mie sphere
-def create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index, center=None):
-    """
-    Returns a 3-D matrix of refractive indices for single sphere and the coordinate ranges.
-    The refractive index will be sphere_index inside a sphere and bg_index outside the sphere,
-    with radius sphere_radius (in micrometers) and pixel_size (in micrometers).
-
-    Args:
-        n_size: Number of points in each dimension (Nx, Ny, Nz)
-        pixel_size: Pixel size in micrometers
-        sphere_radius: Sphere radius in micrometers
-        sphere_index: Refractive index of the sphere
-        bg_index: Background refractive index
-        center: Center of the sphere (default: [0, 0, 0])
-    """
-
-    center = [0, 0, 0] if center is None else center
-
-    # Calculate coordinate ranges
-    center = (np.array(n_size) / 2) * pixel_size + center
-    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center[0]), (1, n_size[1], 1))
-    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center[1]), (n_size[0], 1, 1))
-    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center[2]), (1, 1, n_size[2]))
-
-    # Calculate refractive index
-    inside = (x_range**2 + y_range**2 + z_range**2) < sphere_radius**2
-    n = np.ones(n_size) * bg_index + inside * (sphere_index - bg_index)
-
-    return n, x_range, y_range, z_range
-
-
-def is_zero(x):
-    """Check if x is zero
-
-    Some functions allow specifying 0 or 0.0 instead of a torch tensor, to indicate that the array should be cleared.
-    This function returns True if x is a scalar 0 or 0.0. It raises an error if x is a scalar that is not equal to 0 or
-    0.0, and returns False otherwise.
-    """
-    if isinstance(x, float) or isinstance(x, int):
-        if x != 0:
-            raise ValueError("Cannot set a field to a scalar to a field, only scalar 0.0 is supported")
-        return True
-    else:
-        return False
 
 
 def normalize(x, min_val=None, max_val=None, a=0, b=1):

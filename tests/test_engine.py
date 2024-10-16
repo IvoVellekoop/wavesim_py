@@ -12,6 +12,28 @@ x = random_vector(shape).gather()
 y = random_vector(shape).gather()
 
 
+@pytest.mark.parametrize("case", ("same_type", "NumpyArray", "scalar", "different_dtype"))
+def test_set_with_array(engine, case):
+    original = engine(x)
+    original_dtype = original.dtype
+    original_shape = original.shape
+
+    if case == "same_type":
+        new_data = engine(y)
+    elif case == "NumpyArray":
+        new_data = NumpyArray(y)
+    elif case == "scalar":
+        new_data = 5.0
+    elif case == "different_dtype":
+        new_data = engine(y.astype(np.complex128))
+
+    original.set(new_data)
+    odata = original.gather()
+    assert allclose(odata, new_data)
+    assert original.dtype == original_dtype == odata.dtype
+    assert original.shape == original_shape == odata.shape
+
+
 @pytest.fixture(params=(NumpyArray,))
 def engine(request):
     engine = request.param

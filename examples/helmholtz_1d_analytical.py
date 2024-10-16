@@ -14,17 +14,18 @@ sys.path.append(".")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import run_algorithm  # to run the wavesim iteration
-from wavesim.utilities import analytical_solution, preprocess, relative_error
+from wavesim.utilities import add_absorbing_boundaries
+from tests import relative_error, analytical_solution
 from __init__ import plot
 
 # Parameters
-wavelength = 1.  # wavelength in micrometer (um)
+wavelength = 1.0  # wavelength in micrometer (um)
 n_size = (256, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction)
 n = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index²) map
 boundary_widths = 16  # width of the boundary in pixels
 
 # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
-n, boundary_array = preprocess(n ** 2, boundary_widths)  # permittivity is n², but uses the same variable n
+n, boundary_array = add_absorbing_boundaries(n**2, boundary_widths)  # permittivity is n², but uses the same variable n
 
 # Source term. This way is more efficient than dense tensor
 indices = torch.tensor([[0 + boundary_array[i] for i, v in enumerate(n_size)]]).T  # Location: center of the domain
@@ -44,14 +45,14 @@ domain = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelengt
 start = time()
 u_computed, iterations, residual_norm = run_algorithm(domain, source, max_iterations=2000)
 end = time() - start
-print(f'\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}')
+print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
 u_computed = u_computed.squeeze().cpu().numpy()[boundary_widths:-boundary_widths]
 u_ref = analytical_solution(n_size[0], domain.pixel_size, wavelength)
 
 # Compute relative error with respect to the analytical solution
 re = relative_error(u_computed, u_ref)
-print(f'Relative error: {re:.2e}')
-threshold = 1.e-3
+print(f"Relative error: {re:.2e}")
+threshold = 1.0e-3
 assert re < threshold, f"Relative error higher than {threshold}"
 
 # Plot the results

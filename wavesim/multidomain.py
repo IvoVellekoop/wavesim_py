@@ -5,7 +5,7 @@ from .domain import Domain
 from .helmholtzdomain import HelmholtzDomain
 from .multiarray import Array, BlockArray
 from .array import array_like, scalar
-from .utilities import partition, combine, list_to_array, is_zero
+from wavesim.functions import combine, partition
 
 
 class MultiDomain(Domain):

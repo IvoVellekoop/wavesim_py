@@ -95,7 +95,7 @@ class NumpyArray(Array):
             else:
                 return (slice(None),) * dd // 2 + (slice(-widths[dd], None),)
 
-        return self.d(*[compute_slice(dd) for dd in range(len(widths))])
+        return self.d[*[compute_slice(dd) for dd in range(len(widths))]]
 
     def enclosing_circle(self) -> tuple[complex, float]:
         r_min = np.min(self.d.real)

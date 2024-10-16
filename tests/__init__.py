@@ -1,6 +1,7 @@
 from typing import Union
 
 import numpy as np
+from scipy.special import exp1
 from wavesim.domain import Domain
 
 from wavesim.array import array_like, Array, shape_type
@@ -112,3 +113,83 @@ def full_matrix(operator):
         b_data.ravel()[i] = 0
 
     return M
+
+
+def max_abs_error(e, e_true):
+    """(Normalized) Maximum Absolute Error (MAE) ||e-e_true||_{inf} / ||e_true||
+
+    :param e: Computed field
+    :param e_true: True field
+    :return: (Normalized) MAE
+    """
+    return np.max(np.abs(e - e_true)) / np.linalg.norm(e_true)
+
+
+def max_relative_error(e, e_true):
+    """Computes the maximum error, normalized by the rms of the true field
+
+    :param e: Computed field
+    :param e_true: True field
+    :return: (Normalized) Maximum Relative Error
+    """
+    return np.max(np.abs(e - e_true)) / np.sqrt(np.mean(np.abs(e_true) ** 2))
+
+
+def relative_error(e, e_true):
+    """Relative error ``⟨|e-e_true|^2⟩ / ⟨|e_true|^2⟩``
+
+    :param e: Computed field
+    :param e_true: True field
+    :return: Relative Error
+    """
+    return np.nanmean(np.abs(e - e_true) ** 2) / np.nanmean(np.abs(e_true) ** 2)
+
+
+def analytical_solution(n_size0, pixel_size, wavelength=None):
+    """Compute analytic solution for 1D case"""
+    x = np.arange(0, n_size0 * pixel_size, pixel_size, dtype=np.float32)
+    x = np.pad(x, (n_size0, n_size0), mode="constant", constant_values=np.nan)
+    h = pixel_size
+    # wavenumber (k)
+    if wavelength is None:
+        k = 1.0 * 2.0 * np.pi * pixel_size
+    else:
+        k = 1.0 * 2.0 * np.pi / wavelength
+    phi = k * x
+    u_theory = 1.0j * h / (2 * k) * np.exp(1.0j * phi) - h / (4 * np.pi * k) * (  # propagating plane wave
+        np.exp(1.0j * phi) * (exp1(1.0j * (k - np.pi / h) * x) - exp1(1.0j * (k + np.pi / h) * x))
+        - np.exp(-1.0j * phi) * (-exp1(-1.0j * (k - np.pi / h) * x) + exp1(-1.0j * (k + np.pi / h) * x))
+    )
+    small = np.abs(k * x) < 1.0e-10  # special case for values close to 0
+    u_theory[small] = 1.0j * h / (2 * k) * (1 + 2j * np.arctanh(h * k / np.pi) / np.pi)  # exact value at 0.
+    return u_theory[n_size0:-n_size0]
+
+
+def create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index, center=None):
+    """
+    Returns a 3-D matrix of refractive indices for single sphere and the coordinate ranges.
+    The refractive index will be sphere_index inside a sphere and bg_index outside the sphere,
+    with radius sphere_radius (in micrometers) and pixel_size (in micrometers).
+
+    Args:
+        n_size: Number of points in each dimension (Nx, Ny, Nz)
+        pixel_size: Pixel size in micrometers
+        sphere_radius: Sphere radius in micrometers
+        sphere_index: Refractive index of the sphere
+        bg_index: Background refractive index
+        center: Center of the sphere (default: [0, 0, 0])
+    """
+
+    center = [0, 0, 0] if center is None else center
+
+    # Calculate coordinate ranges
+    center = (np.array(n_size) / 2) * pixel_size + center
+    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center[0]), (1, n_size[1], 1))
+    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center[1]), (n_size[0], 1, 1))
+    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center[2]), (1, 1, n_size[2]))
+
+    # Calculate refractive index
+    inside = (x_range**2 + y_range**2 + z_range**2) < sphere_radius**2
+    n = np.ones(n_size) * bg_index + inside * (sphere_index - bg_index)
+
+    return n, x_range, y_range, z_range

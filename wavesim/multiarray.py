@@ -1,3 +1,4 @@
+from abc import ABC
 from typing import Sequence, Optional
 import numpy as np
 
@@ -7,7 +8,7 @@ from numpy.typing import NDArray
 from itertools import chain
 
 
-class _MultiArray(Array):
+class _MultiArray(Array, ABC):
     def __init__(self, blocks: NDArray[Array], *, shape: shape_type = None, pos: Optional[shape_type] = None):
         self.blocks = np.array(blocks, dtype=object)
         first_block = self.blocks.flat[0]
@@ -61,21 +62,19 @@ class BlockArray(_MultiArray):
                 The blocks must be non-overlapping and cover the entire array.
                 Along each axis, the blocks must be sorted by position and have the same size
                 The blocks must have the same dtype, but may have different Array classes
-
-            shape: The shape of the BlockArray. If not given, it is determined from the sub-arrays.
-            pos: The position of the BlockArray. If not given, it is determined from the sub-arrays.
         """
 
         # Test if the blocks are non-overlapping and have the same size along each dimension
-        ndim = blocks.flat[0].ndim
-        pos = blocks.flat[0].pos
+        first_block = blocks.flat[0]
+        ndim = first_block.ndim
+        pos = first_block.pos
         shape = np.zeros(ndim, dtype=int)
 
         for d in range(ndim):
-            start = self.pos[d]
+            start = pos[d]
             for i in range(blocks.shape[d]):
                 slice_of_blocks = np.take(blocks, i, axis=d)
-                width = slice_of_blocks.flat[0].shape[0]
+                width = slice_of_blocks.flat[0].shape[d]
                 for block in slice_of_blocks.flat:
                     if block.pos[d] != start:
                         raise ValueError("All sub-arrays must have the same position")
@@ -84,22 +83,25 @@ class BlockArray(_MultiArray):
                 start += width
             shape[d] = start - pos[d]
 
-        super().__init__(blocks, pos, shape)
+        super().__init__(blocks, shape=shape, pos=pos)
 
     def _slice(self, slices: tuple[slice, ...]) -> "Array":
-        # slice each of the subarrays. This automatically adjust bounds and returns None if the slice is out of bounds
-        parts = [sub[slices] for sub in self.blocks]
+        # slice each of the subarrays.
+        parts = [sub[slices] for sub in self.blocks.flat]
+        parts = np.array(parts, dtype=object).reshape(self.blocks.shape)  # reshape to the original shape
 
-        # remove None parts
-        parts = [p for p in parts if p is not None]
+        # remove any empty slices that may be at the edges of the array
+        non_empty = np.array([p.size > 0 for p in parts.flat], dtype=bool).reshape(self.blocks.shape)
+        # Find the indices of non-zero elements
+        non_zero_indices = np.nonzero(non_empty)
 
-        if len(parts) == 1:
-            return parts[0]
+        # Calculate the minimum and maximum indices along each dimension
+        bounding_box_slices = [slice(np.min(indices), np.max(indices) + 1) for indices in non_zero_indices]
+        parts = parts[*bounding_box_slices]
+        if parts.size == 1:
+            return parts.flat[0]
 
-        # compute the shape of the output from the slices
-        sh = [(s.stop - s.start) // s.step for s in slices]
-
-        return BlockArray(parts, shape=sh)  # 0, 2 or more parts
+        return BlockArray(parts)  # 0, 2 or more parts
 
     def _mix(self, alpha: scalar, a: "BlockArray", beta: scalar, b: "BlockArray"):
         for suba, subb, subout in zip(a, b, self):

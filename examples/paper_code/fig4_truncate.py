@@ -21,8 +21,8 @@ sys.path.append(".")
 sys.path.append("..")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
-from wavesim.utilities import normalize, preprocess, relative_error
-from tests import domain_operator, full_matrix
+from wavesim.utilities import normalize, add_absorbing_boundaries
+from tests import domain_operator, full_matrix, relative_error
 
 current_dir = os.path.dirname(__file__)
 font = {"family": "serif", "serif": ["Times New Roman"], "size": 13}

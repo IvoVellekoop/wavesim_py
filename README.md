@@ -87,17 +87,17 @@ Compare 1D free-space propagation with analytic solution
 (see analytical_solution in __init__.py) .
 """
 
-
 import numpy as np
 from time import time
 import sys
+
 sys.path.append(".")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import run_algorithm  # to run the wavesim iteration
-from wavesim.utilities import analytical_solution, preprocess, relative_error
+from wavesim.utilities import add_absorbing_boundaries
+from tests import relative_error, analytical_solution
 from __init__ import plot
-
 
 # Parameters
 wavelength = 1.  # wavelength in micrometer (um)
@@ -106,12 +106,13 @@ n = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index²) map
 boundary_widths = 16  # width of the boundary in pixels
 
 # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
-n, boundary_array = preprocess(n**2, boundary_widths)  # permittivity is n², but uses the same variable n
+n, boundary_array = add_absorbing_boundaries(n ** 2,
+                                             boundary_widths)  # permittivity is n², but uses the same variable n
 
 # Source term. This way is more efficient than dense tensor
 indices = torch.tensor([[0 + boundary_array[i] for i, v in enumerate(n_size)]]).T  # Location: center of the domain
 values = torch.tensor([1.0])  # Amplitude: 1
-n_ext = tuple(np.array(n_size) + 2*boundary_array)
+n_ext = tuple(np.array(n_size) + 2 * boundary_array)
 source = torch.sparse_coo_tensor(indices, values, n_ext, dtype=torch.complex64)
 
 # Set up the domain operators (HelmholtzDomain() or MultiDomain() depending on number of domains)
@@ -177,7 +178,8 @@ Parameters in the `run_algorithm()` function
 
 ## Acknowledgements
 
-We would like to thank … This work was supported by the European Research Council’s Proof of Concept Grant n° [101069402].
+We would like to thank … This work was supported by the European Research Council’s Proof of Concept Grant
+n° [101069402].
 
 ## Conflict of interest statement
 
@@ -189,6 +191,7 @@ The authors declare no conflict of interest.
 
 Kane Yee. Numerical solution of initial boundary value problems involving Maxwell's equations in isotropic media. *IEEE
 Transactions on Antennas and Propagation*, 14(3):302–307,
+
 1966. [doi:10.1109/TAP.1966.1138693](https://doi.org/10.1109/TAP.1966.1138693).
 
 <a name="id14"></a>2
@@ -206,12 +209,14 @@ flexible free-software package for electromagnetic simulations by the FDTD metho
 
 Majid Nabavi, M.H. Kamran Siddiqui, and Javad Dargahi. A new 9-point sixth-order accurate compact finite-difference
 method for the Helmholtz equation. *Journal of Sound and Vibration*, 307(3):972–982,
+
 2007. [doi:10.1016/j.jsv.2007.06.070](https://doi.org/10.1016/j.jsv.2007.06.070).
 
 <a name="id10"></a>5
 
 Gerwin Osnabrugge, Saroch Leedumrongwatthanakun, and Ivo M Vellekoop. A convergent Born series for solving the
 inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of computational physics*, 322:113–124,
+
 2016. [doi:10.1016/j.jcp.2016.06.034](https://doi.org/10.1016/j.jcp.2016.06.034).
 
 <a name="id11"></a>6

@@ -19,7 +19,7 @@ sys.path.append(".")
 sys.path.append("..")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
-from wavesim.utilities import normalize, preprocess
+from wavesim.utilities import normalize, add_absorbing_boundaries
 from tests import domain_operator, full_matrix
 
 font = {"family": "serif", "serif": ["Times New Roman"], "size": 13}
@@ -54,7 +54,7 @@ periodic = (True, True, True)
 
 # Get matrices of A, L, and V for large domain without wraparound artifacts
 boundary_widths = 100
-n_o, boundary_array = preprocess(n.numpy(), boundary_widths)
+n_o, boundary_array = add_absorbing_boundaries(n.numpy(), boundary_widths)
 assert n_o.imag.min() >= 0, "Imaginary part of n_o is negative"
 
 domain_o = HelmholtzDomain(

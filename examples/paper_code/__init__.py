@@ -15,7 +15,8 @@ sys.path.append("..")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import run_algorithm  # to run the wavesim iteration
-from wavesim.utilities import preprocess, normalize, relative_error
+from wavesim.utilities import add_absorbing_boundaries, normalize
+from tests import relative_error
 
 font = {"family": "serif", "serif": ["Times New Roman"], "size": 13}
 rc("font", **font)
@@ -113,7 +114,9 @@ def sim_3d_random(filename, sim_size, n_domains, n_boundary=8, full_residuals=Fa
         n = random_refractive_index(n_size)  # Random refractive index
 
         # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
-        n, boundary_array = preprocess((n**2), boundary_widths)  # permittivity is n², but uses the same variable n
+        n, boundary_array = add_absorbing_boundaries(
+            (n**2), boundary_widths
+        )  # permittivity is n², but uses the same variable n
 
         print(f"Size of n: {n_size}")
         print(f"Size of n in GB: {n.nbytes / (1024 ** 3):.2f}")

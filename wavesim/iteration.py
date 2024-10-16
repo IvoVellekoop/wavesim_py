@@ -1,6 +1,7 @@
 from wavesim.functions import scale, mix, subtract
 from .domain import Domain
 from .numpyarray import Array
+from .functions import inner_product
 
 
 def run_algorithm(
@@ -22,7 +23,7 @@ def run_algorithm(
 
     # compute initial residual norm (with preconditioned source) for normalization
     preconditioner(domain, source, out=tmp)  # [x] = B(L+1)⁻¹y
-    init_norm_inv = 1.0 / domain.inner_product(tmp, tmp)  # inverse of initial norm: 1 / norm([x])
+    init_norm_inv = 1.0 / inner_product(tmp, tmp)  # inverse of initial norm: 1 / norm([x])
 
     # save list of residuals if requested
     residuals = [] if full_residuals else None

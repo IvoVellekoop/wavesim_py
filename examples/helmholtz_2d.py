@@ -17,11 +17,12 @@ sys.path.append(".")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import run_algorithm  # to run the wavesim iteration
-from wavesim.utilities import pad_boundaries, preprocess, relative_error
+from wavesim.utilities import pad_boundaries, add_absorbing_boundaries
+from tests import relative_error
 from __init__ import plot
 
-if os.path.basename(os.getcwd()) == 'examples':
-    os.chdir('..')
+if os.path.basename(os.getcwd()) == "examples":
+    os.chdir("..")
 
 # Parameters
 n_iron = 2.8954 + 2.9179j
@@ -31,15 +32,16 @@ pixel_size = wavelength / (3 * np.max(abs(n_contrast + 1)))  # Pixel size in wav
 
 # Load image and create refractive index map
 oversampling = 0.25
-im = np.asarray(open('examples/logo_structure_vector.png')) / 255
-n_im = ((np.where(im[:, :, 2] > 0.25, 1, 0) * n_contrast) + 1)  # Refractive index map
+im = np.asarray(open("examples/logo_structure_vector.png")) / 255
+n_im = (np.where(im[:, :, 2] > 0.25, 1, 0) * n_contrast) + 1  # Refractive index map
 n_roi = int(oversampling * n_im.shape[0])  # Size of ROI in pixels
 n = np.asarray(fromarray(n_im.real).resize((n_roi, n_roi), Resampling.BILINEAR)) + 1j * np.asarray(
-    fromarray(n_im.imag).resize((n_roi, n_roi), Resampling.BILINEAR))  # Refractive index map
+    fromarray(n_im.imag).resize((n_roi, n_roi), Resampling.BILINEAR)
+)  # Refractive index map
 boundary_widths = 8  # Width of the boundary in pixels
 
 # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
-n, boundary_array = preprocess(n ** 2, boundary_widths)  # permittivity is n², but uses the same variable n
+n, boundary_array = add_absorbing_boundaries(n**2, boundary_widths)  # permittivity is n², but uses the same variable n
 
 # Source term
 source = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))
@@ -56,18 +58,18 @@ domain = HelmholtzDomain(permittivity=n, periodic=periodic, pixel_size=pixel_siz
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u_computed, iterations, residual_norm = run_algorithm(domain, source, max_iterations=int(1.e+5))
+u_computed, iterations, residual_norm = run_algorithm(domain, source, max_iterations=int(1.0e5))
 end = time() - start
-print(f'\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}')
+print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
 u_computed = u_computed.squeeze().cpu().numpy()[*([slice(boundary_widths, -boundary_widths)] * 2)]
 
 # load dictionary of results from matlab wavesim/anysim for comparison and validation
-u_ref = np.squeeze(loadmat('examples/matlab_results.mat')['u2d_hc'])
+u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u2d_hc"])
 
 # Compute relative error with respect to the reference solution
 re = relative_error(u_computed, u_ref)
-print(f'Relative error: {re:.2e}')
-threshold = 1.e-3
+print(f"Relative error: {re:.2e}")
+threshold = 1.0e-3
 assert re < threshold, f"Relative error {re} higher than {threshold}"
 
 # Plot the results

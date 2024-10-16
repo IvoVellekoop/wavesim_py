@@ -12,6 +12,8 @@ class Array(ABC):
     """Array interface, common for all backends"""
 
     def __init__(self, pos: shape_type, shape: shape_type, dtype: np.dtype):
+        if len(pos) != len(shape):
+            raise ValueError("Position and shape must have the same number of dimensions")
         self.pos = tuple(pos)
         self.shape = tuple(shape)
         self.slices = tuple(slice(p, p + s, 1) for p, s in zip(pos, shape))
@@ -43,6 +45,8 @@ class Array(ABC):
                 step = 1
             new_slices.append(slice(start, stop, step))
 
+        # add : slices for the remaining dimensions
+        new_slices.extend(self.slices[len(new_slices) :])
         return self._slice(tuple(new_slices))
 
     def __setitem__(self, slices: Sequence[Union[slice, SupportsIndex]], value: Union["Array", array_like]):
@@ -62,26 +66,10 @@ class Array(ABC):
         """Number of dimensions"""
         return len(self.shape)
 
-    def split(self, axis: int, positions: Sequence[int]) -> tuple[Optional["Array"], ...]:
-        """Split the array along the specified axis
-
-        This function returns (writable) views of the data. The original data is not copied.
-
-        Args:
-            axis: axis along which to split
-            positions: positions at which to split. This is the absolute position (not relative to self.pos)
-        Returns:
-            tuple of the parts before, between and after the split positions. If any parts is empty, it is None.
-        """
-        parts = []
-        start = self.pos[axis]
-        base_slices = (slice(None),) * axis
-        for end in chain(positions, self.pos[axis] + self.shape[axis]):
-            slices = base_slices + (slice(start, end),)
-            parts.append(self[slices])
-            start = end
-
-        return tuple(parts)
+    @property
+    def size(self):
+        """Total number of elements"""
+        return np.prod(self.shape)
 
     @abstractmethod
     def _slice(self, slices: tuple[slice, ...]) -> "Array":
@@ -205,6 +193,8 @@ class Factory:
     def new(self, data: Optional[array_like] = None, **kwargs):
         """Return an empty array with the same shape, position, and data type as this array, unless overridden."""
         kwargs = {**self.arguments, **kwargs}  # use defaults for missing arguments
-        if not (data is None or np.isscalar(data)):
+        if data is not None and not np.isscalar(data):
             kwargs["shape"] = data.shape
+            if len(kwargs["pos"]) != data.ndim:
+                kwargs["pos"] = (0,) * data.ndim
         return self.constructor(data, **kwargs)

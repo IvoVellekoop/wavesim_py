@@ -1,4 +1,25 @@
-from wavesim.array import scalar, Array
+from itertools import chain
+
+from wavesim.array import scalar, Array, shape_type
+from wavesim.multiarray import BlockArray
+from typing import Iterable
+import numpy as np
+from wavesim.numpyarray import NumpyArray
+
+
+def reshape_axis(array: np.ndarray, *, ndim: int, axis: int):
+    """Reshapes a 1-D array to an n-dimensional array
+    Args:
+        array: 1-D array to reshape
+        ndim: number of dimensions of the output array
+        axis: axis along which to store the data in the output array
+
+    Returns:
+        an n-dimensional array with the data stored along the specified axis
+    """
+    assert array.ndim == 1
+    shape = (1,) * axis + (array.size,) + (1,) * (ndim - axis - 1)
+    return array.reshape(shape)
 
 
 def scale(alpha: scalar, a: Array, *, offset: scalar = 0.0, out: Array):
@@ -96,3 +117,52 @@ def divide(a: Array, b: Array, out: Array):
     assert a.shape == b.shape == out.shape
 
     out.divide(a, b)
+
+
+def split(x: Array, *, axis: int, positions: Iterable[int]) -> BlockArray:
+    """Split the array along the specified axis
+
+    This function returns (writable) views of the data. The original data is not copied.
+
+    Args:
+        x: Array to split
+        axis: axis along which to split
+        positions: positions at which to split. This is the absolute position (not relative to self.pos)
+    Returns:
+        BlockArray array containing the parts of ``a`` as blocks.
+        The ``blocks`` attrigute will be a have the same number of dimensions
+        as the original array, with all axes having size 1, except for the specified axis. The length of that
+        axis depends on the number of parts in the splitted array, which ranges from 0 to len(positions)+1.
+    """
+    parts = []
+    start = x.pos[axis]
+    base_slices = (slice(None),) * axis
+    for end in chain(positions, (x.pos[axis] + x.shape[axis],)):
+        slices = base_slices + (slice(start, end),)
+        part = x[slices]
+        if part is not None:
+            parts.append(part)
+        start = end
+
+    blocks = reshape_axis(np.array(parts, dtype=object), ndim=x.ndim, axis=axis)
+    return BlockArray(blocks)
+
+
+def combine(x: BlockArray) -> NumpyArray:
+    """Concatenates a BlockArray into a single array"""
+    return NumpyArray(x.gather(), copy=False)
+
+
+def partition(x: Array, n_domains: shape_type) -> BlockArray:
+    """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes.
+    Returns the subarrays as a BlockArray.
+    """
+    parts = x
+    for d, n in enumerate(n_domains):  # iterate over the dimensions of the domain splitting
+        smaller_size = parts.shape[d] // n
+        larger_count = parts.shape[d] % smaller_size
+        smaller_count = n - larger_count
+        end_points = np.cumsum((smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count)
+        parts = split(parts, axis=d, positions=end_points[:-2])  # split the domain in the d-th dimension into n parts
+
+    return parts

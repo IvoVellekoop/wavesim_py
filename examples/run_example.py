@@ -20,7 +20,7 @@ sys.path.append(".")
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multidomain import MultiDomain
 from wavesim.iteration import run_algorithm
-from wavesim.utilities import preprocess, normalize
+from wavesim.utilities import add_absorbing_boundaries, normalize
 
 os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
 os.environ["TORCH_USE_CUDA_DSA"] = "1"
@@ -69,7 +69,9 @@ assert n.shape == n_size, "n and n_size do not match"
 assert n.dtype == torch.complex64, "n is not complex64"
 
 # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
-n, boundary_array = preprocess((n**2).numpy(), boundary_widths)  # permittivity is n², but uses the same variable n
+n, boundary_array = add_absorbing_boundaries(
+    (n**2).numpy(), boundary_widths
+)  # permittivity is n², but uses the same variable n
 assert n.imag.min() >= 0, "Imaginary part of n² is negative"
 assert (n.shape == np.asarray(n_size) + 2 * boundary_array).all(), "n and n_size do not match"
 assert n.dtype == np.complex64, f"n is not complex64, but {n.dtype}"

@@ -21,7 +21,7 @@ from matplotlib import rc, rcParams, colors
 sys.path.append(".")
 sys.path.append("..")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
-from wavesim.utilities import normalize, preprocess
+from wavesim.utilities import normalize, add_absorbing_boundaries
 from tests import domain_operator, full_matrix
 
 font = {"family": "serif", "serif": ["Times New Roman"], "size": 13}
@@ -65,7 +65,7 @@ l = l_plus1 - I
 
 # Get matrices of A, L, and V for large domain without wraparound artifacts
 boundary_widths = 100
-n, boundary_array = preprocess((n**2).numpy(), boundary_widths)
+n, boundary_array = add_absorbing_boundaries((n**2).numpy(), boundary_widths)
 assert n.imag.min() >= 0, "Imaginary part of n is negative"
 domain_o = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size, debug=True)
 

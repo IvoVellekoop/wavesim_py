@@ -32,7 +32,7 @@ class Domain(metaclass=ABCMeta):
         self._engine = engine
         self.periodic = periodic
 
-    def allocate(self, data: Optional[array_like] = None, **kwargs):
+    def allocate(self, data: Optional[array_like] = None, **kwargs) -> Array:
         return self._engine.new(data, **kwargs)
 
     @abstractmethod

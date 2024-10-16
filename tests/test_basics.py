@@ -5,6 +5,7 @@ import pytest
 
 from wavesim.helmholtzdomain import HelmholtzDomain, Domain
 from wavesim.numpyengine import NumpyArray
+from wavesim.multiengine import BlockArray
 from . import allclose, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
@@ -13,7 +14,7 @@ from . import allclose, random_vector, random_permittivity
 def construct_domain(n_size, n_domains, periodic):
     """Construct a domain or multi-domain"""
     permittivity = NumpyArray(random_permittivity(n_size))
-    if n_domains is not None:  # single domain
+    if n_domains is not None:
         permittivity = partition(permittivity, n_domains)
     return HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=0.25, wavelength=1.0)
 
@@ -130,51 +131,63 @@ def test_basic_wrapping():
 
     Constructs a 1-D domain and splits it in two. A source is placed at the right edge of the left domain.
     """
-    n_size = (10, 1, 1)
+
+    # Construct the source and the domain
+    shape = (10, 1, 1)
+    n_domains = (2, 1, 1)
     n_boundary = 2
-    source = torch.sparse_coo_tensor(
-        torch.tensor([[(n_size[0] - 1) // 2, 0, 0]]).T, torch.tensor([1.0]), n_size, dtype=dtype
-    )
+    source = NumpyArray(1, pos=(shape[0] - 1 // 2, 0, 0), shape=(1, 1, 1))
+    permittivity = BlockArray(1, n_blocks=n_domains)
     domain = MultiDomain(
-        permittivity=torch.ones(n_size, dtype=dtype),
-        n_domains=(2, 1, 1),
+        permittivity=permittivity,
         n_boundary=n_boundary,
         periodic=(False, True, True),
     )
-    domain.clear(0)
-    domain.set_source(source)
-    domain.add_source(0, 1.0)
-    left = torch.squeeze(domain.domains[0, 0, 0].get(0))
-    right = torch.squeeze(domain.domains[1, 0, 0].get(0))
-    total = torch.squeeze(domain.get(0))
-    assert allclose(torch.concat([left.to(domain.device), right.to(domain.device)]), total)
-    assert torch.all(right == 0.0)
-    assert torch.all(left[:-2] == 0.0)
-    assert left[-1] != 0.0
 
-    domain.medium(0, 1)
+    # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly
+    x = domain.allocate(0)
+    assert x.__class__ == MultiArray
+    assert x.shape == shape
 
-    # periodic in 2nd and 3rd dimension: no edges
-    left_edges = domain.domains[0, 0, 0].edges
-    right_edges = domain.domains[1, 0, 0].edges
+    add(source, x, out=x)
+    left = x.blocks[0, 0, 0].gather()
+    right = x.blocks[1, 0, 0].gather()
+    total = x.gather()
+
+    assert allclose(np.concat([left.to(domain.device), right.to(domain.device)]), total)
+    assert np.all(right == 0.0)
+    assert np.all(left[:-2] == 0.0)
+    assert left[-1] == 1.0
+
+    # Apply the wrapping correction and check if the source is wrapped around
+    y = domain.allocate()
+    domain.medium(x, out=y)
+
+    # Check the incoming and outgoing edge transfers
+    left_in = domain.edge_transfers_in[0, 0, 0]
+    right_in = domain.edge_transfers_in[1, 0, 0]
+    left_out = domain.edge_transfers_out[0, 0, 0]
+    right_out = domain.edge_transfers_out[1, 0, 0]
     for edge in range(2, 6):
-        assert left_edges[edge] is None
-        assert right_edges[edge] is None
+        assert left_in[edge] is None
+        assert right_in[edge] is None
+        assert left_out[edge] is None
+        assert right_out[edge] is None
 
     # right domain should have zero edge corrections (since domain is empty)
-    assert torch.all(right_edges[0] == 0.0)
-    assert torch.all(right_edges[1] == 0.0)
+    assert np.all(right_in[0] == 0.0)
+    assert np.all(right_in[1] == 0.0)
 
     # left domain should have wrapping correction at the right edge
     # and nothing at the left edge
-    assert torch.all(left_edges[0] == 0.0)
-    assert left_edges[1].abs().max() > 1e-3
+    assert np.all(left_in[0] == 0.0)
+    assert left_in[1].abs().max() > 1e-3
 
     # after applying the correction, the first n_boundary elements
     # of the left domain should be non-zero (wrapping correction)
     # and the first n_boundary elements of the right domain should be non-zero
-    total2 = torch.squeeze(domain.get(1))
-    assert allclose(total2.real[0:n_boundary], -total2.real[n_size[0] // 2 : n_size[0] // 2 + n_boundary])
+    total2 = y.gather()
+    assert allclose(total2.real[0:n_boundary], -total2.real[shape[0] // 2 : shape[0] // 2 + n_boundary])
 
 
 def test_wrapped_propagator():

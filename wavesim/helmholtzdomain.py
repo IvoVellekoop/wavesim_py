@@ -68,6 +68,9 @@ class HelmholtzDomain(Domain):
         if any(boundary_width < 0):
             raise ValueError("boundary_width must be non-negative")
 
+        # todo: change to something more efficient
+        assert permittivity.gather().imag.min() >= 0, "Permittivity cannot contain gain"
+
         super().__init__(
             pixel_size=pixel_size,
             shape=permittivity.shape,
@@ -100,7 +103,7 @@ class HelmholtzDomain(Domain):
 
         # Include the norm of the wrapping matrices
         v_wrap_norm = sum([np.linalg.norm(W, ord=2).item() for W in Vwrap if W.size != 0])
-        self.scale = 0.95 / (v_scat_norm + v_wrap_norm)
+        self.scale = -0.95j / (v_scat_norm + v_wrap_norm)
 
         # apply shift and scale to both B and L
         # B = 1 - scale·(k0² · permittivity-shift) = (1+scale·shift) -scale·k0²·permittivity

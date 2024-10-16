@@ -4,7 +4,8 @@ import numpy as np
 
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multidomain import MultiDomain
-from wavesim.iteration import domain_operator, preconditioned_iteration, preconditioner, run_algorithm
+from wavesim.iteration import preconditioned_iteration, preconditioner, run_algorithm
+from tests import domain_operator
 from wavesim.numpyengine import NumpyEngine, Array
 from wavesim.utilities import analytical_solution, preprocess, relative_error
 from . import random_vector, allclose, random_permittivity

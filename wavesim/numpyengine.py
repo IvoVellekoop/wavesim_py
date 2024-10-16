@@ -35,7 +35,7 @@ class NumpyArray(Array):
                 raise ValueError("Shape must be specified for scalar data")
             self.d = np.full(shape, data, dtype=dtype)
         else:
-            self.d = np.asarray(data, dtype=dtype) if copy else data
+            self.d = np.array(data, dtype=dtype) if copy else data
             if shape is not None and self.d.shape != shape:
                 raise ValueError(f"Expected shape {shape}, got {data.shape}")
         if pos is None:

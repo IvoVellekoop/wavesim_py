@@ -1,8 +1,14 @@
 from typing import Union
 
 import numpy as np
+from wavesim.domain import Domain
 
 from wavesim.engine import array_like, Array, shape_type
+from wavesim.numpyengine import NumpyArray
+from wavesim.functions import subtract
+from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
+
+all = np.all
 
 
 def random_vector(shape: shape_type) -> np.ndarray:
@@ -46,3 +52,59 @@ def _eps(a: np.ndarray) -> float:
         return float(np.finfo(a.dtype).eps)
     except ValueError:
         return 0.0
+
+
+def domain_operator(domain: Domain, function: str, **kwargs):
+    """Constructs various operators by combining calls to 'medium', 'propagator', etc.
+
+    todo: this is currently very inefficient because of the overhead of copying data to and from the device
+    """
+
+    def potential_(dom, x, *, out):
+        dom.medium(x, out=out)
+        subtract(x, out, out=out)
+
+    fn = {
+        "medium": domain.medium,
+        "propagator": domain.propagator,
+        "inverse_propagator": domain.inverse_propagator,
+        "potential": potential_,
+        "forward": lambda x, out: forward(domain, x, out=out),
+        "preconditioned_operator": lambda x, out: preconditioned_operator(domain, x, out=out),
+        "preconditioner": lambda x, out: preconditioner(domain, x, out=out),
+        "richardson": lambda x, out: preconditioned_iteration(domain, x, out=out, tmp=out, **kwargs),
+    }[function]
+
+    def operator_(x):
+        if np.isscalar(x):
+            a = domain.allocate(x)
+        else:
+            a = x.copy()  # since some operators overwrite the input, we need to make a copy
+        out = domain.allocate()
+        fn(a, out=out)
+        return out
+
+    return operator_
+
+
+def full_matrix(operator):
+    """Converts operator to a 2D square matrix of size np.prod(d) x np.prod(d)
+
+    :param operator: Operator to convert to a matrix. This function must be able to accept a 0 scalar, and
+                     return a vector of the size and data type of the domain.
+    """
+    # apply the operator to 0 so that we can get size and data type
+    test = operator(0.0)
+    shape = test.shape
+    nf = np.prod(shape)
+
+    # construct matrix and source
+    M = np.zeros((nf, nf), dtype=test.dtype)
+    b_data = np.zeros(shape, dtype=test.dtype)
+    b = NumpyArray(b_data, dtype=test.dtype, copy=False)
+    for i in range(nf):
+        b_data.ravel()[i] = 1
+        M[:, i] = operator(b).gather().ravel()
+        b_data.ravel()[i] = 0
+
+    return M

@@ -190,6 +190,12 @@ class Array(ABC):
         """Returns a factory object that can be used to create new arrays with properties equal to the current array."""
         return Factory(self.__class__, pos=self.pos, shape=self.shape, dtype=self.dtype)
 
+    def copy(self) -> "Array":
+        """Return a copy of the array
+        Note: todo: this default implementaton is inefficient and should be optimized by subclasses.
+        """
+        return self.factory().new(data=self.gather())
+
 
 class Factory:
     def __init__(self, constructor: callable, **kwargs):

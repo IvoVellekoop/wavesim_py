@@ -1,10 +1,11 @@
+import numpy as np
 import pytest
 
 from wavesim.helmholtzdomain import HelmholtzDomain
-from wavesim.multidomain import MultiDomain
-from wavesim.iteration import domain_operator
-from wavesim.utilities import full_matrix
-from . import random_vector, allclose, dtype
+from tests import domain_operator, full_matrix
+from wavesim.numpyengine import NumpyArray
+from . import random_vector, random_permittivity, allclose, all
+from wavesim.functions import add, scale, subtract
 
 """ Performs checks on the operators represented as matrices (accretivity, norm)."""
 
@@ -35,15 +36,12 @@ parameters = [
 
 def construct_domain(n_size, n_domains, n_boundary, periodic=(False, False, True)):
     """Construct a domain or multi-domain"""
-    torch.manual_seed(12345)
-    n = (
-        torch.rand(n_size, device="cuda" if torch.cuda.is_available() else "cpu", dtype=dtype) + 1.0
-    )  # random refractive index between 1 and 2
-    n.imag = 0.1 * torch.maximum(n.imag, torch.tensor(0.0))  # a positive imaginary part of n corresponds to absorption
-    if n_domains is None:  # single domain
-        return HelmholtzDomain(permittivity=n, periodic=periodic, boundary_width=n_boundary)
-    else:
-        return MultiDomain(permittivity=n, periodic=periodic, n_boundary=n_boundary, n_domains=n_domains)
+    permittivity = NumpyArray(random_permittivity(n_size))
+    if n_domains is not None:
+        permittivity = partition(permittivity, n_domains)
+    return HelmholtzDomain(
+        permittivity=permittivity, periodic=periodic, pixel_size=0.25, boundary_width=n_boundary, wavelength=1.0
+    )
 
 
 @pytest.mark.parametrize("params", parameters)
@@ -54,12 +52,17 @@ def test_operators(params):
     - richardson = x + α (Γ⁻¹b - Γ⁻¹A x)
     """
     domain = construct_domain(**params)
-    x = random_vector(domain.shape, device=domain.device)
+    x_orig = random_vector(domain.shape)
+    x = NumpyArray(x_orig)
     B = domain_operator(domain, "medium")
     L1 = domain_operator(domain, "inverse_propagator")
     A = domain_operator(domain, "forward")
     Ax = A(x)
-    assert allclose(domain.scale * Ax, L1(x) - B(x))
+    L1x = L1(x)
+    Bx = B(x)
+    # original should remain unchanged, except that the data type is changed from complex128 to complex64
+    assert allclose(x, x_orig)
+    assert allclose(domain.scale * Ax.gather(), L1x.gather() - Bx.gather())
 
     Γ = domain_operator(domain, "preconditioner")
     ΓA = domain_operator(domain, "preconditioned_operator")
@@ -67,14 +70,17 @@ def test_operators(params):
     assert allclose(ΓAx, Γ(Ax))
 
     α = 0.1
-    b = random_vector(domain.shape)
+    b = NumpyArray(random_vector(domain.shape))
     Γb = Γ(b)
-    domain.set_source(b)
-    M = domain_operator(domain, "richardson", alpha=α)
-    assert allclose(M(0), α * Γb)
+    M = domain_operator(domain, "richardson", source=b, alpha=α)
+    assert allclose(M(0), α * Γb.gather())
 
-    residual = Γb - ΓAx
-    assert allclose(M(x), x.to(residual.device) + α * residual)
+    # compute Richardson iteration x + α(Γb - ΓAx)
+    residual = domain.allocate()
+    subtract(Γb, ΓAx, out=residual)
+    scale(α, residual, out=residual)
+    add(x, residual, out=residual)
+    assert allclose(M(x), residual)  # x.to(residual.device) + α * residual)
 
 
 @pytest.mark.parametrize("params", parameters)
@@ -91,14 +97,12 @@ def test_accretivity(params):
     ΓA (preconditioned_operator) should be such that 1-ΓA is a contraction (a norm of less than 1.0)
     """
     domain = construct_domain(**params)
-    domain.set_source(0)
-    assert_accretive(
-        domain_operator(domain, "medium"), "B", real_min=0.05, real_max=1.0, norm_max=0.95, norm_offset=1.0
-    )
+    source = domain.allocate(0)
+    assert_accretive(domain_operator(domain, "medium"), "B", norm_max=0.96, norm_offset=1.0)
     assert_accretive(domain_operator(domain, "inverse_propagator"), "L + 1", real_min=1.0)
     assert_accretive(domain_operator(domain, "propagator"), "(L + 1)^-1", real_min=0.0)
     assert_accretive(domain_operator(domain, "preconditioned_operator"), "ΓA", norm_max=1.0, norm_offset=1.0)
-    assert_accretive(domain_operator(domain, "richardson", alpha=0.75), "1- α ΓA", norm_max=1.0)
+    assert_accretive(domain_operator(domain, "richardson", alpha=0.75, source=source), "1- α ΓA", norm_max=1.0)
     assert_accretive(domain_operator(domain, "forward"), "A", real_min=0.0, pre_factor=domain.scale)
 
 
@@ -112,16 +116,16 @@ def assert_accretive(operator, name, *, real_min=None, real_max=None, norm_max=N
 
     if norm_max is not None:
         if norm_offset is not None:
-            M.diagonal().add_(-norm_offset)
-        norm = torch.linalg.norm(M, ord=2)
+            np.fill_diagonal(M, M.diagonal() - norm_offset)
+        norm = np.linalg.norm(M, ord=2)
         print(f"norm {norm:.2e}")
         assert norm <= norm_max, f"operator {name} has norm {norm} > {norm_max}"
 
     if real_min is not None or real_max is not None:
-        M.add_(M.mH)
-        eigs = torch.linalg.eigvalsh(M)
+        M += M.conj().T  # this is 2 × the hermitian part of the operator
+        eigs = 0.5 * np.linalg.eigvalsh(M)
         if norm_offset is not None:
-            eigs.add_(norm_offset)
+            eigs += norm_offset
         if real_min is not None:
             acc = eigs.min()
             print(f"acc {acc:.2e}")

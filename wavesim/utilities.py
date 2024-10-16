@@ -1,6 +1,4 @@
 import numpy as np
-from typing import Sequence
-from itertools import chain
 from scipy.special import exp1
 from .engine import shape_type, Array
 from .multiengine import BlockArray
@@ -164,26 +162,6 @@ def partition(x: Array, n_domains: shape_type) -> BlockArray:
         parts = parts.split(d, end_points[:-2])  # split the domain in the d-th dimension into n parts
 
     return parts
-
-
-# Used in tests
-def full_matrix(operator):
-    """Converts operator to a 2D square matrix of size np.prod(d) x np.prod(d)
-
-    :param operator: Operator to convert to a matrix. This function must be able to accept a 0 scalar, and
-                     return a vector of the size and data type of the domain.
-    """
-    y = operator(0.0)
-    n_size = y.shape
-    nf = np.prod(n_size)
-    M = np.zeros((nf, nf), dtype=y.dtype, device=y.device)
-    b = np.zeros(n_size, dtype=y.dtype, device=y.device)
-    for i in range(nf):
-        b.view(-1)[i] = 1
-        M[:, i] = np.ravel(operator(b))
-        b.view(-1)[i] = 0
-
-    return M
 
 
 # Metrics

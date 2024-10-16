@@ -5,7 +5,7 @@ from scipy import fft
 from .domain import Domain
 from numpy import ndarray as nd
 from .functions import scale, convolve, deconvolve, multiply
-from .engine import Array, scalar, Factory
+from .array import Array, scalar, Factory
 
 
 # array has methods:

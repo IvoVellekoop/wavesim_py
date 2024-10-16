@@ -4,7 +4,7 @@ from numba import njit
 import numpy as np
 from scipy import fft
 
-from .engine import array_like, scalar, Array, shape_type
+from .array import array_like, scalar, Array, shape_type
 
 
 class NumpyArray(Array):

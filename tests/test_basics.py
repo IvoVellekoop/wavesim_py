@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 from wavesim.helmholtzdomain import HelmholtzDomain, Domain
-from wavesim.numpyengine import NumpyArray
-from wavesim.multiengine import BlockArray
+from wavesim.numpyarray import NumpyArray
+from wavesim.multiarray import BlockArray
 from . import allclose, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
@@ -13,7 +13,7 @@ from . import allclose, random_vector, random_permittivity
 
 def construct_domain(n_size, n_domains, periodic):
     """Construct a domain or multi-domain"""
-    permittivity = NumpyArray(random_permittivity(n_size))
+    permittivity = random_permittivity(n_size)
     if n_domains is not None:
         permittivity = partition(permittivity, n_domains)
     return HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=0.25, wavelength=1.0)
@@ -65,9 +65,9 @@ def test_basics(shape: tuple[int, int, int], n_domains: Optional[tuple[int, int,
 
     # perform some very basic checks
     # mainly, this tests if the partitioning and composition works correctly
-    x = random_vector(shape)
+    x = np.random.uniform(shape)
     ax = domain.allocate(x)
-    assert allclose(x, ax.gather())
+    assert allclose(x, ax)
 
 
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])
@@ -90,16 +90,16 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
 
     # assert that (L+1) (L+1)^-1 x = x
     x_orig = random_vector(n_size)
-    x = domain.allocate(x_orig)
+    x = x_orig.copy()
     domain.propagator(x, out=x)
     domain.inverse_propagator(x, out=x)
-    assert allclose(x.gather(), x_orig)
+    assert allclose(x, x_orig)
 
     # also assert that (L+1)^-1 (L+1) x = x, use different slots for input and output
     y = domain.allocate()
     domain.inverse_propagator(x, out=y)
     domain.propagator(y, out=y)
-    assert allclose(y.gather(), x_orig)
+    assert allclose(y, x_orig)
 
     # for the non-decomposed case, test if the propagator gives the correct value
     if n_domains is None:

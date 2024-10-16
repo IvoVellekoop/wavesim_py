@@ -3,6 +3,7 @@ import pytest
 from wavesim.utilities import partition, combine
 from . import allclose
 from . import random_vector
+from wavesim.array import shape_type
 
 """Test of the utility functions."""
 

@@ -3,23 +3,27 @@ from typing import Union
 import numpy as np
 from wavesim.domain import Domain
 
-from wavesim.engine import array_like, Array, shape_type
-from wavesim.numpyengine import NumpyArray
+from wavesim.array import array_like, Array, shape_type
+from wavesim.numpyarray import NumpyArray
 from wavesim.functions import subtract
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
 
 all = np.all
 
 
-def random_vector(shape: shape_type) -> np.ndarray:
+def random_vector(shape: shape_type) -> Array:
     """Construct a random vector for testing operators"""
     scale = np.sqrt(0.5)
-    return np.random.normal(loc=0, scale=scale, size=shape) + 1.0j * np.random.normal(loc=0, scale=scale, size=shape)
+    return NumpyArray(
+        np.random.normal(loc=0, scale=scale, size=shape) + 1.0j * np.random.normal(loc=0, scale=scale, size=shape)
+    )
 
 
-def random_permittivity(shape: shape_type):
+def random_permittivity(shape: shape_type) -> Array:
     """Construct a random permittivity (n^2) between 1 and 4 with a small positive imaginary part"""
-    return np.random.uniform(low=1.0, high=4.0, size=shape) + 1.0j * np.random.uniform(low=0.0, high=0.4, size=shape)
+    return NumpyArray(
+        np.random.uniform(low=1.0, high=4.0, size=shape) + 1.0j * np.random.uniform(low=0.0, high=0.4, size=shape)
+    )
 
 
 def allclose(a: Union[Array, array_like], b: Union[Array, array_like], rtol=0.0, atol=0.0, ulptol=100):

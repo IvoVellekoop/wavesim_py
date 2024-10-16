@@ -3,7 +3,7 @@ import pytest
 
 from wavesim.helmholtzdomain import HelmholtzDomain
 from tests import domain_operator, full_matrix
-from wavesim.numpyengine import NumpyArray
+from wavesim.numpyarray import NumpyArray
 from . import random_vector, random_permittivity, allclose, all
 from wavesim.functions import add, scale, subtract
 
@@ -36,7 +36,7 @@ parameters = [
 
 def construct_domain(n_size, n_domains, n_boundary, periodic=(False, False, True)):
     """Construct a domain or multi-domain"""
-    permittivity = NumpyArray(random_permittivity(n_size))
+    permittivity = random_permittivity(n_size)
     if n_domains is not None:
         permittivity = partition(permittivity, n_domains)
     return HelmholtzDomain(
@@ -53,7 +53,7 @@ def test_operators(params):
     """
     domain = construct_domain(**params)
     x_orig = random_vector(domain.shape)
-    x = NumpyArray(x_orig)
+    x = x_orig.copy()
     B = domain_operator(domain, "medium")
     L1 = domain_operator(domain, "inverse_propagator")
     A = domain_operator(domain, "forward")
@@ -70,7 +70,7 @@ def test_operators(params):
     assert allclose(ΓAx, Γ(Ax))
 
     α = 0.1
-    b = NumpyArray(random_vector(domain.shape))
+    b = random_vector(domain.shape)
     Γb = Γ(b)
     M = domain_operator(domain, "richardson", source=b, alpha=α)
     assert allclose(M(0), α * Γb.gather())

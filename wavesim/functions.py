@@ -1,4 +1,4 @@
-from wavesim.engine import scalar, Array
+from wavesim.array import scalar, Array
 
 
 def scale(alpha: scalar, a: Array, *, offset: scalar = 0.0, out: Array):

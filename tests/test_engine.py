@@ -2,14 +2,14 @@
 
 import numpy as np
 import pytest
-from wavesim.multiengine import BlockArray, SparseArray
+from wavesim.multiarray import BlockArray, SparseArray
 from wavesim.functions import scale, mix, add, subtract, convolve, deconvolve, multiply
-from wavesim.numpyengine import NumpyArray
+from wavesim.numpyarray import NumpyArray
 from . import random_vector, allclose
 
 shape = (3, 4, 5)
-x = random_vector(shape)
-y = random_vector(shape)
+x = random_vector(shape).gather()
+y = random_vector(shape).gather()
 
 
 @pytest.fixture(params=(NumpyArray,))
@@ -38,13 +38,13 @@ def test_allocate(engine):
     ax = engine(x)
     assert ax.shape == x.shape
     assert ax.pos == (0, 0, 0)
-    assert allclose(x, ax.gather())
+    assert allclose(x, ax)
 
     # assign with constant value
     ax = engine(1.0, shape=x.shape)
     assert ax.shape == x.shape
     assert ax.pos == (0, 0, 0)
-    assert allclose(1.0, ax.gather())
+    assert allclose(1.0, ax)
 
     with pytest.raises(ValueError):
         engine(1.0, pos=(0, 0, 0))  # missing shape
@@ -58,7 +58,7 @@ def test_allocate(engine):
     ax = engine(x, shape=x.shape, pos=(1, 2, 3))
     assert ax.shape == x.shape
     assert ax.pos == (1, 2, 3)
-    assert allclose(x, ax.gather())
+    assert allclose(x, ax)
 
 
 def test_mutable():
@@ -72,21 +72,21 @@ def test_add(xyz):
     """Tests adding two arrays"""
     ax, ay, az = xyz
     add(ax, ay, out=az)
-    assert allclose(x + y, az.gather())
+    assert allclose(x + y, az)
 
 
 def test_subtract(xyz):
     """Tests subtracting two arrays"""
     ax, ay, az = xyz
     subtract(ax, ay, out=az)
-    assert allclose(x - y, az.gather())
+    assert allclose(x - y, az)
 
 
 def test_multiply(xyz):
     """Tests pointwise multiplication of two arrays"""
     ax, ay, az = xyz
     multiply(ax, ay, out=az)
-    assert allclose(x * y, az.gather())
+    assert allclose(x * y, az)
 
 
 @pytest.mark.parametrize("alpha", [1.0, 0.0, 0.5, -1.0])
@@ -95,14 +95,14 @@ def test_mix(xyz, alpha, beta):
     """Tests mixing two arrays"""
     ax, ay, az = xyz
     mix(alpha, ax, beta, ay, out=az)
-    assert allclose(alpha * x + beta * y, az.gather())
+    assert allclose(alpha * x + beta * y, az)
 
 
 def test_scale(xyz, engine):
     """Tests scaling an array"""
     ax, _, az = xyz
     scale(2.0, ax, offset=3.0, out=az)
-    assert allclose(2.0 * x + 3.0, az.gather())
+    assert allclose(2.0 * x + 3.0, az)
 
 
 def test_convolve(xyz):
@@ -114,7 +114,7 @@ def test_convolve(xyz):
     else:
         convolve(ax, ay, out=az)
         correct = np.fft.ifftn(np.fft.fftn(x) * y)
-        assert allclose(correct, az.gather())
+        assert allclose(correct, az)
 
 
 def test_deconvolve(xyz):
@@ -126,25 +126,25 @@ def test_deconvolve(xyz):
     else:
         deconvolve(ax, ay, out=az)
         correct = np.fft.ifftn(np.fft.fftn(x) / y)
-        assert allclose(correct, az.gather())
+        assert allclose(correct, az)
 
 
 def test_slicing(engine):
     ax = engine(x)
     # basic slicing
-    assert allclose(x, ax.gather())
-    assert allclose(x[1:], ax[1:].gather())
-    assert allclose(x[1:, 2:], ax[1:, 2:].gather())
-    assert allclose(x[1:, 2:, 3:], ax[1:, 2:, 3:].gather())
-    assert allclose(x[1:, 2:, 3:4], ax[1:, 2:, 3:4].gather())
-    assert allclose(x[:, :2], ax[:, :2].gather())
-    assert allclose(x[1:, 2:, ::2], ax[1:, 2:, ::2].gather())
-    assert allclose(x[1:2, 2:3, 3:4:5], ax[1:2, 2:3, 3:4:5].gather())
-    assert allclose(x[1:2:3, 2:3:4, 3:4:5], ax[1:2:3, 2:3:4, 3:4:5].gather())
+    assert allclose(x, ax)
+    assert allclose(x[1:], ax[1:])
+    assert allclose(x[1:, 2:], ax[1:, 2:])
+    assert allclose(x[1:, 2:, 3:], ax[1:, 2:, 3:])
+    assert allclose(x[1:, 2:, 3:4], ax[1:, 2:, 3:4])
+    assert allclose(x[:, :2], ax[:, :2])
+    assert allclose(x[1:, 2:, ::2], ax[1:, 2:, ::2])
+    assert allclose(x[1:2, 2:3, 3:4:5], ax[1:2, 2:3, 3:4:5])
+    assert allclose(x[1:2:3, 2:3:4, 3:4:5], ax[1:2:3, 2:3:4, 3:4:5])
 
     # test if slices are writable
     ax[1:, 1:2] = -2
-    assert allclose(ax[1:, 1:2].gather(), -2)
+    assert allclose(ax[1:, 1:2], -2)
 
 
 def test_sparse(engine):
@@ -156,14 +156,14 @@ def test_sparse(engine):
     sparse = SparseArray((a1, a2), shape=(4, 8))
     sg = sparse.gather()
     assert sg.shape == (4, 8)
-    assert allclose(sg[0:2, 5:8], a1.gather())
-    assert allclose(sg[3, 5:7], a2.gather())
+    assert allclose(sg[0:2, 5:8], a1)
+    assert allclose(sg[3, 5:7], a2)
 
     s3 = SparseArray((a3,), shape=(4, 8))
     add(sparse, s3, out=sparse)
     sg = sparse.gather()
-    assert allclose(sg[0:2, 5:8], a1.gather())
-    assert allclose(sg[3, 5:7], a2.gather())
+    assert allclose(sg[0:2, 5:8], a1)
+    assert allclose(sg[3, 5:7], a2)
     assert allclose(sg[0, 0], 6)
 
     with pytest.raises(IndexError):

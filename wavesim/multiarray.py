@@ -1,8 +1,8 @@
 from typing import Sequence, Optional
 import numpy as np
 
-from .engine import scalar, shape_type, Array
-from .numpyengine import NumpyArray
+from .array import scalar, shape_type, Array
+from .numpyarray import NumpyArray
 from numpy.typing import NDArray
 from itertools import chain
 

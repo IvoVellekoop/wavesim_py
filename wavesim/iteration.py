@@ -1,6 +1,6 @@
 from wavesim.functions import scale, mix, subtract
 from .domain import Domain
-from .numpyengine import Array
+from .numpyarray import Array
 
 
 def run_algorithm(

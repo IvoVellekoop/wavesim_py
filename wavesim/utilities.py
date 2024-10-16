@@ -1,7 +1,7 @@
 import numpy as np
 from scipy.special import exp1
-from .engine import shape_type, Array
-from .multiengine import BlockArray
+from .array import shape_type, Array
+from .multiarray import BlockArray
 
 
 # Preprocessing functions. These functions are used to preprocess the input parameters , i.e.,

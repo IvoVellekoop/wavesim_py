@@ -1,9 +1,10 @@
 import numpy as np
-from itertools import chain
 from typing import Union, Sequence, Optional, SupportsIndex
 from abc import ABC, abstractmethod
 
-scalar = Union[float, complex]
+from multimethod import multimethod
+
+scalar = Union[float, complex, int]
 array_like = Union[np.ndarray, scalar]
 shape_type = Sequence[int]  # will be converted to tuple in the constructor
 
@@ -64,9 +65,14 @@ class Array(ABC):
         s = self[slices]
         s.set(value)
 
-    def set(self, src: Union["Array", array_like]):
-        """Copy the data from src to this array"""
-        raise NotImplementedError(f"copy_from not implemented for {self}")
+    def set(self, value):
+        """Copy data into this array
+
+        The data source may have any type that is supported by the specific array backend (see _set).
+        Implementations should at least supports values of type np.ndarray.
+        Array types are automatically converted to np.ndarray data through gather if no optimized version _set is available.
+        """
+        _set(self, value)
 
     @property
     def ndim(self):
@@ -93,67 +99,6 @@ class Array(ABC):
         """Return the data as a numpy array"""
         ...
 
-    def matmul(self, matrix: "Array", x: "Array", axis: int):
-        """Matrix multiplication with specified matrix along specified axis and returns the result in self
-        Args:
-            matrix: matrix (N × Μ) to multiply with
-            x: input data
-            axis: axis along which to multiply. The dimension of this axis must match the number of columns in the matrix (Μ)
-         Returns:
-            The result of the matrix multiplication, with the specified axis now having size N
-        """
-        raise NotImplementedError(f"matmul not implemented for {self}")
-
-    def mix(self, alpha: scalar, a: "Array", beta: scalar, b: "Array"):
-        """Computes α·a + β·b
-
-        If a, b and self are the array class, this will call _mix.
-        Otherwise, this will call _mix_into and add.
-        """
-        assert a.shape == b.shape == self.shape
-        assert a.pos == b.pos == self.pos
-        if a.__class__ is b.__class__ is self.__class__:
-            self._mix(alpha, a, beta, b)
-        else:
-            if a._mix_into(alpha, beta, b, out=self):
-                return
-            if b._mix_into(beta, alpha, a, out=self):
-                return
-            raise ValueError(f"Mixing not supported between {a.__class__}, {b.__class__}, and {self.__class__}")
-
-    @abstractmethod
-    def _mix(self, alpha: scalar, a: "Array", beta: scalar, b: "Array"):
-        """Computes α·a + β·b -> self
-
-        a, b and self are guaranteed to have the same array class and the same size and position
-        """
-        ...
-
-    def _mix_into(self, alpha: scalar, beta: scalar, b: "Array", *, out: "Array") -> bool:
-        """Computes α·self + β·b -> out
-
-        This function is called when b or out have different array classes
-        Returns:
-            True if the operation was performed, False if the data types were not compatible with this operation
-        """
-        return False
-
-    def add(self, a: "Array", b: Optional["Array"] = None):
-        """Computes a + b -> self
-        If b is None, this will compute a + self -> self
-        """
-        self.mix(1.0, a, 1.0, b if b is not None else self)
-
-    @abstractmethod
-    def inner_product(self, b: "Array") -> complex:
-        """Computes the inner product of two arrays (squashed to vectors)
-
-        The multi-dimensional arrays are flattened before computing the inner product..
-        The inner product is linear in the argument (b), and conjugate-linear in the first argument (self).
-        When a is b, the result is guaranteed to be real.
-        """
-        ...
-
     def enclosing_circle(self) -> tuple[complex, float]:
         """Computes a circle enclosing all complex values in the array
 
@@ -165,19 +110,6 @@ class Array(ABC):
             (c:complex, r:float) the center and radius of the circle
         """
         raise NotImplementedError(f"allocate not implemented for {self}")
-
-    def multiply(self, a: "Array", b: "Array"):
-        """Element-wise multiplication."""
-        raise NotImplementedError(f"multiply not implemented for {self}")
-
-    def divide(self, a: "Array", b: "Array"):
-        """Element-wise division."""
-        raise NotImplementedError(f"divide not implemented for {self}")
-
-    @abstractmethod
-    def scale(self, alpha: scalar, a: "Array", *, offset: scalar = 0.0):
-        """Computes α·a + offset"""
-        ...
 
     def fft(self, axes: Optional[Sequence[int]] = None):
         """Perform an in-place FFT along the specified axis"""
@@ -211,3 +143,43 @@ class Factory:
             if len(kwargs["pos"]) != data.ndim:
                 kwargs["pos"] = (0,) * data.ndim
         return self.constructor(data, **kwargs)
+
+
+@multimethod
+def _divide(a: Array, b: Array, out: Array):
+    raise NotImplementedError(f"{a} / {b} -> {out}")
+
+
+@multimethod
+def _mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: Array):
+    """Computes out->α·a + β·b."""
+    raise NotImplementedError(f"α·{a} + β·{b} -> {out}")
+
+
+@multimethod
+def _multiply(a: Array, b: Array, out: Array):
+    raise NotImplementedError(f"{a} * {b} -> {out}")
+
+
+@multimethod
+def _matmul(matrix: Array, x: Array, axis: int, out: Array):
+    raise NotImplementedError(f"{matrix} @ {x} -> {out}")
+
+
+@multimethod
+def _scale(alpha: scalar, a: Array, offset: scalar, out: Array):
+    """Computes α·a + offset"""
+    raise NotImplementedError(f"α·{a} + β -> {out}")
+
+
+@multimethod
+def _inner_product(a: Array, b: Array) -> complex:
+    raise NotImplementedError(f"<{a} · {b}>")
+
+
+@multimethod
+def _set(a: Array, value: Array):
+    """Copies data from one array to the other, using a numpy array as intermediate."""
+    assert a.shape == value.shape
+    assert a.pos == value.pos
+    _set(a, value.gather())

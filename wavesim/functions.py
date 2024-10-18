@@ -1,6 +1,6 @@
 from itertools import chain
 
-from wavesim.array import scalar, Array, shape_type
+from wavesim.array import scalar, Array, shape_type, _mix, _divide, _multiply, _matmul, _scale, _inner_product
 from wavesim.multiarray import BlockArray
 from typing import Iterable, Sequence
 import numpy as np
@@ -26,8 +26,7 @@ def scale(alpha: scalar, a: Array, *, offset: scalar = 0.0, out: Array):
     """Computes α·a + offset"""
     assert a.pos == out.pos
     assert a.shape == out.shape
-
-    out.scale(alpha, a, offset=offset)
+    _scale(alpha, a, offset, out)
 
 
 def matmul(matrix: Array, x: Array, axis: int, *, out: Array):
@@ -42,8 +41,7 @@ def matmul(matrix: Array, x: Array, axis: int, *, out: Array):
     """
     assert matrix.shape[1] == x.shape[axis]
     assert out.shape == x.shape[:axis] + (matrix.shape[0],) + x.shape[axis + 1 :]
-
-    out.matmul(matrix, x, axis)
+    _matmul(matrix, x, axis, out)
 
 
 def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
@@ -53,7 +51,10 @@ def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
     assert a.pos == b.pos == out.pos
     assert a.shape == b.shape == out.shape
 
-    out.mix(alpha, a, beta, b)
+    try:
+        _mix(alpha, a, beta, b, out)
+    except NotImplementedError:
+        _mix(beta, b, alpha, a, out)
 
 
 def inner_product(a: Array, b: Array) -> complex:
@@ -65,18 +66,20 @@ def inner_product(a: Array, b: Array) -> complex:
     """
     assert a.pos == b.pos
     assert a.shape == b.shape
-
-    return a.inner_product(b)
+    try:
+        return _inner_product(a, b)
+    except NotImplementedError:
+        return _inner_product(b, a)
 
 
 def add(a: Array, b: Array, *, out: Array):
     """Computes a + b"""
-    out.mix(1.0, a, 1.0, b)
+    mix(1.0, a, 1.0, b, out=out)
 
 
 def subtract(a: Array, b: Array, *, out: Array):
     """Computes a - b"""
-    out.mix(1.0, a, -1.0, b)
+    mix(1.0, a, -1.0, b, out=out)
 
 
 def convolve(x: Array, kernel: Array, *, out: Array):
@@ -89,7 +92,7 @@ def convolve(x: Array, kernel: Array, *, out: Array):
     if x is not out:
         out.set(x)
     out.fft()
-    out.multiply(out, kernel)
+    multiply(out, kernel, out=out)
     out.ifft()
 
 
@@ -99,7 +102,7 @@ def deconvolve(x: Array, kernel: Array, *, out: Array):
     if x is not out:
         out.set(x)
     out.fft()
-    out.divide(out, kernel)
+    divide(out, kernel, out=out)
     out.ifft()
 
 
@@ -108,7 +111,10 @@ def multiply(a: Array, b: Array, out: Array):
     assert a.pos == b.pos == out.pos
     assert a.shape == b.shape == out.shape
 
-    out.multiply(a, b)
+    try:
+        _multiply(a, b, out)
+    except NotImplementedError:
+        _multiply(b, a, out)
 
 
 def divide(a: Array, b: Array, out: Array):
@@ -116,7 +122,7 @@ def divide(a: Array, b: Array, out: Array):
     assert a.pos == b.pos == out.pos
     assert a.shape == b.shape == out.shape
 
-    out.divide(a, b)
+    _divide(a, b, out)
 
 
 def split(x: Array, *, axis: int, positions: Iterable[int]) -> BlockArray:

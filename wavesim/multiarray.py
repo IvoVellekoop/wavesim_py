@@ -1,11 +1,12 @@
 from abc import ABC
 from typing import Sequence, Optional, Iterable, Union
 import numpy as np
+from multimethod import multimethod
 
-from .array import scalar, shape_type, Array, array_like
+from .array import scalar, shape_type, Array, _mix, _divide, _multiply, _matmul, _scale, _inner_product
 from .numpyarray import NumpyArray
 from numpy.typing import NDArray
-from itertools import chain
+from itertools import chain, cycle
 
 
 class _MultiArray(Array, ABC):
@@ -55,35 +56,8 @@ class _MultiArray(Array, ABC):
         This is done by adding this array to a numpy zero array.
         """
         total = NumpyArray(np.zeros(self.shape, self.dtype), pos=self.pos)
-        total.add(self)
+        _mix(1.0, self, 1.0, total, total)
         return total.gather()
-
-    def matmul(self, matrix: Array, x: "_MultiArray", axis: int):
-        """Matrix multiplication with specified matrix along specified axis
-
-        Each sub-array is multiplied with the matrix along the specified axis.
-        """
-        for subx, subout in zip(x, self):
-            subout.matmul(matrix, subx, axis)
-
-    def inner_product(self, a: Array) -> complex:
-        """Computes the inner product of this MultiArray with another array
-        todo: for two MultiArrays with equal size, this can be done more efficiently
-        todo: change to the form of _mix / _mix_into
-        """
-        if a is not self:
-            raise NotImplementedError("Inner product is not implemented yet, only the norm² different array types")
-        return sum([block.inner_product(block) for block in self]).real
-
-    def scale(self, alpha: scalar, a: "_MultiArray", *, offset: scalar = 0.0):
-        # todo: enable changing the blocks
-        for suba, subout in zip(a, self):
-            suba(alpha, suba, offset=offset)
-
-    def _mix_into(self, alpha: scalar, beta: scalar, b: Array, *, out: Array) -> bool:
-        for block in self.blocks.flat:
-            out[block.slices].mix(alpha, block, beta, b[block.slices])
-        return True
 
     def __iter__(self):
         return iter(self.blocks.flat)
@@ -144,7 +118,7 @@ class BlockArray(_MultiArray):
         parts = np.array(parts, dtype=object).reshape(self.blocks.shape)  # reshape to the original shape
 
         # remove any empty slices that may be at the edges of the array
-        non_empty = np.array([p.size > 0 for p in parts.flat], dtype=bool).reshape(self.blocks.shape)
+        non_empty = np.array([p is not None and p.size > 0 for p in parts.flat], dtype=bool).reshape(self.blocks.shape)
         # Find the indices of non-zero elements
         non_zero_indices = np.nonzero(non_empty)
 
@@ -155,18 +129,6 @@ class BlockArray(_MultiArray):
             return parts.flat[0]
 
         return BlockArray(parts)  # 0, 2 or more parts
-
-    def _mix(self, alpha: scalar, a: "BlockArray", beta: scalar, b: "BlockArray"):
-        for suba, subb, subout in zip(a, b, self):
-            subout.mix(alpha, suba, beta, subb)
-
-    def multiply(self, a: "BlockArray", b: "BlockArray"):
-        for suba, subb, subout in zip(a, b, self):
-            subout.multiply(suba, subb)
-
-    def divide(self, a: "BlockArray", b: "BlockArray"):
-        for suba, subb, subout in zip(a, b, self):
-            subout.divide(suba, subb)
 
 
 class SparseArray(_MultiArray):
@@ -196,14 +158,41 @@ class SparseArray(_MultiArray):
 
         return SparseArray(parts, shape=sh)  # 0, 2 or more parts
 
-    def _mix(self, alpha: scalar, a: "SparseArray", beta: scalar, b: "SparseArray"):
-        if alpha != 1.0 or beta != 1.0:
-            raise NotImplementedError("Mixing with alpha and beta is not implemented for SparseArray")
-        self.blocks = self._check_blocks(chain(a, b))
 
-    def scale(self, alpha: scalar, a: "_MultiArray", *, offset: scalar = 0.0):
-        if offset != 0.0:
-            raise NotImplementedError("Offset is not implemented for SparseArray")
-        if a is not self:
-            raise NotImplementedError("Scaling into another array is not implemented for SparseArray")
-        super().scale(alpha, a)
+@multimethod
+def _divide(a: _MultiArray, b: Array, out: Array):
+    np.divide(a.d, b.d, out=out.d)
+
+
+@multimethod
+def _mix(alpha: scalar, a: _MultiArray, beta: scalar, b: Array, out: Array):
+    """Computes out->α·a + β·b."""
+    for block in a.blocks.flat:
+        _mix(alpha, block, beta, b[block.slices], out[block.slices])
+
+
+@multimethod
+def _multiply(a: _MultiArray, b: Array, out: Array):
+    for block in a.blocks.flat:
+        _multiply(block, b[block.slices], out[block.slices])
+
+
+@multimethod
+def _matmul(matrix: Array, x: _MultiArray, axis: int, out: NumpyArray):
+    raise NotImplementedError(f"{matrix} @ {x} -> {out}")
+
+
+@multimethod
+def _scale(alpha: scalar, a: _MultiArray, offset: scalar, out: Array):
+    for block in a.blocks.flat:
+        _scale(alpha, block, offset, out[block.slices])
+
+
+@multimethod
+def _inner_product(a: _MultiArray, b: Array) -> complex:
+    inner = 0.0
+    for block in a.blocks.flat:
+        inner += _scale(block, b[block.slices])
+
+    # todo: optimize for a==b
+    return inner.real if a is b else inner  # remove small imaginary part if present

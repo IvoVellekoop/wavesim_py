@@ -1,10 +1,22 @@
 from typing import Union, Optional, Sequence
 from numba import njit
-
+from multimethod import multimethod
 import numpy as np
 from scipy import fft
 
-from .array import array_like, scalar, Array, shape_type
+from .array import (
+    array_like,
+    scalar,
+    Array,
+    shape_type,
+    _mix,
+    _divide,
+    _multiply,
+    _matmul,
+    _scale,
+    _inner_product,
+    _set,
+)
 
 
 class NumpyArray(Array):
@@ -47,46 +59,16 @@ class NumpyArray(Array):
         subpos = tuple(p + s.start for p, s in zip(self.pos, slices))
         return NumpyArray(subdata, pos=subpos, copy=False)
 
-    def set(self, value: Union["NumpyArray", array_like]):
-        if isinstance(value, NumpyArray):
-            self.d[:] = value.d
-        else:
-            self.d[:] = value
-
     def gather(self):
         return self.d
 
-    def matmul(self, matrix: "NumpyArray", x: "NumpyArray", axis: int):
-        # create a view of both input and output, where the axis over which we don't multiply are
-        # squashed to one axis before 'axis', and one axis after 'axis'
-        assert matrix.shape[1] == x.shape[axis]
-        assert self.shape == x.shape[:axis] + (matrix.shape[0],) + x.shape[axis + 1 :]
-        assert matrix.pos == (0, 0)
-        self.pos = x.pos
+    def fft(self, axes: Optional[Sequence[int]] = None):
+        """Perform an in-place FFT along the specified axis"""
+        fft.fftn(self.d, axes=axes, overwrite_x=True)
 
-        d_in = x.d
-        d_shape = np.prod(d_in.shape[:axis]), -1, np.prod(d_in.shape[axis + 1 :])
-        d_in = d_in.reshape(d_shape)
-        d_out = self.d.reshape(d_shape)
-        np.einsum("ba,cad->cbd", matrix.d, d_in, out=d_out)
-
-    def _mix(self, alpha: complex, a: "NumpyArray", beta: complex, b: "NumpyArray"):
-        """Computes out->α·a + β·b."""
-        _mix(alpha, a.d, beta, b.d, self.d)
-
-    def scale(self, alpha: scalar, a: "NumpyArray", *, offset: scalar = 0.0):
-        """Computes α·a + offset"""
-        assert a.shape == self.shape
-        self.pos = a.pos
-
-        _scale(alpha, a.d, offset, self.d)
-
-    def inner_product(self, b: "NumpyArray") -> complex:
-        assert self.shape == b.shape
-        assert self.pos == b.pos
-
-        retval = np.vdot(self.d, b.d)
-        return retval.real if self is b else retval  # remove small imaginary part if present
+    def ifft(self, axes: Optional[Sequence[int]] = None):
+        """Perform an in-place inverse FFT along the specified axis"""
+        fft.ifftn(self.d, axes=axes, overwrite_x=True)
 
     def enclosing_circle(self) -> tuple[complex, float]:
         r_min = np.min(self.d.real)
@@ -97,50 +79,81 @@ class NumpyArray(Array):
         r = np.max(np.abs(self.d - c))
         return c, r
 
-    def multiply(self, a: "NumpyArray", b: "NumpyArray"):
-        assert a.shape == b.shape == self.shape
-        assert a.pos == b.pos
-        self.pos = a.pos
-
-        np.multiply(a.d, b.d, out=self.d)
-
-    def divide(self, a: "NumpyArray", b: "NumpyArray"):
-        assert a.shape == b.shape == self.shape
-        assert a.pos == b.pos
-        self.pos = a.pos
-
-        np.divide(a.d, b.d, out=self.d)
-
-    def fft(self, axes: Optional[Sequence[int]] = None):
-        """Perform an in-place FFT along the specified axis"""
-        fft.fftn(self.d, axes=axes, overwrite_x=True)
-
-    def ifft(self, axes: Optional[Sequence[int]] = None):
-        """Perform an in-place inverse FFT along the specified axis"""
-        fft.ifftn(self.d, axes=axes, overwrite_x=True)
-
 
 # Kernels for the numpy engine. These are optimized with numba
 # the option fastmath=True enables the use of fused multiply-add functions, which are faster and *more* accurate
 
 
 @njit(fastmath=True)
-def _mix(alpha, a, beta, b, out):
+def _numba_mix(alpha, a, beta, b, out):
     out[:] = alpha * a + beta * b
 
 
 @njit(fastmath=True)
-def _scale(alpha, a, offset, out):
+def _numpy_scale(alpha, a, offset, out):
     out[:] = alpha * a + offset
+
+
+@multimethod
+def _divide(a: NumpyArray, b: NumpyArray, out: NumpyArray):
+    np.divide(a.d, b.d, out=out.d)
+
+
+@multimethod
+def _mix(alpha: scalar, a: NumpyArray, beta: scalar, b: NumpyArray, out: NumpyArray):
+    """Computes out->α·a + β·b."""
+    _numba_mix(alpha, a.d, beta, b.d, out.d)
+
+
+@multimethod
+def _multiply(a: NumpyArray, b: NumpyArray, out: NumpyArray):
+    np.multiply(a.d, b.d, out=out.d)
+
+
+@multimethod
+def _matmul(matrix: NumpyArray, x: NumpyArray, axis: int, out: NumpyArray):
+    # create a view of both input and output, where the axis over which we don't multiply are
+    # squashed to one axis before 'axis', and one axis after 'axis'
+    d_in = x.d
+    d_shape = np.prod(d_in.shape[:axis]), -1, np.prod(d_in.shape[axis + 1 :])
+    d_in = d_in.reshape(d_shape)
+    d_out = out.d.reshape(d_shape)
+    np.einsum("ba,cad->cbd", matrix.d, d_in, out=d_out)
+
+
+@multimethod
+def _scale(alpha: scalar, a: NumpyArray, offset: scalar, out: NumpyArray):
+    """Computes α·a + offset"""
+    _numpy_scale(alpha, a.d, offset, out.d)
+
+
+@multimethod
+def _inner_product(a: NumpyArray, b: NumpyArray) -> complex:
+    retval = np.vdot(a.d, b.d)
+    return retval.real if a is b else retval  # remove small imaginary part if present
+
+
+@multimethod
+def _set(a: NumpyArray, value: np.ndarray):
+    """Copies data from a numpy array into this Array."""
+    assert a.shape == value.shape
+    assert a.dtype == value.dtype
+    a.d[:] = value
+
+
+@multimethod
+def _set(a: NumpyArray, value: scalar):
+    """Sets all elements in the array to the specified scalar value."""
+    a.d[:] = value
 
 
 if __name__ == "__main__":
     # Test the numba engine
     c_ = np.ones(2**12, dtype=np.float64)
     a_ = 2.0 * c_
-    _scale(2.0, a_, 3.0, c_)
-    code = list(_scale.inspect_llvm().values())[0]
-    asm = list(_scale.inspect_asm().values())[0]
+    _numpy_scale(2.0, a_, 3.0, c_)
+    code = list(_numpy_scale.inspect_llvm().values())[0]
+    asm = list(_numpy_scale.inspect_asm().values())[0]
     print(f"Using vectorized fused multiply-add:{'vfmadd' in asm}")
     print(f"Using inccurate reciprocal:{'rcp' in asm}")
     print(f"Using inccurate reciprocal square root:{'rsqrt' in asm}")

@@ -155,6 +155,9 @@ def test_convolve(xyz):
     if az is ay:
         with pytest.raises(ValueError):
             convolve(ax, ay, out=az)
+    elif isinstance(az, BlockArray):
+        with pytest.raises(NotImplementedError):
+            convolve(ax, ay, out=az)
     else:
         convolve(ax, ay, out=az)
         correct = np.fft.ifftn(np.fft.fftn(x) * y)
@@ -167,6 +170,9 @@ def test_deconvolve(xyz):
     if az is ay:
         with pytest.raises(ValueError):
             deconvolve(ax, ay, out=az)
+    elif isinstance(az, BlockArray):
+        with pytest.raises(NotImplementedError):
+            convolve(ax, ay, out=az)
     else:
         deconvolve(ax, ay, out=az)
         correct = np.fft.ifftn(np.fft.fftn(x) / y)

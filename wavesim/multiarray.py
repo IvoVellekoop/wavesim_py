@@ -1,7 +1,7 @@
 from abc import ABC
 from typing import Sequence, Optional, Iterable, Union
 import numpy as np
-from multimethod import multimethod
+from multipledispatch import dispatch
 
 from .array import scalar, shape_type, Array, _mix, _divide, _multiply, _matmul, _scale, _inner_product
 from .numpyarray import NumpyArray
@@ -162,43 +162,48 @@ class SparseArray(_MultiArray):
         return SparseArray(parts, shape=sh)  # 0, 2 or more parts
 
 
-@multimethod
+@dispatch(_MultiArray, Array, Array)
 def _divide(a: _MultiArray, b: Array, out: Array):
     np.divide(a.d, b.d, out=out.d)
 
 
-@_mix.register(scalar, _MultiArray, scalar, Array, SparseArray)
-@_mix.register(scalar, Array, scalar, Array, SparseArray)
-def _(alpha: scalar, a: Array, beta: scalar, b: Array, out: SparseArray):
+@dispatch(scalar, _MultiArray, scalar, Array, SparseArray)
+def _mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: SparseArray):
     """Computes out->α·a + β·b."""
     raise ValueError("SparseArray cannot be used as output in this operation")
 
 
-@multimethod
+@dispatch(scalar, Array, scalar, Array, SparseArray)
+def _mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: SparseArray):
+    """Computes out->α·a + β·b."""
+    raise ValueError("SparseArray cannot be used as output in this operation")
+
+
+@dispatch(scalar, _MultiArray, scalar, Array, Array)
 def _mix(alpha: scalar, a: _MultiArray, beta: scalar, b: Array, out: Array):
     """Computes out->α·a + β·b."""
     for block in a.blocks.flat:
         _mix(alpha, block, beta, b[block.slices], out[block.slices])
 
 
-@multimethod
+@dispatch(Array, _MultiArray, int, NumpyArray)
 def _matmul(matrix: Array, x: _MultiArray, axis: int, out: NumpyArray):
     raise NotImplementedError(f"{matrix} @ {x} -> {out}")
 
 
-@multimethod
+@dispatch(_MultiArray, Array, Array)
 def _multiply(a: _MultiArray, b: Array, out: Array):
     for block in a.blocks.flat:
         _multiply(block, b[block.slices], out[block.slices])
 
 
-@multimethod
+@dispatch(scalar, _MultiArray, scalar, Array)
 def _scale(alpha: scalar, a: _MultiArray, offset: scalar, out: Array):
     for block in a.blocks.flat:
         _scale(alpha, block, offset, out[block.slices])
 
 
-@multimethod
+@dispatch(_MultiArray, Array)
 def _inner_product(a: _MultiArray, b: Array) -> complex:
     inner = 0.0
     for block in a.blocks.flat:

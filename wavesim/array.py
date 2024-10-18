@@ -1,10 +1,13 @@
+from numbers import Number
+
 import numpy as np
 from typing import Union, Sequence, Optional, SupportsIndex
 from abc import ABC, abstractmethod
 
-from multimethod import multimethod
+from multipledispatch import dispatch
 
-scalar = Union[float, complex, int]
+
+scalar = Number
 array_like = Union[np.ndarray, scalar]
 shape_type = Sequence[int]  # will be converted to tuple in the constructor
 
@@ -145,39 +148,39 @@ class Factory:
         return self.constructor(data, **kwargs)
 
 
-@multimethod
+@dispatch(Array, Array, Array)
 def _divide(a: Array, b: Array, out: Array):
     raise NotImplementedError(f"{a} / {b} -> {out}")
 
 
-@multimethod
+@dispatch(scalar, Array, scalar, Array, Array)
 def _mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: Array):
     """Computes out->α·a + β·b."""
     raise NotImplementedError(f"α·{a} + β·{b} -> {out}")
 
 
-@multimethod
+@dispatch(Array, Array, Array)
 def _multiply(a: Array, b: Array, out: Array):
     raise NotImplementedError(f"{a} * {b} -> {out}")
 
 
-@multimethod
+@dispatch(Array, Array, scalar, Array)
 def _matmul(matrix: Array, x: Array, axis: int, out: Array):
     raise NotImplementedError(f"{matrix} @ {x} -> {out}")
 
 
-@multimethod
+@dispatch(scalar, Array, scalar, Array)
 def _scale(alpha: scalar, a: Array, offset: scalar, out: Array):
     """Computes α·a + offset"""
     raise NotImplementedError(f"α·{a} + β -> {out}")
 
 
-@multimethod
+@dispatch(Array, Array)
 def _inner_product(a: Array, b: Array) -> complex:
     raise NotImplementedError(f"<{a} · {b}>")
 
 
-@multimethod
+@dispatch(Array, Array)
 def _set(a: Array, value: Array):
     """Copies data from one array to the other, using a numpy array as intermediate."""
     assert a.shape == value.shape

@@ -159,10 +159,14 @@ def partition(x: Array, n_domains: shape_type) -> BlockArray:
     """
     boundaries = []
     for d, n in enumerate(n_domains):  # iterate over the dimensions of the domain splitting
-        smaller_size = x.shape[d] // n
-        larger_count = x.shape[d] - n * smaller_size
+        length = x.shape[d]
+        if n < 1 or n > length:
+            raise ValueError("Number of domains must be between 1 and the length of the array")
+        smaller_size = length // n
+        larger_count = length - n * smaller_size
         smaller_count = n - larger_count
-        boundaries.append(np.cumsum((x.pos[d],) + (smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count))
+        positions = np.cumsum((x.pos[d],) + (smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count)
+        boundaries.append(positions)
 
     return BlockArray(x, boundaries=boundaries)
 

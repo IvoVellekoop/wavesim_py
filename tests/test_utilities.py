@@ -20,7 +20,7 @@ def test_partition_combine(size: shape_type, n_domains: shape_type):
 
 
 @pytest.mark.parametrize("n_domains", [(0, 0, 0), (4, 3, 3)])
-def test_partition_with_invalid_input(n_domains):
-    array = torch.randn((3, 3, 3), dtype=torch.complex64)
+def test_partition_with_invalid_input(n_domains: shape_type):
+    array = random_vector((3, 3, 3))
     with pytest.raises(ValueError):
         partition(array, n_domains)

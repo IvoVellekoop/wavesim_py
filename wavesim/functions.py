@@ -171,8 +171,28 @@ def partition(x: Array, n_domains: shape_type) -> BlockArray:
     return BlockArray(x, boundaries=boundaries)
 
 
+def pad(x: Array, widths: Sequence[tuple[int, int]], mode: str = "zero", block_array: bool = False) -> Array:
+    """Pad the array with the specified widths along each dimension
+    Args:
+        x: Array to pad
+        widths: sequence of (before, after) padding width along each dimension
+        mode: padding mode ('zero' or 'edge')
+        block_array:
+            if True, return a BlockArray with the padded data. The original data is not copied.
+            The dtype and Array class for the edges are copied from 'x'
+            if False, return a new Array with the padded data. The original data is copied.
+            The dtype and Array class are copied from 'x'
+    Returns:
+        A new Array with the padded data
+    """
+    # first create a BlockArray with the data
+    boundaries = [(p - w[0], p, p + s, p + s + w[1]) for w, p, s in zip(widths, x.pos, x.shape)]
+    padded = BlockArray(x, boundaries=boundaries)
+
+
 def edges(x: Array, widths: Sequence[int]) -> tuple[Array, ...]:
     """Returns views to all edges of the array with the specified widths.
+
     Args:
         x: Array to extract the edges from
         widths: widths of the edges along each dimension.

@@ -3,13 +3,54 @@
 import numpy as np
 import pytest
 from wavesim.multiarray import BlockArray, SparseArray
-from wavesim.functions import scale, mix, add, subtract, convolve, deconvolve, multiply
+from wavesim.functions import scale, mix, add, subtract, convolve, deconvolve, multiply, partition
 from wavesim.numpyarray import NumpyArray
 from . import random_vector, allclose
 
 shape = (3, 4, 5)
 x = random_vector(shape).gather()
 y = random_vector(shape).gather()
+
+
+@pytest.fixture(params=(NumpyArray,))
+def engine(request):
+    engine = request.param
+    return engine
+
+
+@pytest.fixture(params=(NumpyArray,))
+def engine2(request):
+    engine2 = request.param
+    return engine2
+
+
+@pytest.fixture(params=(None, (1, 1, 1), (1, 1, 2), (3, 2, 1)))
+def splitter(request):
+    if request.param is None:
+        return lambda d: d
+    else:
+        return lambda d: partition(d, request.param)
+
+
+@pytest.fixture(params=(None, (1, 1, 1), (1, 1, 2), (3, 2, 1)))
+def splitter2(request):
+    if request.param is None:
+        return lambda d: d
+    else:
+        return lambda d: partition(d, request.param)
+
+
+@pytest.fixture(params=("x", "y", "z"))
+def xyz(engine, engine2, splitter, request):
+    ax = splitter(engine(x))
+    ay = engine2(y)
+    if request.param == "x":
+        az = ax
+    elif request.param == "y":
+        az = ay
+    else:
+        az = engine(None, shape=x.shape)
+    return ax, ay, az
 
 
 @pytest.mark.parametrize("case", ("same_type", "NumpyArray", "scalar", "different_dtype"))
@@ -32,25 +73,6 @@ def test_set_with_array(engine, case):
     assert allclose(odata, new_data)
     assert original.dtype == original_dtype == odata.dtype
     assert original.shape == original_shape == odata.shape
-
-
-@pytest.fixture(params=(NumpyArray,))
-def engine(request):
-    engine = request.param
-    return engine
-
-
-@pytest.fixture(params=("x", "y", "z"))
-def xyz(engine, request):
-    ax = engine(x)
-    ay = engine(y)
-    if request.param == "x":
-        az = ax
-    elif request.param == "y":
-        az = ay
-    else:
-        az = engine(None, shape=x.shape)
-    return ax, ay, az
 
 
 def test_allocate(engine):
@@ -83,9 +105,9 @@ def test_allocate(engine):
     assert allclose(x, ax)
 
 
-def test_mutable():
+def test_mutable(engine):
     """Tests if the array is mutable"""
-    ax = NumpyArray(x)
+    ax = engine(x)
     ax[0] = -1
     assert allclose(ax.gather()[0], -1)
 
@@ -120,7 +142,7 @@ def test_mix(xyz, alpha, beta):
     assert allclose(alpha * x + beta * y, az)
 
 
-def test_scale(xyz, engine):
+def test_scale(xyz):
     """Tests scaling an array"""
     ax, _, az = xyz
     scale(2.0, ax, offset=3.0, out=az)

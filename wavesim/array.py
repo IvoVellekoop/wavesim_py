@@ -19,11 +19,11 @@ class Array(ABC):
         self.slices = tuple(slice(p, p + s, 1) for p, s in zip(pos, shape))
         self.dtype = dtype
 
-    def __getitem__(self, slices: Union[slice, Sequence[Union[slice, SupportsIndex]]]) -> "Array":
+    def __getitem__(self, slices: Union[slice, Sequence[Union[slice, SupportsIndex]]]) -> Optional["Array"]:
         """Return a view of the array with the specified slices.
 
         Returns a partial view if the slices are partially outside of the object.
-        Returns a zero-size array if the slices are located outside of the object.
+        Returns None if the slices are completely located outside of the object.
         Args:
             slices: tuple of slices for each dimension. These slices are in *absolute* positions. For example, a value of 0 will lie outside of the array if it has a pos > 0.
                 negative numbers are counted from the end of the array, which is located at pos+shape.
@@ -49,7 +49,7 @@ class Array(ABC):
             start = max(0, start - self.pos[d])
             stop = min(self.shape[d], stop - self.pos[d])
             if (start > stop) == (step > 0):
-                return self.factory().new(None, pos=self.pos, shape=(0,) * self.ndim)  # completely out of bounds
+                return None  # completely out of bounds
             new_slices.append(slice(start, stop, step))
 
         # add : slices for the remaining dimensions

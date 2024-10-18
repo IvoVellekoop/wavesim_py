@@ -20,6 +20,9 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: shape_type):
     if np.isscalar(boundary_widths):
         boundary_widths = (boundary_widths,) * permittivity.ndim
 
+    permittivity = pad(permittivity, boundary_widths, mode="edge", blockarray=True)
+    edges = edges(permittivity, boundary_widths)
+
     # for each axis, construct a linear ramp boundary layer
     w = np.ones_like(m)  # Weighting function (1 everywhere)
     w = pad_boundaries(w, boundary_widths, mode="linear_ramp")  # pad w using linear_ramp

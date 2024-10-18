@@ -97,26 +97,39 @@ class BlockArray(_MultiArray):
     Used for domain decomposition.
     """
 
-    def __init__(self, data: Optional[Array], /, *, boundaries: Sequence[Sequence[int]] = None):
+    def __init__(self, x: Optional[Array], /, *, boundaries: Sequence[Sequence[int]] = None):
         """
         Args:
-            data: data Array that is split into blocks. dtype and array class are taken from this array.
+            x: data Array that is split into blocks. dtype and array class are taken from this array.
                 todo: when data is None, the blocks should be set to NullArrays
             boundaries: list of tuples with the boundaries of the blocks along each dimension.
+                each of the blocks must either lie completely inside x or completely outside.
+                Blocks that lie outside the input data array are allocated as new arrays matching the dtype and class of the input data array.
+                The data of these edge arrays is not initialized.
             The boundaries must include start and end point, which are equivalent to ``pos`` and ``pos+shape``
         """
 
         # determine dimensions of the blocks array
         blocks_shape = [len(b) - 1 for b in boundaries]
         ndim = len(blocks_shape)
-        if ndim != data.ndim:
+        if ndim != x.ndim:
             raise ValueError("Number of boundaries must match the number of dimensions of the data array")
         blocks = np.empty(blocks_shape, dtype=object)
 
         # fill block by block
         for block_index in np.ndindex(blocks.shape):
             slices = [slice(b[i], b[i + 1]) for i, b in zip(block_index, boundaries)]
-            blocks[block_index] = data[*slices]
+            shape = tuple([b[i + 1] - b[i] for i, b in zip(block_index, boundaries)])
+            d = x[*slices]
+            if d is None:
+                pos = [b[i] for i, b in zip(block_index, boundaries)]
+                blocks[block_index] = x.factory().new(pos=pos, shape=shape)
+            elif d.shape != d.shape:
+                raise ValueError(
+                    "A block should either lie inside `x` completely, or outside of it completely, it cannot overlap with the edge of `x`"
+                )
+            else:
+                blocks[block_index] = d
 
         # find start and end
         pos = [b[0] for b in boundaries]

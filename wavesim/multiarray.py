@@ -143,6 +143,9 @@ class SparseArray(_MultiArray):
                     f"Subarray is out of bounds. Subarray position {sub.pos} and shape {sub.shape} must be within the array bounds with position {pos} and shape {shape}"
                 )
 
+    def __setitem__(self, slices: Sequence[Union[slice, int]], value: Union[Array, scalar]):
+        raise NotImplementedError("SparseArray does not support setting values through a slice")
+
     def _slice(self, slices: tuple[slice, ...]) -> "Array":
         # slice each of the subarrays. This automatically adjust bounds and returns None if the slice is out of bounds
         parts = [sub[slices] for sub in self.blocks]
@@ -164,6 +167,13 @@ def _divide(a: _MultiArray, b: Array, out: Array):
     np.divide(a.d, b.d, out=out.d)
 
 
+@_mix.register(scalar, _MultiArray, scalar, Array, SparseArray)
+@_mix.register(scalar, Array, scalar, Array, SparseArray)
+def _(alpha: scalar, a: Array, beta: scalar, b: Array, out: SparseArray):
+    """Computes out->α·a + β·b."""
+    raise ValueError("SparseArray cannot be used as output in this operation")
+
+
 @multimethod
 def _mix(alpha: scalar, a: _MultiArray, beta: scalar, b: Array, out: Array):
     """Computes out->α·a + β·b."""
@@ -172,14 +182,14 @@ def _mix(alpha: scalar, a: _MultiArray, beta: scalar, b: Array, out: Array):
 
 
 @multimethod
-def _multiply(a: _MultiArray, b: Array, out: Array):
-    for block in a.blocks.flat:
-        _multiply(block, b[block.slices], out[block.slices])
+def _matmul(matrix: Array, x: _MultiArray, axis: int, out: NumpyArray):
+    raise NotImplementedError(f"{matrix} @ {x} -> {out}")
 
 
 @multimethod
-def _matmul(matrix: Array, x: _MultiArray, axis: int, out: NumpyArray):
-    raise NotImplementedError(f"{matrix} @ {x} -> {out}")
+def _multiply(a: _MultiArray, b: Array, out: Array):
+    for block in a.blocks.flat:
+        _multiply(block, b[block.slices], out[block.slices])
 
 
 @multimethod

@@ -88,15 +88,6 @@ class NumpyArray(Array):
         retval = np.vdot(self.d, b.d)
         return retval.real if self is b else retval  # remove small imaginary part if present
 
-    def edges(self, widths: Sequence[int]):
-        def compute_slice(dd) -> tuple[slice, ...]:
-            if dd % 2 == 0:
-                return (slice(None),) * dd // 2 + (slice(0, widths[dd]),)
-            else:
-                return (slice(None),) * dd // 2 + (slice(-widths[dd], None),)
-
-        return self.d[*[compute_slice(dd) for dd in range(len(widths))]]
-
     def enclosing_circle(self) -> tuple[complex, float]:
         r_min = np.min(self.d.real)
         r_max = np.max(self.d.real)

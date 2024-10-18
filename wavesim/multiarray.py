@@ -1,40 +1,82 @@
 from abc import ABC
-from typing import Sequence, Optional
+from typing import Sequence, Optional, Iterable, Union
 import numpy as np
 
-from .array import scalar, shape_type, Array
+from .array import scalar, shape_type, Array, array_like
 from .numpyarray import NumpyArray
 from numpy.typing import NDArray
 from itertools import chain
 
 
 class _MultiArray(Array, ABC):
-    def __init__(self, blocks: NDArray[Array], *, shape: shape_type = None, pos: Optional[shape_type] = None):
-        self.blocks = np.array(blocks, dtype=object)
-        first_block = self.blocks.flat[0]
-        if any(not isinstance(block, Array) for block in self.blocks.flat):
-            raise ValueError("All sub-arrays must be of type Array")
+    def __init__(self, blocks: NDArray[Array], *, shape: shape_type, pos: Optional[shape_type] = None):
+        """Construct a MultiArray from a sequence of sub-arrays.
 
-        dtype = first_block.dtype
-        if any(sub.dtype != dtype for sub in self.blocks.flat):
-            raise ValueError("All sub-arrays must have the same dtype")
+        This constructor performs a few checks. It checks if all sub-arrays are of the same dtype
+        and have the same number of dimensions. It also checks
+
+        Args:
+            blocks: An array of sub-arrays that together form the MultiArray.
+            shape: The shape of the MultiArray.
+            pos: The position of the MultiArray. If not provided, the position is set to (0, 0, ...).
+        """
         if pos is None:
-            pos = (0,) * first_block.ndim
+            pos = (0,) * len(shape)
+
+        dtype = blocks.flat[0].dtype
         super().__init__(pos, shape, dtype)
+        self.blocks = self._check_blocks(blocks)
+
+    def _check_blocks(self, new_blocks: Iterable[Array]):
+        """Checks if any new blocks in the MultiArray are valid
+
+        The blocks in the multiarray may change when the multiarray is used as an output.
+        After before each change, this method is called to verify that the new blocks are valid.
+
+        """
+        new_blocks = np.array(new_blocks, dtype=object)
+        for block in new_blocks.flat:
+            if not isinstance(block, Array):
+                raise ValueError("All sub-arrays must be of type Array")
+            if block.ndim != self.ndim:
+                raise ValueError("All sub-arrays must have the same number of dimensions")
+            if block.dtype != self.dtype:
+                raise ValueError("All sub-arrays must have the same dtype")
+            if any([sp < p or sp + ss > p + s for sp, ss, p, s in zip(block.pos, block.shape, self.pos, self.shape)]):
+                raise IndexError(
+                    f"Subarray is out of bounds. Subarray position {block.pos} and shape {block.shape}"
+                    f" must be within the array bounds with position {self.pos} and shape {self.shape}"
+                )
+        return new_blocks
 
     def gather(self):
+        """Combine the sub-arrays into a single array
+
+        This is done by adding this array to a numpy zero array.
+        """
         total = NumpyArray(np.zeros(self.shape, self.dtype), pos=self.pos)
-        total.mix(1.0, total, 1.0, self)
+        total.add(self)
         return total.gather()
 
-    def matmul(self, matrix: Array, x: Array, axis: int):
-        for submatrix, subx, subout in zip(matrix, x, self):
-            subout.matmul(submatrix, subx, axis)
+    def matmul(self, matrix: Array, x: "_MultiArray", axis: int):
+        """Matrix multiplication with specified matrix along specified axis
+
+        Each sub-array is multiplied with the matrix along the specified axis.
+        """
+        for subx, subout in zip(x, self):
+            subout.matmul(matrix, subx, axis)
 
     def inner_product(self, a: Array) -> complex:
-        return sum(suba.inner_product(subb) for suba, subb in zip(a, self))
+        """Computes the inner product of this MultiArray with another array
+        todo: for two MultiArrays with equal size, this can be done more efficiently
+        todo: change to the form of _mix / _mix_into
+        """
+        if a is not self:
+            raise NotImplementedError("Inner product is not implemented yet, only the norm² different array types")
+        return sum([block.inner_product(block) for block in self]).real
 
-    def scale(self, alpha: scalar, a: "BlockArray", *, offset: scalar = 0.0):
+    def scale(self, alpha: scalar, a: "_MultiArray", *, offset: scalar = 0.0):
+        # todo: enable changing the blocks
         for suba, subout in zip(a, self):
             suba(alpha, suba, offset=offset)
 
@@ -44,7 +86,7 @@ class _MultiArray(Array, ABC):
         return True
 
     def __iter__(self):
-        return iter(self.blocks)
+        return iter(self.blocks.flat)
 
 
 class BlockArray(_MultiArray):
@@ -55,34 +97,32 @@ class BlockArray(_MultiArray):
     Used for domain decomposition.
     """
 
-    def __init__(self, blocks: NDArray[Array]):
+    def __init__(self, data: Optional[Array], /, *, boundaries: Sequence[Sequence[int]] = None):
         """
         Args:
-            blocks: An array of sub-arrays that together form the BlockArray.
-                The blocks must be non-overlapping and cover the entire array.
-                Along each axis, the blocks must be sorted by position and have the same size
-                The blocks must have the same dtype, but may have different Array classes
+            data: data Array that is split into blocks. dtype and array class are taken from this array.
+                todo: when data is None, the blocks should be set to NullArrays
+            boundaries: list of tuples with the boundaries of the blocks along each dimension.
+            The boundaries must include start and end point, which are equivalent to ``pos`` and ``pos+shape``
         """
 
-        # Test if the blocks are non-overlapping and have the same size along each dimension
-        first_block = blocks.flat[0]
-        ndim = first_block.ndim
-        pos = first_block.pos
-        shape = np.zeros(ndim, dtype=int)
+        # determine dimensions of the blocks array
+        blocks_shape = [len(b) - 1 for b in boundaries]
+        ndim = len(blocks_shape)
+        if ndim != data.ndim:
+            raise ValueError("Number of boundaries must match the number of dimensions of the data array")
+        blocks = np.empty(blocks_shape, dtype=object)
 
-        for d in range(ndim):
-            start = pos[d]
-            for i in range(blocks.shape[d]):
-                slice_of_blocks = np.take(blocks, i, axis=d)
-                width = slice_of_blocks.flat[0].shape[d]
-                for block in slice_of_blocks.flat:
-                    if block.pos[d] != start:
-                        raise ValueError("All sub-arrays must have the same position")
-                    if block.shape[d] != width:
-                        raise ValueError("All sub-arrays must have the same shape")
-                start += width
-            shape[d] = start - pos[d]
+        # fill block by block
+        for block_index in np.ndindex(blocks.shape):
+            slices = [slice(b[i], b[i + 1]) for i, b in zip(block_index, boundaries)]
+            blocks[block_index] = data[*slices]
 
+        # find start and end
+        pos = [b[0] for b in boundaries]
+        shape = [b[-1] - b[0] for b in boundaries]
+        self.blocks = blocks
+        self.boundaries = boundaries
         super().__init__(blocks, shape=shape, pos=pos)
 
     def _slice(self, slices: tuple[slice, ...]) -> "Array":
@@ -121,7 +161,7 @@ class SparseArray(_MultiArray):
 
     def __init__(self, blocks: Sequence[Array], shape: shape_type, *, pos: Optional[shape_type] = None):
         # check if all subarrays fit in the array bounds
-        super().__init__(blocks, shape=shape, pos=pos)
+        super().__init__(np.array(blocks, dtype=object), shape=shape, pos=pos)
         for sub in blocks:
             if any([sp < p or sp + ss > p + s for sp, ss, p, s in zip(sub.pos, sub.shape, self.pos, shape)]):
                 raise IndexError(
@@ -146,9 +186,11 @@ class SparseArray(_MultiArray):
     def _mix(self, alpha: scalar, a: "SparseArray", beta: scalar, b: "SparseArray"):
         if alpha != 1.0 or beta != 1.0:
             raise NotImplementedError("Mixing with alpha and beta is not implemented for SparseArray")
-        self.blocks = np.array(tuple(chain(a, b)), dtype=object)
+        self.blocks = self._check_blocks(chain(a, b))
 
-    def scale(self, alpha: scalar, a: "Array", *, offset: scalar = 0.0):
+    def scale(self, alpha: scalar, a: "_MultiArray", *, offset: scalar = 0.0):
         if offset != 0.0:
             raise NotImplementedError("Offset is not implemented for SparseArray")
+        if a is not self:
+            raise NotImplementedError("Scaling into another array is not implemented for SparseArray")
         super().scale(alpha, a)

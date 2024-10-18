@@ -2,7 +2,7 @@ from itertools import chain
 
 from wavesim.array import scalar, Array, shape_type
 from wavesim.multiarray import BlockArray
-from typing import Iterable
+from typing import Iterable, Sequence
 import numpy as np
 from wavesim.numpyarray import NumpyArray
 
@@ -130,7 +130,7 @@ def split(x: Array, *, axis: int, positions: Iterable[int]) -> BlockArray:
         positions: positions at which to split. This is the absolute position (not relative to self.pos)
     Returns:
         BlockArray array containing the parts of ``a`` as blocks.
-        The ``blocks`` attrigute will be a have the same number of dimensions
+        The ``blocks`` attribute will be a have the same number of dimensions
         as the original array, with all axes having size 1, except for the specified axis. The length of that
         axis depends on the number of parts in the splitted array, which ranges from 0 to len(positions)+1.
     """
@@ -157,12 +157,29 @@ def partition(x: Array, n_domains: shape_type) -> BlockArray:
     """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes.
     Returns the subarrays as a BlockArray.
     """
-    parts = x
+    boundaries = []
     for d, n in enumerate(n_domains):  # iterate over the dimensions of the domain splitting
-        smaller_size = parts.shape[d] // n
-        larger_count = parts.shape[d] % smaller_size
+        smaller_size = x.shape[d] // n
+        larger_count = x.shape[d] - n * smaller_size
         smaller_count = n - larger_count
-        end_points = np.cumsum((smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count)
-        parts = split(parts, axis=d, positions=end_points[:-2])  # split the domain in the d-th dimension into n parts
+        boundaries.append(np.cumsum((x.pos[d],) + (smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count))
 
-    return parts
+    return BlockArray(x, boundaries=boundaries)
+
+
+def edges(x: Array, widths: Sequence[int]) -> tuple[Array, ...]:
+    """Returns views to all edges of the array with the specified widths.
+    Args:
+        x: Array to extract the edges from
+        widths: widths of the edges along each dimension.
+    Returns:
+        tuple of views of the edges of the array, ordered as  low-x, high-x, low-y, high-y, low-z, high-z, ...
+    """
+
+    def compute_slice(dd) -> tuple[slice, ...]:
+        if dd % 2 == 0:
+            return (slice(None),) * (dd // 2) + (slice(0, widths[dd // 2]),)
+        else:
+            return (slice(None),) * (dd // 2) + (slice(-widths[dd // 2], None),)
+
+    return tuple([x[compute_slice(dd)] for dd in range(len(widths) * 2)])

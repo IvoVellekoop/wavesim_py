@@ -19,11 +19,17 @@ class Array(ABC):
         self.slices = tuple(slice(p, p + s, 1) for p, s in zip(pos, shape))
         self.dtype = dtype
 
-    def __getitem__(self, slices: Union[slice, Sequence[Union[slice, SupportsIndex]]]) -> Optional["Array"]:
+    def __getitem__(self, slices: Union[slice, Sequence[Union[slice, SupportsIndex]]]) -> "Array":
         """Return a view of the array with the specified slices.
 
-        Returns None if the slices are located outside of the object.
         Returns a partial view if the slices are partially outside of the object.
+        Returns a zero-size array if the slices are located outside of the object.
+        Args:
+            slices: tuple of slices for each dimension. These slices are in *absolute* positions. For example, a value of 0 will lie outside of the array if it has a pos > 0.
+                negative numbers are counted from the end of the array, which is located at pos+shape.
+                starting points of None are treated as 0, and end points of None are treated as pos+shape.
+                If part of the slice is out of bounds of the array, the slice is adjusted so that it fits. This means that the size of the returned array
+                need not match the slice length and may even be zero.
         """
         # Check if slices are out of bounds. When completely out of bounds, return None
         # when partially out of bounds, adjust the bounds so that the slice fits
@@ -32,17 +38,18 @@ class Array(ABC):
         new_slices = []
         for d, s in enumerate(slices):
             if isinstance(s, slice):
-                start = max(0, s.start - self.pos[d]) if s.start is not None else 0
-                stop = min(self.shape[d], s.stop - self.pos[d]) if s.stop is not None else self.shape[d]
-                step = s.step
-                if start >= stop:
-                    stop = start
-                if step is None:
-                    step = 1
+                start, stop, step = s.indices(self.pos[d] + self.shape[d])  # interpret slice
             else:
+                assert isinstance(s, SupportsIndex)
                 start = s
                 stop = s + 1
                 step = 1
+
+            # convert to relative position
+            start = max(0, start - self.pos[d])
+            stop = min(self.shape[d], stop - self.pos[d])
+            if (start > stop) == (step > 0):
+                return self.factory().new(None, pos=self.pos, shape=(0,) * self.ndim)  # completely out of bounds
             new_slices.append(slice(start, stop, step))
 
         # add : slices for the remaining dimensions
@@ -130,6 +137,12 @@ class Array(ABC):
             True if the operation was performed, False if the data types were not compatible with this operation
         """
         return False
+
+    def add(self, a: "Array", b: Optional["Array"] = None):
+        """Computes a + b -> self
+        If b is None, this will compute a + self -> self
+        """
+        self.mix(1.0, a, 1.0, b if b is not None else self)
 
     @abstractmethod
     def inner_product(self, b: "Array") -> complex:

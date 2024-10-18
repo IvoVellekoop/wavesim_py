@@ -3,6 +3,7 @@ from typing import Optional
 import numpy as np
 import pytest
 
+from wavesim.functions import partition
 from wavesim.helmholtzdomain import HelmholtzDomain, Domain
 from wavesim.numpyarray import NumpyArray
 from wavesim.multiarray import BlockArray

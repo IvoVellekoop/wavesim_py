@@ -52,9 +52,7 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else data
             if shape is not None and self.d.shape != shape:
                 raise ValueError(f"Expected shape {shape}, got {data.shape}")
-        if pos is None:
-            pos = (0,) * self.d.ndim
-        super().__init__(pos, self.d.shape, self.d.dtype)
+        super().__init__(pos=pos, shape=self.d.shape, dtype=self.d.dtype)
 
     def _slice(self, slices: tuple[slice, ...]) -> "NumpyArray":
         subdata = self.d[*slices]

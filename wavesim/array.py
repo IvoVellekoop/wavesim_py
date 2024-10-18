@@ -15,8 +15,10 @@ shape_type = Sequence[int]  # will be converted to tuple in the constructor
 class Array(ABC):
     """Array interface, common for all backends"""
 
-    def __init__(self, pos: shape_type, shape: shape_type, dtype: np.dtype):
-        if len(pos) != len(shape):
+    def __init__(self, /, *, pos: Optional[shape_type], shape: shape_type, dtype: np.dtype):
+        if pos is None:
+            pos = (0,) * len(shape)
+        elif len(pos) != len(shape):
             raise ValueError("Position and shape must have the same number of dimensions")
         self.pos = tuple(pos)
         self.shape = tuple(shape)

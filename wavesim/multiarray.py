@@ -1,4 +1,6 @@
 from abc import ABC
+from bisect import bisect
+from itertools import chain
 from typing import Sequence, Optional, Iterable, Union
 import numpy as np
 from multipledispatch import dispatch
@@ -6,29 +8,24 @@ from multipledispatch import dispatch
 from .array import scalar, shape_type, Array, _mix, _divide, _multiply, _matmul, _scale, _inner_product
 from .numpyarray import NumpyArray
 from numpy.typing import NDArray
-from itertools import chain, cycle
 
 
 class _MultiArray(Array, ABC):
-    def __init__(self, blocks: NDArray[Array], *, shape: shape_type, pos: Optional[shape_type] = None):
+    def __init__(self, blocks: NDArray[Array], /, *, shape: shape_type, pos: Optional[shape_type] = None):
         """Construct a MultiArray from a sequence of sub-arrays.
 
-        This constructor performs a few checks. It checks if all sub-arrays are of the same dtype
-        and have the same number of dimensions. It also checks
+        This constructor checks if all sub-arrays are of the same dtype
+        and have the same number of dimensions.
 
         Args:
             blocks: An array of sub-arrays that together form the MultiArray.
             shape: The shape of the MultiArray.
             pos: The position of the MultiArray. If not provided, the position is set to (0, 0, ...).
         """
-        if pos is None:
-            pos = (0,) * len(shape)
-
-        dtype = blocks.flat[0].dtype
-        super().__init__(pos, shape, dtype)
+        super().__init__(pos=pos, shape=shape, dtype=blocks.flat[0].dtype)
         self.blocks = self._check_blocks(blocks)
 
-    def _check_blocks(self, new_blocks: Iterable[Array]):
+    def _check_blocks(self, new_blocks: Iterable[Array]) -> NDArray[Array]:
         """Checks if any new blocks in the MultiArray are valid
 
         The blocks in the multiarray may change when the multiarray is used as an output.
@@ -60,7 +57,7 @@ class _MultiArray(Array, ABC):
         return total.gather()
 
     def __iter__(self):
-        return iter(self.blocks.flat)
+        return self.blocks.flat
 
 
 class BlockArray(_MultiArray):
@@ -71,68 +68,57 @@ class BlockArray(_MultiArray):
     Used for domain decomposition.
     """
 
-    def __init__(self, x: Optional[Array], /, *, boundaries: Sequence[Sequence[int]] = None):
+    def __init__(self, x: Union[Array, NDArray[Array]], /, *, boundaries: Sequence[Sequence[int]]):
         """
         Args:
             x: data Array that is split into blocks. dtype and array class are taken from this array.
-                todo: when data is None, the blocks should be set to NullArrays
+                alternatively, an array of Arrays can be provided to use already split data.
             boundaries: list of tuples with the boundaries of the blocks along each dimension.
-                each of the blocks must either lie completely inside x or completely outside.
-                Blocks that lie outside the input data array are allocated as new arrays matching the dtype and class of the input data array.
-                The data of these edge arrays is not initialized.
-            The boundaries must include start and end point, which are equivalent to ``pos`` and ``pos+shape``
+                The boundaries must include start and end point, which are equivalent to ``pos`` and ``pos+shape``
         """
+        if isinstance(x, Array):
+            # determine dimensions of the blocks array
+            blocks_shape = [len(b) - 1 for b in boundaries]
+            blocks = np.empty(blocks_shape, dtype=object)
+            if blocks.ndim != x.ndim:
+                raise ValueError("Number of boundary lists must match the number of dimensions of the data array")
 
-        # determine dimensions of the blocks array
-        blocks_shape = [len(b) - 1 for b in boundaries]
-        ndim = len(blocks_shape)
-        if ndim != x.ndim:
-            raise ValueError("Number of boundaries must match the number of dimensions of the data array")
-        blocks = np.empty(blocks_shape, dtype=object)
-
-        # fill block by block
-        for block_index in np.ndindex(blocks.shape):
-            slices = [slice(b[i], b[i + 1]) for i, b in zip(block_index, boundaries)]
-            shape = tuple([b[i + 1] - b[i] for i, b in zip(block_index, boundaries)])
-            d = x[*slices]
-            if d is None:
-                pos = [b[i] for i, b in zip(block_index, boundaries)]
-                blocks[block_index] = x.factory().new(pos=pos, shape=shape)
-            elif d.shape != d.shape:
-                raise ValueError(
-                    "A block should either lie inside `x` completely, or outside of it completely, it cannot overlap with the edge of `x`"
-                )
-            else:
+            # fill block by block
+            for block_index in np.ndindex(blocks.shape):
+                slices = [slice(b[i], b[i + 1]) for i, b in zip(block_index, boundaries)]
+                shape = tuple([b[i + 1] - b[i] for i, b in zip(block_index, boundaries)])
+                d = x[*slices]
+                if d is None or d.shape != shape:
+                    raise ValueError("A block should lie inside `x` completely")
                 blocks[block_index] = d
-
-        # find start and end
+        else:
+            blocks = x
+        # find total pos and shape
         pos = [b[0] for b in boundaries]
         shape = [b[-1] - b[0] for b in boundaries]
         self.blocks = blocks
         self.boundaries = boundaries
         super().__init__(blocks, shape=shape, pos=pos)
 
-    def _slice(self, slices: tuple[slice, ...]) -> "Array":
-        # slice each of the subarrays.
-        parts = [sub[slices] for sub in self.blocks.flat]
-        parts = np.array(parts, dtype=object).reshape(self.blocks.shape)  # reshape to the original shape
+    def _slice(self, slices: tuple[slice, ...]) -> Array:
+        # finds the blocks that lie inside the slices completely or partially
+        block_slices = [slice(bisect(b, s.start) - 1, bisect(b, s.stop) - 1) for b, s in zip(self.boundaries, slices)]
+        boundaries = [b[s.start : s.stop + 1] for b, s in zip(self.boundaries, block_slices)]
 
-        # remove any empty slices that may be at the edges of the array
-        non_empty = np.array([p is not None and p.size > 0 for p in parts.flat], dtype=bool).reshape(self.blocks.shape)
-        # Find the indices of non-zero elements
-        non_zero_indices = np.nonzero(non_empty)
+        # slice each of these blocks (todo: this is only needed for the edge blocks)
+        sliced_blocks = self.blocks[*block_slices]
+        for block_index, block in np.ndenumerate(sliced_blocks):
+            sliced_blocks[block_index] = block[slices]
 
-        # Calculate the minimum and maximum indices along each dimension
-        bounding_box_slices = [slice(np.min(indices), np.max(indices) + 1) for indices in non_zero_indices]
-        parts = parts[*bounding_box_slices]
-        if parts.size == 1:
-            return parts.flat[0]
+        if sliced_blocks.size == 1:
+            return sliced_blocks.flat[0]
 
-        return BlockArray(parts)  # 0, 2 or more parts
+        retval = BlockArray(None, boundaries=boundaries, dtype=self.dtype)  # 0, 2 or more parts
+        retval.blocks = sliced_blocks
 
 
 class SparseArray(_MultiArray):
-    """An array consisting of multiple sub-arrays, where only a few sub-arrays are non-zero."""
+    """An array consisting of multiple sub-arrays that together only cover a fraction of the volume."""
 
     def __init__(self, blocks: Sequence[Array], shape: shape_type, *, pos: Optional[shape_type] = None):
         # check if all subarrays fit in the array bounds
@@ -173,9 +159,21 @@ def _mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: SparseArray):
     raise ValueError("SparseArray cannot be used as output in this operation")
 
 
+@dispatch(scalar, SparseArray, scalar, SparseArray, SparseArray)
+def _mix(alpha: scalar, a: SparseArray, beta: scalar, b: SparseArray, out: SparseArray):
+    """Computes out->α·a + β·b."""
+    if alpha != 1.0 or beta != 1.0:
+        raise ValueError("SparseArray cannot be used as output in this operation")
+    a.blocks = a._check_blocks(tuple(chain(a, b)))
+
+
+@dispatch(scalar, _MultiArray, scalar, Array, SparseArray)
+def _mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: SparseArray):
+    raise ValueError("SparseArray cannot be used as output in this operation")
+
+
 @dispatch(scalar, Array, scalar, Array, SparseArray)
 def _mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: SparseArray):
-    """Computes out->α·a + β·b."""
     raise ValueError("SparseArray cannot be used as output in this operation")
 
 

@@ -45,22 +45,26 @@ class Array(ABC):
         for d, s in enumerate(slices):
             if isinstance(s, slice):
                 start, stop, step = s.indices(self.pos[d] + self.shape[d])  # interpret slice
+                if step is not None and step != 1:
+                    raise NotImplementedError("Slices with step != 1 are not supported")
             else:
                 assert isinstance(s, SupportsIndex)
                 start = s
                 stop = s + 1
-                step = 1
 
             # convert to relative position
             start = max(0, start - self.pos[d])
             stop = min(self.shape[d], stop - self.pos[d])
-            if (start > stop) == (step > 0):
+            if start > stop:
                 return None  # completely out of bounds
-            new_slices.append(slice(start, stop, step))
+            new_slices.append(slice(start, stop, 1))
 
         # add : slices for the remaining dimensions
         new_slices.extend(self.slices[len(new_slices) :])
-        return self._slice(tuple(new_slices))
+        retval = self._slice(tuple(new_slices))
+        if retval is None or retval.size == 0:
+            return None
+        return retval
 
     def __setitem__(self, slices: Sequence[Union[slice, SupportsIndex]], value: Union["Array", array_like]):
         """Set the data of the array with the specified slices.

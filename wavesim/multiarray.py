@@ -92,7 +92,8 @@ class BlockArray(_MultiArray):
                     raise ValueError("A block should lie inside `x` completely")
                 blocks[block_index] = d
         else:
-            blocks = x
+            blocks = x  # block is already split
+
         # find total pos and shape
         pos = [b[0] for b in boundaries]
         shape = [b[-1] - b[0] for b in boundaries]
@@ -100,21 +101,27 @@ class BlockArray(_MultiArray):
         self.boundaries = boundaries
         super().__init__(blocks, shape=shape, pos=pos)
 
-    def _slice(self, slices: tuple[slice, ...]) -> Array:
-        # finds the blocks that lie inside the slices completely or partially
-        block_slices = [slice(bisect(b, s.start) - 1, bisect(b, s.stop) - 1) for b, s in zip(self.boundaries, slices)]
-        boundaries = [b[s.start : s.stop + 1] for b, s in zip(self.boundaries, block_slices)]
+    def _slice(self, slices: tuple[slice, ...]) -> Optional[Array]:
+        # slice each of the blocks
+        sliced_blocks = np.array([block[slices] for block in self.blocks.flat], dtype=object)
 
-        # slice each of these blocks (todo: this is only needed for the edge blocks)
-        sliced_blocks = self.blocks[*block_slices]
-        for block_index, block in np.ndenumerate(sliced_blocks):
-            sliced_blocks[block_index] = block[slices]
+        # remove None parts
+        has_block = np.nonzero(sliced_blocks != None)[0]
+        first = np.unravel_index(has_block[0], self.blocks.shape)
+        last = np.unravel_index(has_block[-1], self.blocks.shape)
+        sliced_blocks = sliced_blocks.reshape(self.blocks.shape)[*[slice(f, l + 1) for f, l in zip(first, last)]]
 
-        if sliced_blocks.size == 1:
+        if sliced_blocks.size == 0:
+            return None
+        elif sliced_blocks.size == 1:
             return sliced_blocks.flat[0]
-
-        retval = BlockArray(None, boundaries=boundaries, dtype=self.dtype)  # 0, 2 or more parts
-        retval.blocks = sliced_blocks
+        else:
+            # slice the boundaries and adjust first and last one
+            new_boundaries = [
+                np.concat(((s.start,), b[f + 1 : l], (s.stop,)))
+                for b, f, l, s in zip(self.boundaries, first, last, slices)
+            ]
+            return BlockArray(sliced_blocks, boundaries=new_boundaries)  # 0, 2 or more parts
 
 
 class SparseArray(_MultiArray):

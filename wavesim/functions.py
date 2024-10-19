@@ -167,7 +167,7 @@ def partition(x: Array, n_domains: shape_type) -> BlockArray:
     for d, n in enumerate(n_domains):  # iterate over the dimensions of the domain splitting
         length = x.shape[d]
         if n < 1 or n > length:
-            raise ValueError("Number of domains must be between 1 and the length of the array")
+            raise ValueError(f"Number of domains {n} must be between 1 and the length of the array {length}")
         smaller_size = length // n
         larger_count = length - n * smaller_size
         smaller_count = n - larger_count

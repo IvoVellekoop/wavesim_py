@@ -21,7 +21,6 @@ line-length = 120
 python = "^3.11"
 scipy = "^1.14.0"
 numba = ">=0.6.0"
-multipledispatch = "^1.0.0"
 
 [tool.poetry.group.dev.dependencies]
 matplotlib = "^3.9.1"

@@ -1,6 +1,6 @@
 from itertools import chain
 
-from wavesim.array import scalar, Array, shape_type, _mix, _divide, _multiply, _matmul, _scale, _inner_product
+from wavesim.array import scalar, Array, shape_type
 from wavesim.multiarray import BlockArray
 from typing import Iterable, Sequence
 import numpy as np
@@ -26,7 +26,7 @@ def scale(alpha: scalar, a: Array, *, offset: scalar = 0.0, out: Array):
     """Computes α·a + offset"""
     assert a.pos == out.pos
     assert a.shape == out.shape
-    _scale(alpha, a, offset, out)
+    Array._scale(alpha, a, offset, out)
 
 
 def matmul(matrix: Array, x: Array, axis: int, *, out: Array):
@@ -41,7 +41,7 @@ def matmul(matrix: Array, x: Array, axis: int, *, out: Array):
     """
     assert matrix.shape[1] == x.shape[axis]
     assert out.shape == x.shape[:axis] + (matrix.shape[0],) + x.shape[axis + 1 :]
-    _matmul(matrix, x, axis, out)
+    Array._matmul(matrix, x, axis, out)
 
 
 def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
@@ -53,10 +53,7 @@ def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
     if a is None or b is None or out is None:
         raise ValueError("Argument cannot be None")
 
-    try:
-        _mix(alpha, a, beta, b, out)
-    except NotImplementedError:
-        _mix(beta, b, alpha, a, out)
+    Array._mix(alpha, a, beta, b, out)
 
 
 def inner_product(a: Array, b: Array) -> complex:
@@ -68,10 +65,7 @@ def inner_product(a: Array, b: Array) -> complex:
     """
     assert a.pos == b.pos
     assert a.shape == b.shape
-    try:
-        return _inner_product(a, b)
-    except NotImplementedError:
-        return _inner_product(b, a)
+    return Array._inner_product(a, b)
 
 
 def add(a: Array, b: Array, *, out: Array):
@@ -112,11 +106,7 @@ def multiply(a: Array, b: Array, out: Array):
     """Element-wise multiplication."""
     assert a.pos == b.pos == out.pos
     assert a.shape == b.shape == out.shape
-
-    try:
-        _multiply(a, b, out)
-    except NotImplementedError:
-        _multiply(b, a, out)
+    Array._multiply(a, b, out)
 
 
 def divide(a: Array, b: Array, out: Array):
@@ -124,7 +114,7 @@ def divide(a: Array, b: Array, out: Array):
     assert a.pos == b.pos == out.pos
     assert a.shape == b.shape == out.shape
 
-    _divide(a, b, out)
+    Array._divide(a, b, out)
 
 
 def split(x: Array, *, axis: int, positions: Iterable[int]) -> BlockArray:

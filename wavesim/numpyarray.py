@@ -1,6 +1,5 @@
-from typing import Union, Optional, Sequence
+from typing import Optional, Sequence
 from numba import njit
-from multipledispatch import dispatch
 
 import numpy as np
 from scipy import fft
@@ -8,16 +7,9 @@ from scipy import fft
 from .array import (
     array_like,
     scalar,
-    scalar,
     Array,
     shape_type,
-    _mix,
-    _divide,
-    _multiply,
-    _matmul,
-    _scale,
-    _inner_product,
-    _set,
+    dispatch,
 )
 
 
@@ -94,23 +86,23 @@ def _numpy_scale(alpha, a, offset, out):
     out[:] = alpha * a + offset
 
 
-@dispatch(NumpyArray, NumpyArray, NumpyArray)
+@dispatch
 def _divide(a: NumpyArray, b: NumpyArray, out: NumpyArray):
     np.divide(a.d, b.d, out=out.d)
 
 
-@dispatch(scalar, NumpyArray, scalar, NumpyArray, NumpyArray)
+@dispatch
 def _mix(alpha: scalar, a: NumpyArray, beta: scalar, b: NumpyArray, out: NumpyArray):
     """Computes out->α·a + β·b."""
     _numba_mix(alpha, a.d, beta, b.d, out.d)
 
 
-@dispatch(NumpyArray, NumpyArray, NumpyArray)
+@dispatch
 def _multiply(a: NumpyArray, b: NumpyArray, out: NumpyArray):
     np.multiply(a.d, b.d, out=out.d)
 
 
-@dispatch(NumpyArray, NumpyArray, int, NumpyArray)
+@dispatch
 def _matmul(matrix: NumpyArray, x: NumpyArray, axis: int, out: NumpyArray):
     # create a view of both input and output, where the axis over which we don't multiply are
     # squashed to one axis before 'axis', and one axis after 'axis'
@@ -121,19 +113,19 @@ def _matmul(matrix: NumpyArray, x: NumpyArray, axis: int, out: NumpyArray):
     np.einsum("ba,cad->cbd", matrix.d, d_in, out=d_out)
 
 
-@dispatch(scalar, NumpyArray, scalar, NumpyArray)
+@dispatch
 def _scale(alpha: scalar, a: NumpyArray, offset: scalar, out: NumpyArray):
     """Computes α·a + offset"""
     _numpy_scale(alpha, a.d, offset, out.d)
 
 
-@dispatch(NumpyArray, NumpyArray)
+@dispatch
 def _inner_product(a: NumpyArray, b: NumpyArray) -> complex:
     retval = np.vdot(a.d, b.d)
     return retval.real if a is b else retval  # remove small imaginary part if present
 
 
-@dispatch(NumpyArray, np.ndarray)
+@dispatch
 def _set(a: NumpyArray, value: np.ndarray):
     """Copies data from a numpy array into this Array."""
     assert a.shape == value.shape
@@ -141,7 +133,7 @@ def _set(a: NumpyArray, value: np.ndarray):
     a.d[:] = value
 
 
-@dispatch(NumpyArray, scalar)
+@dispatch
 def _set(a: NumpyArray, value: scalar):
     """Sets all elements in the array to the specified scalar value."""
     a.d[:] = value

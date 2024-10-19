@@ -1,19 +1,168 @@
 from numbers import Number
 
 import numpy as np
-from typing import Union, Sequence, Optional, SupportsIndex
+from typing import Union, Sequence, Optional, SupportsIndex, Callable, get_type_hints
 from abc import ABC, abstractmethod
 
-from multipledispatch import dispatch
 
-
+# Define type aliases for better readability
 scalar = Number
 array_like = Union[np.ndarray, scalar]
-shape_type = Sequence[int]  # will be converted to tuple in the constructor
+shape_type = Sequence[int]
+
+
+class _Dispatcher:
+    """
+    Helpere class to define a series of multiple dispatch functions (``_mix``, ``_multiply``, etc)
+    on the Array object.
+
+    Attributes:
+        functions (dict): A dictionary to store functions with their type signatures.
+        symmetry (tuple): A tuple to store symmetrical permutations of arguments
+    """
+
+    def __init__(self, symmetry=()):
+        """
+        Initialize the Dispatcher with optional symmetry.
+
+        Args:
+            symmetry (tuple): Optional symmetrical permutations of arguments.
+                When present, this indicates that the function will have the same results when the arguments are swapped.
+                This argument holds a tuple of tuples that represent permutations of the arguments.
+                These permutations give the 0-based indices of the arguments, in their new order.
+                For example, ((1,0)) indicates that f(a,b) = f(b,a), and
+                ((2,3,0,1,4)) indicates that f(alpha,a,b,beta,out) = f(alpha,beta,a,b,out).
+        """
+        self.functions = {}
+        self.symmetry = symmetry
+
+    def register(self, func: Callable):
+        """
+        Register a function with the dispatcher.
+
+        Args:
+            func (Callable): The function to register.
+
+        Raises:
+            ValueError: If a function with the same signature is already registered.
+        """
+        type_hints = get_type_hints(func)
+        signature = tuple(type_hints.values())
+        if signature in self.functions and self.functions[signature] is not func:
+            def1 = self.functions[signature].__code__
+            def2 = func.__code__
+            raise ValueError(
+                f"""
+                Function with signature {signature} already registered.
+                First definition {def1.co_filename}:{def1.co_firstlineno}
+                Second definition {def2.co_filename}:{def2.co_firstlineno}."""
+            )
+        self.functions[signature] = func
+
+        # also register the versions with the arguments swapped
+        for perm in self.symmetry:
+            s = tuple([signature[p] for p in perm])
+            if (
+                s not in self.functions
+            ):  # only register if not already present (which is the case if the signature is symmetric)
+                self.functions[s] = func
+
+    def __call__(self, *args, **kwargs):
+        """Look up the matching function for this set of argument types and call it.
+
+        The lookup is based on the types of the arguments, not the values.
+        If the signature is not in the functions dict, ``lookup`` is called to find the closest match, and
+        the match is cached in the dict for future calls.
+
+        Args:
+            *args: Positional arguments for the function.
+            **kwargs: Keyword arguments for the function.
+
+        Returns:
+            The result of the called function.
+
+        Raises:
+            NotImplementedError: If no function is found for the given signature.
+        """
+        signature = [type(arg) for arg in args]
+        try:
+            func = self.functions[tuple(signature)]
+            return func(*args, **kwargs)
+        except KeyError:
+            return self.lookup(signature)(*args, **kwargs)
+
+    def lookup(self, signature: list) -> Callable:
+        """
+        Lookup the most specific function for the given signature.
+
+        This function scans all registered functions to see if they match the signature in the sense
+        that all arguments of the signature are ``issubclass`` of the arguments of the registered function's signature.
+
+        The first function that matches is condidered a 'candidate'. If a new candidate is found that is more specific
+        (in the sence that one or more of the arguments are subclasses of those of the candidate),
+        the candidate is replaced. The final remaining candidate is returned
+
+        Args:
+            signature (list): The type signature of the arguments.
+
+        Returns:
+            Callable: The most specific function for the given signature.
+
+        Raises:
+            NotImplementedError: If no function is found for the given signature.
+        """
+        candidate = None
+        for sig, func in self.functions.items():
+            if not all(issubclass(t, s) for t, s in zip(signature, sig)):
+                continue
+            if candidate is None or all(issubclass(t, s) for t, s in zip(sig, candidate[0])):
+                # found a more specific match, replace the candidate
+                candidate = (sig, func)
+
+        if candidate is None:
+            raise NotImplementedError(f"No function found for signature {signature}")
+
+        self.register(candidate[1])
+        return candidate[1]
+
+
+def dispatch(func: Callable):
+    """Decorator to register a function with the dispatcher.
+
+    The decorated function can be called normally, and the dispatcher
+    will take care of calling the correct function under the hood.
+    """
+    dispatcher = getattr(Array, func.__name__)
+    dispatcher.register(func)
+    return dispatcher
 
 
 class Array(ABC):
-    """Array interface, common for all backends"""
+    """Array interface, common for all backends
+
+    A backend should register the following functions using the @dispatch decorator:
+    - _mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: Array)
+    - _multiply(a: Array, b: Array, out: Array)
+    - _divide(a: Array, b: Array, out: Array)
+    - _matmul(matrix: Array, x: Array, axis: int, out: Array)
+    - _scale(alpha: scalar, a: Array, offset: scalar, out: Array)
+    - _inner_product(a: Array, b: Array) -> complex
+    - _set(a: Array, value: array_like)
+    - _set(a: Array, value: scalar)
+
+    Where one or more of the Array classes is replaced by the specific backend class.
+    """
+
+    # Declare dispatchers for the different functions
+    # Some functions have a symmetry that allows them to be called with the arguments swapped
+    # For these functions, we specify a list of permuted arguments that should be tried as well.
+    _mix = _Dispatcher(symmetry=((2, 3, 0, 1, 4),))  # (alpha: scalar, a: Array, beta: scalar, b: Array, out: Array):
+    _multiply = _Dispatcher(symmetry=((1, 0, 2),))  # (a: Array, b: Array, out: Array):
+    _divide = _Dispatcher()  # def _divide(a: Array, b: Array, out: Array):
+    _matmul = _Dispatcher()  # (matrix: Array, x: Array, axis: int, out: Array):
+    _scale = _Dispatcher()  # (alpha: scalar, a: Array, offset: scalar, out: Array):
+    _inner_product = _Dispatcher(symmetry=((1, 0),))  # (a: NumpyArray, b: NumpyArray) -> complex:
+    _set = _Dispatcher()
 
     def __init__(self, /, *, pos: Optional[shape_type], shape: shape_type, dtype: np.dtype):
         if pos is None:
@@ -154,39 +303,7 @@ class Factory:
         return self.constructor(data, **kwargs)
 
 
-@dispatch(Array, Array, Array)
-def _divide(a: Array, b: Array, out: Array):
-    raise NotImplementedError(f"{a} / {b} -> {out}")
-
-
-@dispatch(scalar, Array, scalar, Array, Array)
-def _mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: Array):
-    """Computes out->α·a + β·b."""
-    raise NotImplementedError(f"α·{a} + β·{b} -> {out}")
-
-
-@dispatch(Array, Array, Array)
-def _multiply(a: Array, b: Array, out: Array):
-    raise NotImplementedError(f"{a} * {b} -> {out}")
-
-
-@dispatch(Array, Array, scalar, Array)
-def _matmul(matrix: Array, x: Array, axis: int, out: Array):
-    raise NotImplementedError(f"{matrix} @ {x} -> {out}")
-
-
-@dispatch(scalar, Array, scalar, Array)
-def _scale(alpha: scalar, a: Array, offset: scalar, out: Array):
-    """Computes α·a + offset"""
-    raise NotImplementedError(f"α·{a} + β -> {out}")
-
-
-@dispatch(Array, Array)
-def _inner_product(a: Array, b: Array) -> complex:
-    raise NotImplementedError(f"<{a} · {b}>")
-
-
-@dispatch(Array, Array)
+@dispatch
 def _set(a: Array, value: Array):
     """Copies data from one array to the other, using a numpy array as intermediate."""
     assert a.shape == value.shape

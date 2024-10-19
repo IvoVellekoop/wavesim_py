@@ -2,7 +2,7 @@ import numpy as np
 from .array import shape_type, Array
 from .multiarray import BlockArray
 from .numpyarray import NumpyArray
-from .functions import split
+from .functions import split, pad
 
 
 # Preprocessing functions. These functions are used to preprocess the input parameters , i.e.,

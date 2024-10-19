@@ -1,13 +1,12 @@
 from abc import ABC
-from bisect import bisect
 from itertools import chain
 from typing import Sequence, Optional, Iterable, Union
 import numpy as np
 from multipledispatch import dispatch
+from numpy.typing import NDArray
 
 from .array import scalar, shape_type, Array, _mix, _divide, _multiply, _matmul, _scale, _inner_product
 from .numpyarray import NumpyArray
-from numpy.typing import NDArray
 
 
 class _MultiArray(Array, ABC):
@@ -76,27 +75,39 @@ class BlockArray(_MultiArray):
             boundaries: list of tuples with the boundaries of the blocks along each dimension.
                 The boundaries must include start and end point, which are equivalent to ``pos`` and ``pos+shape``
         """
+        if len(boundaries) != x.ndim:
+            raise ValueError("Number of boundary lists must match the number of dimensions of the data array")
+
         if isinstance(x, Array):
             # determine dimensions of the blocks array
             blocks_shape = [len(b) - 1 for b in boundaries]
             blocks = np.empty(blocks_shape, dtype=object)
-            if blocks.ndim != x.ndim:
-                raise ValueError("Number of boundary lists must match the number of dimensions of the data array")
 
             # fill block by block
             for block_index in np.ndindex(blocks.shape):
-                slices = [slice(b[i], b[i + 1]) for i, b in zip(block_index, boundaries)]
+                slices = tuple([slice(b[i], b[i + 1]) for i, b in zip(block_index, boundaries)])
                 shape = tuple([b[i + 1] - b[i] for i, b in zip(block_index, boundaries)])
-                d = x[*slices]
+                d = x[slices]
                 if d is None or d.shape != shape:
                     raise ValueError("A block should lie inside `x` completely")
                 blocks[block_index] = d
-        else:
-            blocks = x  # block is already split
 
-        # find total pos and shape
-        pos = [b[0] for b in boundaries]
-        shape = [b[-1] - b[0] for b in boundaries]
+            # find total pos and shape
+            pos = [b[0] for b in boundaries]
+            shape = [b[-1] - b[0] for b in boundaries]
+        else:
+            # block is already split. Remove edges that are None completely
+            has_block = np.flatnonzero(x != None)
+            first = np.unravel_index(has_block[0], x.shape)
+            last = np.unravel_index(has_block[-1], x.shape)
+            block_selection = tuple([slice(f, l + 1) for f, l in zip(first, last)])
+            blocks = x[block_selection]
+
+            # adjust start and end points of the boundaries
+            pos = x[first].pos
+            shape = [p + s - p0 for p, s, p0 in zip(x[last].pos, x[last].shape, pos)]
+            boundaries = [(p, *b[f + 1 : l + 1], p + s) for b, f, l, p, s in zip(boundaries, first, last, pos, shape)]
+
         self.blocks = blocks
         self.boundaries = boundaries
         super().__init__(blocks, shape=shape, pos=pos)
@@ -104,24 +115,18 @@ class BlockArray(_MultiArray):
     def _slice(self, slices: tuple[slice, ...]) -> Optional[Array]:
         # slice each of the blocks
         sliced_blocks = np.array([block[slices] for block in self.blocks.flat], dtype=object)
+        sliced_blocks = sliced_blocks.reshape(self.blocks.shape)
+        return BlockArray.simplified(sliced_blocks, boundaries=self.boundaries)  # 0, 2 or more parts
 
-        # remove None parts
-        has_block = np.nonzero(sliced_blocks != None)[0]
-        first = np.unravel_index(has_block[0], self.blocks.shape)
-        last = np.unravel_index(has_block[-1], self.blocks.shape)
-        sliced_blocks = sliced_blocks.reshape(self.blocks.shape)[*[slice(f, l + 1) for f, l in zip(first, last)]]
-
-        if sliced_blocks.size == 0:
+    @staticmethod
+    def simplified(blocks: NDArray[Array], /, *, boundaries: Sequence[Sequence[int]]) -> Optional[Array]:
+        """Construct a BlockArray from a sequence of sub-arrays."""
+        b = BlockArray(blocks, boundaries=boundaries)
+        block_count = b.blocks.size
+        if block_count == 0:
             return None
-        elif sliced_blocks.size == 1:
-            return sliced_blocks.flat[0]
-        else:
-            # slice the boundaries and adjust first and last one
-            new_boundaries = [
-                np.concat(((s.start,), b[f + 1 : l], (s.stop,)))
-                for b, f, l, s in zip(self.boundaries, first, last, slices)
-            ]
-            return BlockArray(sliced_blocks, boundaries=new_boundaries)  # 0, 2 or more parts
+        if block_count == 1:
+            return b.blocks.flat[0]
 
 
 class SparseArray(_MultiArray):
@@ -139,7 +144,7 @@ class SparseArray(_MultiArray):
     def __setitem__(self, slices: Sequence[Union[slice, int]], value: Union[Array, scalar]):
         raise NotImplementedError("SparseArray does not support setting values through a slice")
 
-    def _slice(self, slices: tuple[slice, ...]) -> "Array":
+    def _slice(self, slices: tuple[slice, ...]) -> Optional[Array]:
         # slice each of the subarrays. This automatically adjust bounds and returns None if the slice is out of bounds
         parts = [sub[slices] for sub in self.blocks]
 

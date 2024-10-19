@@ -50,6 +50,8 @@ def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
     """
     assert a.pos == b.pos == out.pos
     assert a.shape == b.shape == out.shape
+    if a is None or b is None or out is None:
+        raise ValueError("Argument cannot be None")
 
     try:
         _mix(alpha, a, beta, b, out)
@@ -166,10 +168,11 @@ def partition(x: Array, n_domains: shape_type) -> BlockArray:
     boundaries = []
     for d, n in enumerate(n_domains):  # iterate over the dimensions of the domain splitting
         length = x.shape[d]
-        if n < 1 or n > length:
+        if not (1 <= n <= length):
             raise ValueError(f"Number of domains {n} must be between 1 and the length of the array {length}")
+
         smaller_size = length // n
-        larger_count = length - n * smaller_size
+        larger_count = length % n
         smaller_count = n - larger_count
         positions = np.cumsum((x.pos[d],) + (smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count)
         boundaries.append(positions)
@@ -191,9 +194,33 @@ def pad(x: Array, widths: Sequence[tuple[int, int]], mode: str = "zero", block_a
     Returns:
         A new Array with the padded data
     """
-    # first create a BlockArray with the data
-    boundaries = [(p - w[0], p, p + s, p + s + w[1]) for w, p, s in zip(widths, x.pos, x.shape)]
-    padded = BlockArray(x, boundaries=boundaries)
+    if len(widths) != x.ndim:
+        raise ValueError("Number of widths must match the number of dimensions of the data array")
+
+    # create a numpy array holding all the blocks
+    blocks = np.empty((3,) * x.ndim, dtype=object)
+    blocks[(1,) * x.ndim] = x
+    boundaries = [(p - w[0], p, p + s, p + s + w[1]) for p, s, w in zip(x.pos, x.shape, widths)]
+
+    for axis in range(x.ndim):
+        blocks = np.apply_along_axis(_pad_axis, axis, blocks, axis, widths[axis], mode)
+
+    return BlockArray(blocks, boundaries=boundaries)
+
+
+def _pad_axis(blocks: np.ndarray, axis: int, widths: tuple[int, int], mode: str) -> np.ndarray:
+    """Pad the left side of the blocks along the specified axis"""
+    x = blocks[1]
+    if x is None:
+        return blocks
+    shape = np.asarray(x.shape)
+    if widths[0] > 0:
+        shape[axis] = widths[0]
+        blocks[0] = x.factory().new(0, shape=shape)
+    if widths[1] > 0:
+        shape[axis] = widths[1]
+        blocks[2] = x.factory().new(0, shape=shape)
+    return blocks
 
 
 def edges(x: Array, widths: Sequence[int]) -> tuple[Array, ...]:

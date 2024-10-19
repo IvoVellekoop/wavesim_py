@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from wavesim.functions import partition, combine, edges
+from wavesim.functions import partition, combine, edges, pad
 from . import allclose
 from . import random_vector
 from wavesim.array import shape_type
@@ -51,3 +51,10 @@ def test_edges():
         zero_slices = (slice(None),) * d
         assert allclose(edges_[2 * d], x[(*zero_slices, np.s_[:width])])
         assert allclose(edges_[2 * d + 1], x[(*zero_slices, np.s_[-width:])])
+
+
+def test_pad():
+    x = random_vector((5, 4, 6))
+    widths = [(1, 2), (0, 0), (3, 1)]
+    padded = pad(x, widths)
+    assert padded.shape == tuple(x.shape[d] + sum(w) for d, w in enumerate(widths))

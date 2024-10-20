@@ -187,19 +187,19 @@ def pad(x: Array, widths: Sequence[tuple[int, int]], mode: str = "zero", block_a
     if len(widths) != x.ndim:
         raise ValueError("Number of widths must match the number of dimensions of the data array")
 
-    # create a numpy array holding all the blocks
+    # create a numpy array holding all the blocks, and add padding to the boundary coordinates
     blocks = np.empty((3,) * x.ndim, dtype=object)
     blocks[(1,) * x.ndim] = x
-    boundaries = [(p - w[0], p, p + s, p + s + w[1]) for p, s, w in zip(x.pos, x.shape, widths)]
+    boundaries = tuple((p - w[0], p, e, e + w[1]) for p, e, w in zip(x.pos, x.end_pos, widths))
 
     for axis in range(x.ndim):
         blocks = np.apply_along_axis(_pad_axis, axis, blocks, axis, widths[axis], mode)
 
-    return BlockArray(blocks, boundaries=boundaries)
+    return BlockArray.simplified(blocks, boundaries=boundaries)
 
 
 def _pad_axis(blocks: np.ndarray, axis: int, widths: tuple[int, int], mode: str) -> np.ndarray:
-    """Pad the left side of the blocks along the specified axis"""
+    """Pad the side of the blocks along the specified axis"""
     x = blocks[1]
     if x is None:
         return blocks

@@ -170,7 +170,7 @@ class Array(ABC):
             raise ValueError("Position and shape must have the same number of dimensions")
         self.pos = tuple(pos)
         self.shape = tuple(shape)
-        self.slices = tuple(slice(p, p + s, 1) for p, s in zip(pos, shape))
+        self.slices = box(start=pos, stop=np.add(pos, shape))
         self.dtype = dtype
         self.end_pos = np.add(self.pos, self.shape)  # this is used a lot so we cache it
 
@@ -309,3 +309,13 @@ def _set(a: Array, value: Array):
     assert a.shape == value.shape
     assert a.pos == value.pos
     _set(a, value.gather())
+
+
+def box(*, start: shape_type, stop: shape_type) -> tuple[slice, ...]:
+    """Create a tuple of slices that selects a block of an array.
+
+    Args:
+        start: The start position of the block.
+        stop: The end position of the block.
+    """
+    return tuple(slice(f, l) for f, l in zip(start, stop))

@@ -4,7 +4,7 @@ from typing import Sequence, Optional, Iterable, Union
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import scalar, shape_type, Array, dispatch
+from .array import scalar, shape_type, Array, dispatch, box
 from .numpyarray import NumpyArray
 
 
@@ -99,8 +99,7 @@ class BlockArray(_MultiArray):
             has_block = np.flatnonzero(x != None)
             first = np.unravel_index(has_block[0], x.shape)
             last = np.unravel_index(has_block[-1], x.shape)
-            block_selection = tuple(slice(f, l + 1) for f, l in zip(first, last))
-            blocks: NDArray[Array] = x[block_selection]
+            blocks: NDArray[Array] = x[box(start=first, stop=np.add(last, 1))]
 
             # adjust start and end points of the boundaries
             pos = x[first].pos

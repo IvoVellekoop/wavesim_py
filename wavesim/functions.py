@@ -26,7 +26,7 @@ def scale(alpha: scalar, a: Array, *, offset: scalar = 0.0, out: Array):
     """Computes α·a + offset"""
     assert a.pos == out.pos
     assert a.shape == out.shape
-    Array._scale(alpha, a, offset, out)
+    Array.scale(alpha, a, offset, out)
 
 
 def matmul(matrix: Array, x: Array, axis: int, *, out: Array):
@@ -41,7 +41,7 @@ def matmul(matrix: Array, x: Array, axis: int, *, out: Array):
     """
     assert matrix.shape[1] == x.shape[axis]
     assert out.shape == x.shape[:axis] + (matrix.shape[0],) + x.shape[axis + 1 :]
-    Array._matmul(matrix, x, axis, out)
+    Array.matmul(matrix, x, axis, out)
 
 
 def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
@@ -53,7 +53,7 @@ def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
     if a is None or b is None or out is None:
         raise ValueError("Argument cannot be None")
 
-    Array._mix(alpha, a, beta, b, out)
+    Array.mix(alpha, a, beta, b, out)
 
 
 def inner_product(a: Array, b: Array) -> complex:
@@ -65,7 +65,7 @@ def inner_product(a: Array, b: Array) -> complex:
     """
     assert a.pos == b.pos
     assert a.shape == b.shape
-    return Array._inner_product(a, b)
+    return Array.inner_product(a, b)
 
 
 def add(a: Array, b: Array, *, out: Array):
@@ -106,7 +106,7 @@ def multiply(a: Array, b: Array, out: Array):
     """Element-wise multiplication."""
     assert a.pos == b.pos == out.pos
     assert a.shape == b.shape == out.shape
-    Array._multiply(a, b, out)
+    Array.multiply(a, b, out)
 
 
 def divide(a: Array, b: Array, out: Array):
@@ -114,7 +114,7 @@ def divide(a: Array, b: Array, out: Array):
     assert a.pos == b.pos == out.pos
     assert a.shape == b.shape == out.shape
 
-    Array._divide(a, b, out)
+    Array.divide(a, b, out)
 
 
 def split(x: Array, *, axis: int, positions: Iterable[int]) -> BlockArray:

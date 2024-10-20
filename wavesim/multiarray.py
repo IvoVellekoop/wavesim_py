@@ -51,7 +51,7 @@ class _MultiArray(Array, ABC):
         This is done by adding this array to a numpy zero array.
         """
         total = NumpyArray(np.zeros(self.shape, self.dtype), pos=self.pos)
-        Array._mix(1.0, self, 1.0, total, total)
+        mix(1.0, self, 1.0, total, total)
         return total.gather()
 
     def __iter__(self):
@@ -156,52 +156,42 @@ class SparseArray(_MultiArray):
 
 
 @dispatch
-def _divide(a: _MultiArray, b: Array, out: Array):
+def divide(a: _MultiArray, b: Array, out: Array):
     np.divide(a.d, b.d, out=out.d)
 
 
 @dispatch
-def _mix(alpha: scalar, a: SparseArray, beta: scalar, b: SparseArray, out: SparseArray):
+def mix(alpha: scalar, a: SparseArray, beta: scalar, b: SparseArray, out: SparseArray):
     """Computes out->α·a + β·b."""
     if alpha != 1.0 or beta != 1.0:
         raise ValueError("SparseArray cannot be used as output in this operation")
-    a.blocks = a._check_blocks(tuple(chain(a, b)))
+    out.blocks = out._check_blocks(tuple(chain(a, b)))
 
 
 @dispatch
-def _mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: SparseArray):
-    raise ValueError("SparseArray cannot be used as output in this operation")
-
-
-@dispatch
-def _mix(alpha: scalar, a: _MultiArray, beta: scalar, b: Array, out: Array):
+def mix(alpha: scalar, a: _MultiArray, beta: scalar, b: Array, out: Array):
     """Computes out->α·a + β·b."""
     for block in a.blocks.flat:
-        _mix(alpha, block, beta, b[block.slices], out[block.slices])
+        mix(alpha, block, beta, b[block.slices], out[block.slices])
 
 
 @dispatch
-def _matmul(matrix: Array, x: _MultiArray, axis: int, out: NumpyArray):
-    raise NotImplementedError(f"{matrix} @ {x} -> {out}")
-
-
-@dispatch
-def _multiply(a: _MultiArray, b: Array, out: Array):
+def multiply(a: _MultiArray, b: Array, out: Array):
     for block in a.blocks.flat:
-        _multiply(block, b[block.slices], out[block.slices])
+        multiply(block, b[block.slices], out[block.slices])
 
 
 @dispatch
-def _scale(alpha: scalar, a: _MultiArray, offset: scalar, out: Array):
+def scale(alpha: scalar, a: _MultiArray, offset: scalar, out: Array):
     for block in a.blocks.flat:
-        _scale(alpha, block, offset, out[block.slices])
+        scale(alpha, block, offset, out[block.slices])
 
 
 @dispatch
-def _inner_product(a: _MultiArray, b: Array) -> complex:
+def inner_product(a: _MultiArray, b: Array) -> complex:
     inner = 0.0
     for block in a.blocks.flat:
-        inner += _scale(block, b[block.slices])
+        inner += inner_product(block, b[block.slices])
 
     # todo: optimize for a==b
     return inner.real if a is b else inner  # remove small imaginary part if present

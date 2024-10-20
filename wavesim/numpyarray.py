@@ -87,23 +87,23 @@ def _numpy_scale(alpha, a, offset, out):
 
 
 @dispatch
-def _divide(a: NumpyArray, b: NumpyArray, out: NumpyArray):
+def divide(a: NumpyArray, b: NumpyArray, out: NumpyArray):
     np.divide(a.d, b.d, out=out.d)
 
 
 @dispatch
-def _mix(alpha: scalar, a: NumpyArray, beta: scalar, b: NumpyArray, out: NumpyArray):
+def mix(alpha: scalar, a: NumpyArray, beta: scalar, b: NumpyArray, out: NumpyArray):
     """Computes out->α·a + β·b."""
     _numba_mix(alpha, a.d, beta, b.d, out.d)
 
 
 @dispatch
-def _multiply(a: NumpyArray, b: NumpyArray, out: NumpyArray):
+def multiply(a: NumpyArray, b: NumpyArray, out: NumpyArray):
     np.multiply(a.d, b.d, out=out.d)
 
 
 @dispatch
-def _matmul(matrix: NumpyArray, x: NumpyArray, axis: int, out: NumpyArray):
+def matmul(matrix: NumpyArray, x: NumpyArray, axis: int, out: NumpyArray):
     # create a view of both input and output, where the axis over which we don't multiply are
     # squashed to one axis before 'axis', and one axis after 'axis'
     d_in = x.d
@@ -114,19 +114,19 @@ def _matmul(matrix: NumpyArray, x: NumpyArray, axis: int, out: NumpyArray):
 
 
 @dispatch
-def _scale(alpha: scalar, a: NumpyArray, offset: scalar, out: NumpyArray):
+def scale(alpha: scalar, a: NumpyArray, offset: scalar, out: NumpyArray):
     """Computes α·a + offset"""
     _numpy_scale(alpha, a.d, offset, out.d)
 
 
 @dispatch
-def _inner_product(a: NumpyArray, b: NumpyArray) -> complex:
+def inner_product(a: NumpyArray, b: NumpyArray) -> complex:
     retval = np.vdot(a.d, b.d)
     return retval.real if a is b else retval  # remove small imaginary part if present
 
 
 @dispatch
-def _set(a: NumpyArray, value: np.ndarray):
+def set(a: NumpyArray, value: np.ndarray):
     """Copies data from a numpy array into this Array."""
     assert a.shape == value.shape
     assert a.dtype == value.dtype
@@ -134,7 +134,7 @@ def _set(a: NumpyArray, value: np.ndarray):
 
 
 @dispatch
-def _set(a: NumpyArray, value: scalar):
+def set(a: NumpyArray, value: scalar):
     """Sets all elements in the array to the specified scalar value."""
     a.d[:] = value
 

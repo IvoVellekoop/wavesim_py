@@ -1,7 +1,7 @@
 from numbers import Number
 
 import numpy as np
-from typing import Union, Sequence, Optional, SupportsIndex, Callable
+from typing import Union, Sequence, Optional, SupportsIndex, Callable, Iterable
 from abc import ABC, abstractmethod
 
 from wavesim.dispatcher import Dispatcher, dispatch
@@ -10,6 +10,29 @@ from wavesim.dispatcher import Dispatcher, dispatch
 scalar = Number
 array_like = Union[np.ndarray, scalar]
 shape_type = Sequence[int]
+
+
+class ax_:
+    """A placeholder for the axis argument in functions that operate along an axis.
+
+    This object can be used in [] indexing to specify the axis along which an operation should be performed.
+    For example:
+
+        a[ax_[3], 5:6]
+
+    is equivalent to:
+
+        a[:, :, :, 5:6, ...]
+    """
+
+    def __init__(self, axis: Union[int, Iterable[int]]):
+        self.axis = tuple(axis) if isinstance(axis, Iterable) else (axis,)
+
+    def generate(self, slices, ndim: int):
+        all_slices = [slice(None) for _ in range(ndim)]
+        for i, a in enumerate(self.axis):
+            all_slices[a] = slices[i]
+        return tuple(all_slices)
 
 
 class Array(ABC):
@@ -50,7 +73,7 @@ class Array(ABC):
         self.dtype = dtype
         self.end_pos = np.add(self.pos, self.shape)  # this is used a lot so we cache it
 
-    def __getitem__(self, slices: Union[slice, Sequence[Union[slice, SupportsIndex]]]) -> Optional["Array"]:
+    def __getitem__(self, slices: Union[slice, Sequence[Union[ax_, slice, SupportsIndex]]]) -> Optional["Array"]:
         """Return a view of the array with the specified slices.
 
         Returns a partial view if the slices are partially outside of the object.
@@ -62,20 +85,23 @@ class Array(ABC):
                 If part of the slice is out of bounds of the array, the slice is adjusted so that it fits. This means that the size of the returned array
                 need not match the slice length and may even be zero.
         """
-        # Check if slices are out of bounds. When completely out of bounds, return None
-        # when partially out of bounds, adjust the bounds so that the slice fits
         if not isinstance(slices, tuple):
+            # convert single slice or index to tuple
             slices = (slices,)
+        elif isinstance(slices[0], ax_):
+            # if first entry is an ax_ object, generate full slices
+            slices = slices[0].generate(slices[1:], self.ndim)
+
         new_slices = []
         for d, s in enumerate(slices):
             if isinstance(s, slice):
                 start, stop, step = s.indices(self.pos[d] + self.shape[d])  # interpret slice
-                if step is not None and step != 1:
+                if step != 1:
                     raise NotImplementedError("Slices with step != 1 are not supported")
             else:
-                assert isinstance(s, SupportsIndex)
-                start = s
-                stop = s + 1
+                if s < 0:
+                    s += self.end_pos[d]
+                start, stop, step = s, s + 1, 1
 
             # convert to relative position
             start = max(0, start - self.pos[d])

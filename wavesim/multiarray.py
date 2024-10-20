@@ -106,7 +106,6 @@ class BlockArray(_MultiArray):
             shape = np.subtract(x[last].end_pos, pos)
             boundaries = [(p, *b[f + 1 : l + 1], p + s) for b, f, l, p, s in zip(boundaries, first, last, pos, shape)]
 
-        self.blocks = blocks
         self.boundaries = boundaries
         super().__init__(blocks, shape=shape, pos=pos)
 
@@ -128,6 +127,7 @@ class BlockArray(_MultiArray):
             return None
         if block_count == 1:
             return b.blocks.flat[0]
+        return b
 
 
 class SparseArray(_MultiArray):

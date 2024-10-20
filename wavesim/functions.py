@@ -1,6 +1,6 @@
 from itertools import chain
 
-from wavesim.array import scalar, Array, shape_type
+from wavesim.array import scalar, Array, shape_type, ax_
 from wavesim.multiarray import BlockArray
 from typing import Iterable, Sequence
 import numpy as np
@@ -206,9 +206,11 @@ def _pad_axis(blocks: np.ndarray, axis: int, widths: tuple[int, int], mode: str)
     shape = np.asarray(x.shape)
     if widths[0] > 0:
         shape[axis] = widths[0]
-        blocks[0] = x.factory().new(0, shape=shape)
+        edge = x[ax_(axis), 1]
+        blocks[0] = x.factory().new(edge, shape=shape)
     if widths[1] > 0:
         shape[axis] = widths[1]
+        edge = x[ax_(axis), -1]
         blocks[2] = x.factory().new(0, shape=shape)
     return blocks
 
@@ -222,11 +224,4 @@ def edges(x: Array, widths: Sequence[int]) -> tuple[Array, ...]:
     Returns:
         tuple of views of the edges of the array, ordered as  low-x, high-x, low-y, high-y, low-z, high-z, ...
     """
-
-    def compute_slice(dd) -> tuple[slice, ...]:
-        if dd % 2 == 0:
-            return (slice(None),) * (dd // 2) + (slice(0, widths[dd // 2]),)
-        else:
-            return (slice(None),) * (dd // 2) + (slice(-widths[dd // 2], None),)
-
-    return tuple(x[compute_slice(dd)] for dd in range(len(widths) * 2))
+    return sum([(x[ax_(d), : widths[d]], x[ax_(d), -widths[d] :]) for d in range(len(widths))], ())

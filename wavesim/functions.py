@@ -229,4 +229,4 @@ def edges(x: Array, widths: Sequence[int]) -> tuple[Array, ...]:
         else:
             return (slice(None),) * (dd // 2) + (slice(-widths[dd // 2], None),)
 
-    return tuple([x[compute_slice(dd)] for dd in range(len(widths) * 2)])
+    return tuple(x[compute_slice(dd)] for dd in range(len(widths) * 2))

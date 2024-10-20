@@ -38,7 +38,7 @@ class _MultiArray(Array, ABC):
                 raise ValueError("All sub-arrays must have the same number of dimensions")
             if block.dtype != self.dtype:
                 raise ValueError("All sub-arrays must have the same dtype")
-            if any([sp < p or sp + ss > p + s for sp, ss, p, s in zip(block.pos, block.shape, self.pos, self.shape)]):
+            if any(np.less(block.pos, self.pos)) or any(np.greater(block.end_pos, self.end_pos)):
                 raise IndexError(
                     f"Subarray is out of bounds. Subarray position {block.pos} and shape {block.shape}"
                     f" must be within the array bounds with position {self.pos} and shape {self.shape}"
@@ -51,7 +51,7 @@ class _MultiArray(Array, ABC):
         This is done by adding this array to a numpy zero array.
         """
         total = NumpyArray(np.zeros(self.shape, self.dtype), pos=self.pos)
-        _mix(1.0, self, 1.0, total, total)
+        Array._mix(1.0, self, 1.0, total, total)
         return total.gather()
 
     def __iter__(self):
@@ -84,8 +84,8 @@ class BlockArray(_MultiArray):
 
             # fill block by block
             for block_index in np.ndindex(blocks.shape):
-                slices = tuple([slice(b[i], b[i + 1]) for i, b in zip(block_index, boundaries)])
-                shape = tuple([b[i + 1] - b[i] for i, b in zip(block_index, boundaries)])
+                slices = tuple(slice(b[i], b[i + 1]) for i, b in zip(block_index, boundaries))
+                shape = tuple(b[i + 1] - b[i] for i, b in zip(block_index, boundaries))
                 d = x[slices]
                 if d is None or d.shape != shape:
                     raise ValueError("A block should lie inside `x` completely")
@@ -99,12 +99,12 @@ class BlockArray(_MultiArray):
             has_block = np.flatnonzero(x != None)
             first = np.unravel_index(has_block[0], x.shape)
             last = np.unravel_index(has_block[-1], x.shape)
-            block_selection = tuple([slice(f, l + 1) for f, l in zip(first, last)])
-            blocks = x[block_selection]
+            block_selection = tuple(slice(f, l + 1) for f, l in zip(first, last))
+            blocks: NDArray[Array] = x[block_selection]
 
             # adjust start and end points of the boundaries
             pos = x[first].pos
-            shape = [p + s - p0 for p, s, p0 in zip(x[last].pos, x[last].shape, pos)]
+            shape = np.subtract(x[last].end_pos, pos)
             boundaries = [(p, *b[f + 1 : l + 1], p + s) for b, f, l, p, s in zip(boundaries, first, last, pos, shape)]
 
         self.blocks = blocks
@@ -119,7 +119,10 @@ class BlockArray(_MultiArray):
 
     @staticmethod
     def simplified(blocks: NDArray[Array], /, *, boundaries: Sequence[Sequence[int]]) -> Optional[Array]:
-        """Construct a BlockArray from a sequence of sub-arrays."""
+        """Construct a BlockArray from an np.ndarray of sub-blocks.
+        If the sequence contains only one block, returns that block.
+        If the sequence contains no blocks, returns None.
+        """
         b = BlockArray(blocks, boundaries=boundaries)
         block_count = b.blocks.size
         if block_count == 0:
@@ -132,13 +135,7 @@ class SparseArray(_MultiArray):
     """An array consisting of multiple sub-arrays that together only cover a fraction of the volume."""
 
     def __init__(self, blocks: Sequence[Array], shape: shape_type, *, pos: Optional[shape_type] = None):
-        # check if all subarrays fit in the array bounds
         super().__init__(np.array(blocks, dtype=object), shape=shape, pos=pos)
-        for sub in blocks:
-            if any([sp < p or sp + ss > p + s for sp, ss, p, s in zip(sub.pos, sub.shape, self.pos, shape)]):
-                raise IndexError(
-                    f"Subarray is out of bounds. Subarray position {sub.pos} and shape {sub.shape} must be within the array bounds with position {pos} and shape {shape}"
-                )
 
     def __setitem__(self, slices: Sequence[Union[slice, int]], value: Union[Array, scalar]):
         raise NotImplementedError("SparseArray does not support setting values through a slice")

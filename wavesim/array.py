@@ -60,11 +60,10 @@ class _Dispatcher:
         self.functions[signature] = func
 
         # also register the versions with the arguments swapped
+        # only register if not already present (which is the case if the signature is symmetric)
         for perm in self.symmetry:
-            s = tuple([signature[p] for p in perm])
-            if (
-                s not in self.functions
-            ):  # only register if not already present (which is the case if the signature is symmetric)
+            s = tuple(signature[p] for p in perm)
+            if s not in self.functions:
                 self.functions[s] = func
 
     def __call__(self, *args, **kwargs):
@@ -173,6 +172,7 @@ class Array(ABC):
         self.shape = tuple(shape)
         self.slices = tuple(slice(p, p + s, 1) for p, s in zip(pos, shape))
         self.dtype = dtype
+        self.end_pos = np.add(self.pos, self.shape)  # this is used a lot so we cache it
 
     def __getitem__(self, slices: Union[slice, Sequence[Union[slice, SupportsIndex]]]) -> Optional["Array"]:
         """Return a view of the array with the specified slices.

@@ -172,6 +172,9 @@ def partition(x: Array, n_domains: shape_type) -> BlockArray:
 
 def pad(x: Array, widths: Sequence[tuple[int, int]], mode: str = "zero", block_array: bool = False) -> Array:
     """Pad the array with the specified widths along each dimension
+
+    The padded array is shifted by the padding width, so that the `pos` of the padded data is equal to the `pos` of the input.
+
     Args:
         x: Array to pad
         widths: sequence of (before, after) padding width along each dimension
@@ -190,7 +193,7 @@ def pad(x: Array, widths: Sequence[tuple[int, int]], mode: str = "zero", block_a
     # create a numpy array holding all the blocks, and add padding to the boundary coordinates
     blocks = np.empty((3,) * x.ndim, dtype=object)
     blocks[(1,) * x.ndim] = x
-    boundaries = tuple((p - w[0], p, e, e + w[1]) for p, e, w in zip(x.pos, x.end_pos, widths))
+    boundaries = tuple((p, p + w[0], e + w[0], e + w[0] + w[1]) for p, e, w in zip(x.pos, x.end_pos, widths))
 
     for axis in range(x.ndim):
         blocks = np.apply_along_axis(_pad_axis, axis, blocks, axis, widths[axis], mode)
@@ -204,14 +207,22 @@ def _pad_axis(blocks: np.ndarray, axis: int, widths: tuple[int, int], mode: str)
     if x is None:
         return blocks
     shape = np.asarray(x.shape)
+    pos = np.asarray(x.pos)
     if widths[0] > 0:
         shape[axis] = widths[0]
-        edge = x[ax_(axis), 1]
-        blocks[0] = x.factory().new(edge, shape=shape)
+        pos[axis] = x.pos[axis] - widths[0]
+        if mode == "zero":
+            blocks[0] = x.factory().new(0, shape=shape)
+        else:
+            blocks[0] = x.factory().new(None, shape=shape)
+            blocks[0].set(x[ax_(axis), 1])
     if widths[1] > 0:
         shape[axis] = widths[1]
-        edge = x[ax_(axis), -1]
-        blocks[2] = x.factory().new(0, shape=shape)
+        if mode == "zero":
+            blocks[2] = x.factory().new(0, shape=shape)
+        else:
+            blocks[2] = x.factory().new(None, shape=shape)
+            blocks[2].set(x[ax_(axis), -1])
     return blocks
 
 

@@ -1,10 +1,10 @@
 from abc import ABC
 from itertools import chain
-from typing import Sequence, Optional, Iterable, Union
+from typing import Sequence, Optional, Iterable, Union, SupportsIndex
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import scalar, shape_type, Array, dispatch, box
+from .array import scalar, shape_type, Array, dispatch, box, ax_
 from .numpyarray import NumpyArray
 
 
@@ -57,6 +57,9 @@ class _MultiArray(Array, ABC):
     def __iter__(self):
         return self.blocks.flat
 
+    def _slice(self, slices: tuple[slice, ...]) -> "Array":
+        raise NotImplementedError("_slice should never be called, use __getitem__() instead")
+
 
 class BlockArray(_MultiArray):
     """An array consisting of multiple sub-arrays.
@@ -97,6 +100,8 @@ class BlockArray(_MultiArray):
         else:
             # block is already split. Remove edges that are None completely
             has_block = np.flatnonzero(x != None)
+            if len(has_block) == 0:
+                xxxxxblocks = np.array([], dtype=object).re
             first = np.unravel_index(has_block[0], x.shape)
             last = np.unravel_index(has_block[-1], x.shape)
             blocks: NDArray[Array] = x[box(start=first, stop=np.add(last, 1))]
@@ -109,14 +114,17 @@ class BlockArray(_MultiArray):
         self.boundaries = boundaries
         super().__init__(blocks, shape=shape, pos=pos)
 
-    def _slice(self, slices: tuple[slice, ...]) -> Optional[Array]:
-        # slice each of the blocks
-        sliced_blocks = np.array([block[slices] for block in self.blocks.flat], dtype=object)
-        sliced_blocks = sliced_blocks.reshape(self.blocks.shape)
+    def _slice(self, slices: tuple[slice, ...]) -> Array:
+        # convert relative slices back to absolute slices, then slice each of the blocks
+        sliced_blocks = np.empty_like(self.blocks)
+        slices = tuple(slice(s.start + p, s.stop + p) for s, p in zip(slices, self.pos))
+        for ndindex, block in np.ndenumerate(self.blocks):
+            sliced_blocks[ndindex] = block.intersect(slices)
+
         return BlockArray.simplified(sliced_blocks, boundaries=self.boundaries)  # 0, 2 or more parts
 
     @staticmethod
-    def simplified(blocks: NDArray[Array], /, *, boundaries: Sequence[Sequence[int]]) -> Optional[Array]:
+    def simplified(blocks: NDArray[Array], /, *, boundaries: Sequence[Sequence[int]]) -> Array:
         """Construct a BlockArray from an np.ndarray of sub-blocks.
         If the sequence contains only one block, returns that block.
         If the sequence contains no blocks, returns None.
@@ -124,10 +132,30 @@ class BlockArray(_MultiArray):
         b = BlockArray(blocks, boundaries=boundaries)
         block_count = b.blocks.size
         if block_count == 0:
-            return None
+            raise IndexError("No blocks overlap with the slices")
         if block_count == 1:
             return b.blocks.flat[0]
         return b
+
+
+def intersect_slices(a: Sequence[slice], b: Sequence[slice]) -> Optional[list[slice, ...]]:
+    """Compute the intersection of two sets of slices.
+
+    Returns:
+        None if the slices do not intersect.
+        A tuple of slices if the slices intersect.
+
+    """
+    slices = []
+    for s1, s2 in zip(a, b):
+        start = max(s1.start, s2.start)
+        stop = min(s1.stop, s2.stop)
+        if (s1.step or 1) != 1 or (s2.step or 1) != 1:
+            raise NotImplementedError("Slices with step != 1 are not supported")
+        if start >= stop:
+            return None
+        slices.append(slice(start, stop, s1.step))
+    return slices
 
 
 class SparseArray(_MultiArray):
@@ -137,14 +165,11 @@ class SparseArray(_MultiArray):
         super().__init__(np.array(blocks, dtype=object), shape=shape, pos=pos)
 
     def __setitem__(self, slices: Sequence[Union[slice, int]], value: Union[Array, scalar]):
-        raise NotImplementedError("SparseArray does not support setting values through a slice")
+        raise NotImplementedError("SparseArray does not support setting values")
 
-    def _slice(self, slices: tuple[slice, ...]) -> Optional[Array]:
-        # slice each of the subarrays. This automatically adjust bounds and returns None if the slice is out of bounds
-        parts = [sub[slices] for sub in self.blocks]
-
-        # remove None parts
-        parts = [p for p in parts if p is not None]
+    def __getitem__(self, slices: Union[slice, Sequence[Union[ax_, slice, SupportsIndex]]]) -> Array:
+        # slice each of the subarrays.
+        parts = [sub[s] for sub in self.blocks if (s := sub.intersect(slices)) is not None]
 
         if len(parts) == 1:
             return parts[0]

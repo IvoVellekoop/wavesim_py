@@ -167,9 +167,10 @@ class Array(ABC):
         """Perform an in-place inverse FFT along the specified axis"""
         raise NotImplementedError(f"ifft not implemented for {self}")
 
-    def move(self) -> "Array":
+    @abstractmethod
+    def move(self, by: shape_type) -> "Array":
         """Return a view of the data with the position and shape adjusted by the specified amount"""
-        rrr
+        ...
 
     def factory(self) -> "Factory":
         """Returns a factory object that can be used to create new arrays with properties equal to the current array."""

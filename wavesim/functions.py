@@ -191,8 +191,9 @@ def pad(x: Array, widths: Sequence[tuple[int, int]], mode: str = "zero", block_a
         raise ValueError("Number of widths must match the number of dimensions of the data array")
 
     # create a numpy array holding all the blocks, and add padding to the boundary coordinates
+    widths = np.asarray(widths)
     blocks = np.empty((3,) * x.ndim, dtype=object)
-    blocks[(1,) * x.ndim] = x
+    blocks[(1,) * x.ndim] = x.move(widths[:, 0])
     boundaries = tuple((p, p + w[0], e + w[0], e + w[0] + w[1]) for p, e, w in zip(x.pos, x.end_pos, widths))
 
     for axis in range(x.ndim):
@@ -212,16 +213,17 @@ def _pad_axis(blocks: np.ndarray, axis: int, widths: tuple[int, int], mode: str)
         shape[axis] = widths[0]
         pos[axis] = x.pos[axis] - widths[0]
         if mode == "zero":
-            blocks[0] = x.factory().new(0, shape=shape)
+            blocks[0] = x.factory().new(0, shape=shape, pos=pos)
         else:
-            blocks[0] = x.factory().new(None, shape=shape)
+            blocks[0] = x.factory().new(None, shape=shape, pos=pos)
             blocks[0].set(x[ax_(axis), 1])
     if widths[1] > 0:
+        pos[axis] = x.end_pos[axis]
         shape[axis] = widths[1]
         if mode == "zero":
-            blocks[2] = x.factory().new(0, shape=shape)
+            blocks[2] = x.factory().new(0, shape=shape, pos=pos)
         else:
-            blocks[2] = x.factory().new(None, shape=shape)
+            blocks[2] = x.factory().new(None, shape=shape, pos=pos)
             blocks[2].set(x[ax_(axis), -1])
     return blocks
 

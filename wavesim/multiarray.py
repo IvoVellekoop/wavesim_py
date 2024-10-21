@@ -57,9 +57,6 @@ class _MultiArray(Array, ABC):
     def __iter__(self):
         return self.blocks.flat
 
-    def _slice(self, slices: tuple[slice, ...]) -> "Array":
-        raise NotImplementedError("_slice should never be called, use __getitem__() instead")
-
 
 class BlockArray(_MultiArray):
     """An array consisting of multiple sub-arrays.
@@ -114,6 +111,17 @@ class BlockArray(_MultiArray):
         self.boundaries = boundaries
         super().__init__(blocks, shape=shape, pos=pos)
 
+    def move(self, by: shape_type) -> Array:
+        """Move the array by a certain amount"""
+        # move subarrays
+        new_blocks = np.empty_like(self.blocks)
+        for ndindex, block in np.ndenumerate(self.blocks):
+            new_blocks[ndindex] = block.move(by)
+
+        # move boundaries
+        boundaries = [np.add(boundary, offset) for offset, boundary in zip(by, self.boundaries)]
+        return BlockArray(self.blocks, boundaries=boundaries)
+
     def _slice(self, slices: tuple[slice, ...]) -> Array:
         # convert relative slices back to absolute slices, then slice each of the blocks
         sliced_blocks = np.empty_like(self.blocks)
@@ -167,17 +175,23 @@ class SparseArray(_MultiArray):
     def __setitem__(self, slices: Sequence[Union[slice, int]], value: Union[Array, scalar]):
         raise NotImplementedError("SparseArray does not support setting values")
 
-    def __getitem__(self, slices: Union[slice, Sequence[Union[ax_, slice, SupportsIndex]]]) -> Array:
-        # slice each of the subarrays.
+    def _slice(self, slices: tuple[slice]) -> Array:
+        # convert relative slices back to absolute slices, then slice each of the blocks
+        slices = tuple(slice(s.start + p, s.stop + p) for s, p in zip(slices, self.pos))
         parts = [sub[s] for sub in self.blocks if (s := sub.intersect(slices)) is not None]
-
-        if len(parts) == 1:
-            return parts[0]
 
         # compute the shape of the output from the slices
         sh = [(s.stop - s.start) // s.step for s in slices]
-
         return SparseArray(parts, shape=sh)  # 0, 2 or more parts
+
+    def move(self, by: shape_type) -> Array:
+        """Move the array by a certain amount"""
+        # move subarrays
+        new_blocks = np.empty_like(self.blocks)
+        for ndindex, block in np.ndenumerate(self.blocks):
+            new_blocks[ndindex] = block.move(by)
+
+        return SparseArray(new_blocks, shape=self.shape, pos=np.add(self.pos, by))
 
 
 @dispatch

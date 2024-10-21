@@ -54,6 +54,9 @@ class NumpyArray(Array):
     def gather(self):
         return self.d
 
+    def move(self, by: shape_type) -> Array:
+        return NumpyArray(self.d, pos=np.add(self.pos, by), copy=False)
+
     def fft(self, axes: Optional[Sequence[int]] = None):
         """Perform an in-place FFT along the specified axis"""
         fft.fftn(self.d, axes=axes, overwrite_x=True)

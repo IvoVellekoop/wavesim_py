@@ -161,17 +161,17 @@ def _pad_axis(blocks: Sequence[Array], axis: int, widths: tuple[int, int], mode:
         shape[axis] = widths[0]
         pos[axis] = x.pos[axis] - widths[0]
         if mode == "zero":
-            blocks[0] = x.factory().new(0, shape=shape, pos=pos)
+            blocks[0] = zero_like(x, shape=shape, pos=pos)
         else:
-            blocks[0] = x.factory().new(None, shape=shape, pos=pos)
+            blocks[0] = empty_like(x, shape=shape, pos=pos)
             copy(x[ax_(axis), None], out=blocks[0])
     if widths[1] > 0:
         pos[axis] = x.end_pos[axis]
         shape[axis] = widths[1]
         if mode == "zero":
-            blocks[2] = x.factory().new(0, shape=shape, pos=pos)
+            blocks[2] = zero_like(x, shape=shape, pos=pos)
         else:
-            blocks[2] = x.factory().new(None, shape=shape, pos=pos)
+            blocks[2] = empty_like(x, shape=shape, pos=pos)
             copy(x[ax_(axis), -1], blocks[2])
     return blocks
 
@@ -187,3 +187,30 @@ def edges(x: Array, widths: boundary_spec) -> tuple[Array, ...]:
     """
     widths = np.full(shape=(x.ndim, 2), fill_value=widths) if np.isscalar(widths) else np.asarray(widths)
     return sum([(x[ax_(d), : widths[d, 0]], x[ax_(d), -widths[d, 1] :]) for d in range(len(widths))], ())
+
+
+def clone(x: Array) -> Array:
+    """Clone the array"""
+    out = empty_like(x)
+    copy(x, out)
+    return out
+
+
+def empty_like(x: Array, **kwargs) -> Array:
+    """Create an empty (non-initialized) array with the same parameters as the input.
+
+    Args:
+        x: Array to copy the parameters from
+        kwargs: optional parameters to change in the new array, such as shape or pos
+    """
+    return x.factory().new(None, **kwargs)
+
+
+def zero_like(x: Array, **kwargs) -> Array:
+    """Create a zero-filled array with the same shape and dtype as the input.
+
+    Args:
+        x: Array to copy the parameters from
+        kwargs: optional parameters to change in the new array, such as shape or pos
+    """
+    return x.factory().new(0, **kwargs)

@@ -3,9 +3,8 @@ from typing import Sequence, Union
 import numpy as np
 from scipy import fft
 from .domain import Domain
-from numpy import ndarray as nd
-from .functions import scale, convolve, deconvolve, multiply
-from .array import Array, scalar, Factory
+from .functions import convolve, deconvolve, multiply
+from .array import Array, scalar, Factory, scale
 
 
 # array has methods:

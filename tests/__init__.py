@@ -6,7 +6,7 @@ from wavesim.domain import Domain
 
 from wavesim.array import array_like, Array, shape_type
 from wavesim.numpyarray import NumpyArray
-from wavesim.functions import subtract
+from wavesim.functions import subtract, clone
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
 
 all = np.all
@@ -84,7 +84,7 @@ def domain_operator(domain: Domain, function: str, **kwargs):
         if np.isscalar(x):
             a = domain.allocate(x)
         else:
-            a = x.copy()  # since some operators overwrite the input, we need to make a copy
+            a = clone(x)  # since some operators overwrite the input, we need to make a copy
         out = domain.allocate()
         fn(a, out=out)
         return out

@@ -188,10 +188,10 @@ copy = Dispatcher("copy")
 def copy(a: Array, out: Array):
     """Copies data from one array to the other
 
+    The positions do not need to match.
     This default implementation uses numpy arrays an intermediate, and relies on the copy(a: np.ndarray, out: SomeArrayType)
     to be defined for each array type."""
     np.broadcast_shapes(a.shape, out.shape)
-    assert a.pos == out.pos
     copy(a.gather(), out)
 
 

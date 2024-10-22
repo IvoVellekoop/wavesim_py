@@ -3,9 +3,9 @@ import pytest
 
 from wavesim.helmholtzdomain import HelmholtzDomain
 from tests import domain_operator, full_matrix
-from wavesim.numpyarray import NumpyArray
-from . import random_vector, random_permittivity, allclose, all
-from wavesim.functions import add, scale, subtract
+from . import random_vector, random_permittivity, allclose
+from wavesim.functions import add, subtract, partition, clone
+from wavesim.array import Array, scale
 
 """ Performs checks on the operators represented as matrices (accretivity, norm)."""
 
@@ -53,7 +53,7 @@ def test_operators(params):
     """
     domain = construct_domain(**params)
     x_orig = random_vector(domain.shape)
-    x = x_orig.copy()
+    x = clone(x_orig)
     B = domain_operator(domain, "medium")
     L1 = domain_operator(domain, "inverse_propagator")
     A = domain_operator(domain, "forward")
@@ -78,7 +78,7 @@ def test_operators(params):
     # compute Richardson iteration x + α(Γb - ΓAx)
     residual = domain.allocate()
     subtract(Γb, ΓAx, out=residual)
-    scale(α, residual, out=residual)
+    scale(α, residual, offset=0.0, out=residual)
     add(x, residual, out=residual)
     assert allclose(M(x), residual)  # x.to(residual.device) + α * residual)
 

@@ -27,7 +27,7 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
     permittivity = pad(permittivity, boundary_widths, mode="edge", block_array=True)
     boundaries = edges(permittivity, boundary_widths)
 
-    for d, edge, w in enumerate(zip(boundaries, boundary_widths.flat)):
+    for d, (edge, w) in enumerate(zip(boundaries, boundary_widths.flat)):
         # linear ramp absorption profile
         if w == 0:
             continue

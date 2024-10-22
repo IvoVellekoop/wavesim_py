@@ -3,7 +3,7 @@ from typing import Optional
 
 import numpy as np
 
-from .array import Array, Factory, array_like, scalar, shape_type
+from .array import Array, Factory, array_like, shape_type
 
 
 class Domain(metaclass=ABCMeta):

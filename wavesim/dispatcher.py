@@ -43,6 +43,7 @@ class Dispatcher:
             ValueError: If a function with the same signature is already registered.
         """
         type_hints = get_type_hints(func)
+        type_hints.pop("return", None)  # remove the return type if present
         signature = tuple(type_hints.values())
         if signature in self.functions and self.functions[signature] is not func:
             def1 = self.functions[signature].__code__

@@ -140,4 +140,4 @@ def preconditioner(domain: Domain, x: Array, *, out: Array):
     """
     domain.propagator(x, out=out)  # (L+1)⁻¹ x
     domain.medium(out, out=out)  # B (L+1)⁻¹ x
-    scale(domain.scale, out, out=out)  # c B (L+1)⁻¹ x
+    scale(domain.scale, out, 0.0, out=out)  # c B (L+1)⁻¹ x

@@ -5,9 +5,9 @@ import numpy as np
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multiarray import SparseArray
 from wavesim.iteration import preconditioned_iteration, preconditioner, run_algorithm
-from wavesim.functions import scale
+from wavesim.array import Array, scale
 from tests import domain_operator, relative_error, analytical_solution
-from wavesim.numpyarray import NumpyArray, Array
+from wavesim.numpyarray import NumpyArray
 from wavesim.utilities import add_absorbing_boundaries
 from . import random_vector, allclose, random_permittivity
 from matplotlib import pyplot as plt
@@ -32,11 +32,11 @@ def test_no_propagation():
 
     def propagator_replacement(data: Array, *, out: Array):
         """Applies the operator (L+1)^-1 x, with L only containing shift."""
-        scale(1.0 / L1, data, out=out)
+        scale(1.0 / L1, data, 0.0, out=out)
 
     def inverse_propagator_replacement(data: Array, *, out: Array):
         """Applies the operator (L+1) x, with L only containing shift"""
-        scale(L1, data, out=out)
+        scale(L1, data, 0.0, out=out)
 
     domain.propagator = propagator_replacement
     domain.inverse_propagator = inverse_propagator_replacement

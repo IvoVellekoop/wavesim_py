@@ -1,7 +1,7 @@
 from numbers import Number
 
 import numpy as np
-from typing import Union, Sequence, Optional, SupportsIndex, Callable, Iterable
+from typing import Union, Sequence, Optional, SupportsIndex, Iterable
 from abc import ABC, abstractmethod
 
 from numpy._typing import NDArray
@@ -47,8 +47,8 @@ class Array(ABC):
     - divide(a: Array, b: Array, out: Array)
     - scale(alpha: scalar, a: Array, offset: scalar, out: Array)
     - inner_product(a: Array, b: Array) -> complex
-    - set(a: Array, value: array_like)
-    - set(a: Array, value: scalar)
+    - copy(value: array_like, a: Array)
+    - copy(value: scalar, a: Array)
 
     Where one or more of the Array classes is replaced by the specific backend class.
     """
@@ -62,7 +62,7 @@ class Array(ABC):
     matmul = Dispatcher("matmul")  # (matrix: Array, x: Array, axis: int, out: Array):
     scale = Dispatcher("scale")  # (alpha: scalar, a: Array, offset: scalar, out: Array):
     inner_product = Dispatcher("inner_product", symmetry=((1, 0),))  # (a: NumpyArray, b: NumpyArray) -> complex:
-    set = Dispatcher("set")
+    copy = Dispatcher("copy")
 
     def __init__(self, /, *, pos: Optional[shape_type], shape: shape_type, dtype: np.dtype):
         if pos is None:
@@ -111,16 +111,7 @@ class Array(ABC):
         The value can be a scalar, a numpy array, or another Array object.
         """
         s = self[slices]
-        s.set(value)
-
-    def set(self, value):
-        """Copy data into this array
-
-        The data source may have any type that is supported by the specific array backend (see _set).
-        Implementations should at least supports values of type np.ndarray.
-        Array types are automatically converted to np.ndarray data through gather if no optimized version _set is available.
-        """
-        set(self, value)
+        copy(value, s)
 
     @property
     def ndim(self):
@@ -176,12 +167,6 @@ class Array(ABC):
         """Returns a factory object that can be used to create new arrays with properties equal to the current array."""
         return Factory(self.__class__, pos=self.pos, shape=self.shape, dtype=self.dtype)
 
-    def copy(self) -> "Array":
-        """Return a copy of the array
-        Note: todo: this default implementaton is inefficient and should be optimized by subclasses.
-        """
-        return self.factory().new(data=self.gather())
-
 
 class Factory:
     def __init__(self, constructor: callable, **kwargs):
@@ -199,11 +184,14 @@ class Factory:
 
 
 @dispatch
-def set(a: Array, value: Array):
-    """Copies data from one array to the other, using a numpy array as intermediate."""
-    assert a.shape == value.shape
-    assert a.pos == value.pos
-    set(a, value.gather())
+def copy(a: Array, out: Array):
+    """Copies data from one array to the other
+
+    This default implementation uses numpy arrays an intermediate, and relies on the copy(a: np.ndarray, out: SomeArrayType)
+    to be defined for each array type."""
+    np.broadcast_shapes(a.shape, out.shape)
+    assert a.pos == out.pos
+    copy(a.gather(), out)
 
 
 def box(*, start: shape_type, stop: shape_type) -> tuple[slice, ...]:
@@ -249,7 +237,7 @@ def slices_to_pos(
             slice_start[d] = _process_index(s.start, end_pos=end_pos[d], default=start_pos[d])
             slice_stop[d] = _process_index(s.stop, end_pos=end_pos[d], default=end_pos[d])
         else:
-            slice_start[d] = _process_index(s, end_pos=end_pos[d], default=0)
+            slice_start[d] = _process_index(s, end_pos=end_pos[d], default=start_pos[d])
             slice_stop[d] = slice_start[d] + 1
 
     return slice_start, slice_stop

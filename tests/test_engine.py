@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 from wavesim.multiarray import BlockArray, SparseArray
-from wavesim.functions import scale, mix, add, subtract, convolve, deconvolve, multiply, partition
+from wavesim.functions import scale, mix, add, subtract, convolve, deconvolve, multiply, partition, copy
 from wavesim.numpyarray import NumpyArray
 from . import random_vector, allclose
 
@@ -68,7 +68,7 @@ def test_set_with_array(engine, case):
     elif case == "different_dtype":
         new_data = engine(y.astype(np.complex128))
 
-    original.set(new_data)
+    copy(new_data, original)
     odata = original.gather()
     assert allclose(odata, new_data)
     assert original.dtype == original_dtype == odata.dtype

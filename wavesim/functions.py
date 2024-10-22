@@ -2,9 +2,11 @@ from itertools import chain
 
 from wavesim.array import scalar, Array, shape_type, ax_
 from wavesim.multiarray import BlockArray
-from typing import Iterable, Sequence
+from typing import Iterable, Sequence, SupportsIndex, Union
 import numpy as np
 from wavesim.numpyarray import NumpyArray
+
+boundary_spec = Union[SupportsIndex, Sequence[tuple[SupportsIndex, SupportsIndex]]]
 
 
 def reshape_axis(array: np.ndarray, *, ndim: int, axis: int):
@@ -56,6 +58,10 @@ def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
     Array.mix(alpha, a, beta, b, out)
 
 
+def copy(a: Array, out: Array):
+    Array.copy(a, out)
+
+
 def inner_product(a: Array, b: Array) -> complex:
     """Computes the inner product of two arrays (squashed to vectors)
 
@@ -86,7 +92,7 @@ def convolve(x: Array, kernel: Array, *, out: Array):
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
     if x is not out:
-        out.set(x)
+        Array.copy(x, out)
     out.fft()
     multiply(out, kernel, out=out)
     out.ifft()
@@ -96,7 +102,7 @@ def deconvolve(x: Array, kernel: Array, *, out: Array):
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
     if x is not out:
-        out.set(x)
+        copy(x, out)
     out.fft()
     divide(out, kernel, out=out)
     out.ifft()
@@ -170,14 +176,14 @@ def partition(x: Array, n_domains: shape_type) -> BlockArray:
     return BlockArray(x, boundaries=boundaries)
 
 
-def pad(x: Array, widths: Sequence[tuple[int, int]], mode: str = "zero", block_array: bool = False) -> Array:
+def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool = False) -> Array:
     """Pad the array with the specified widths along each dimension
 
     The padded array is shifted by the padding width, so that the `pos` of the padded data is equal to the `pos` of the input.
 
     Args:
         x: Array to pad
-        widths: sequence of (before, after) padding width along each dimension
+        widths: sequence of (before, after) padding width along each dimension, or an integer to use the same padding for all edges
         mode: padding mode ('zero' or 'edge')
         block_array:
             if True, return a BlockArray with the padded data. The original data is not copied.
@@ -191,20 +197,26 @@ def pad(x: Array, widths: Sequence[tuple[int, int]], mode: str = "zero", block_a
         raise ValueError("Number of widths must match the number of dimensions of the data array")
 
     # create a numpy array holding all the blocks, and add padding to the boundary coordinates
-    widths = np.asarray(widths)
+    widths = np.full(shape=(x.ndim, 2), fill_value=widths) if np.isscalar(widths) else np.asarray(widths)
     blocks = np.empty((3,) * x.ndim, dtype=object)
-    blocks[(1,) * x.ndim] = x.move(widths[:, 0])
+    x_moved = x.move(widths[:, 0])
+    blocks[(1,) * x.ndim] = x_moved
     boundaries = tuple((p, p + w[0], e + w[0], e + w[0] + w[1]) for p, e, w in zip(x.pos, x.end_pos, widths))
 
     for axis in range(x.ndim):
         blocks = np.apply_along_axis(_pad_axis, axis, blocks, axis, widths[axis], mode)
 
-    return BlockArray.simplified(blocks, boundaries=boundaries)
+    retval = BlockArray.simplified(blocks, boundaries=boundaries)
+    if not block_array and isinstance(retval, BlockArray):
+        # todo: let the BlockArray determine the backend to collapse to
+        return NumpyArray(retval.gather(), pos=x_moved.pos, copy=False)
+    else:
+        return retval
 
 
 def _pad_axis(blocks: np.ndarray, axis: int, widths: tuple[int, int], mode: str) -> np.ndarray:
     """Pad the side of the blocks along the specified axis"""
-    x = blocks[1]
+    x: Array = blocks[1]
     if x is None:
         return blocks
     shape = np.asarray(x.shape)
@@ -216,7 +228,7 @@ def _pad_axis(blocks: np.ndarray, axis: int, widths: tuple[int, int], mode: str)
             blocks[0] = x.factory().new(0, shape=shape, pos=pos)
         else:
             blocks[0] = x.factory().new(None, shape=shape, pos=pos)
-            blocks[0].set(x[ax_(axis), 1])
+            copy(x[ax_(axis), None], out=blocks[0])
     if widths[1] > 0:
         pos[axis] = x.end_pos[axis]
         shape[axis] = widths[1]
@@ -224,17 +236,18 @@ def _pad_axis(blocks: np.ndarray, axis: int, widths: tuple[int, int], mode: str)
             blocks[2] = x.factory().new(0, shape=shape, pos=pos)
         else:
             blocks[2] = x.factory().new(None, shape=shape, pos=pos)
-            blocks[2].set(x[ax_(axis), -1])
+            copy(x[ax_(axis), -1], blocks[2])
     return blocks
 
 
-def edges(x: Array, widths: Sequence[int]) -> tuple[Array, ...]:
+def edges(x: Array, widths: boundary_spec) -> tuple[Array, ...]:
     """Returns views to all edges of the array with the specified widths.
 
     Args:
         x: Array to extract the edges from
         widths: widths of the edges along each dimension.
     Returns:
-        tuple of views of the edges of the array, ordered as  low-x, high-x, low-y, high-y, low-z, high-z, ...
+        tuple of views of the edges of the array
     """
-    return sum([(x[ax_(d), : widths[d]], x[ax_(d), -widths[d] :]) for d in range(len(widths))], ())
+    widths = np.full(shape=(x.ndim, 2), fill_value=widths) if np.isscalar(widths) else np.asarray(widths)
+    return sum([(x[ax_(d), : widths[d, 0]], x[ax_(d), -widths[d, 1] :]) for d in range(len(widths))], ())

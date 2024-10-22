@@ -129,17 +129,18 @@ def inner_product(a: NumpyArray, b: NumpyArray) -> complex:
 
 
 @dispatch
-def set(a: NumpyArray, value: np.ndarray):
+def copy(value: np.ndarray, out: NumpyArray):
     """Copies data from a numpy array into this Array."""
-    assert a.shape == value.shape
-    assert a.dtype == value.dtype
-    a.d[:] = value
+    if np.broadcast_shapes(out.shape, value.shape) != out.shape:
+        raise ValueError(f"Input has invalid shape {value.shape} for output with shape {out.shape}")
+    assert out.dtype == value.dtype
+    out.d[:] = value
 
 
 @dispatch
-def set(a: NumpyArray, value: scalar):
+def copy(value: scalar, out: NumpyArray):
     """Sets all elements in the array to the specified scalar value."""
-    a.d[:] = value
+    out.d[:] = value
 
 
 if __name__ == "__main__":

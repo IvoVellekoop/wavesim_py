@@ -3,7 +3,8 @@
 import numpy as np
 import pytest
 from wavesim.multiarray import BlockArray, SparseArray
-from wavesim.functions import scale, mix, add, subtract, convolve, deconvolve, multiply, partition, copy
+from wavesim.array import scale, mix, multiply, copy
+from wavesim.functions import add, subtract, convolve, deconvolve, partition
 from wavesim.numpyarray import NumpyArray
 from . import random_vector, allclose
 

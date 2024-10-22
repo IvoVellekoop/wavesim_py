@@ -1,6 +1,6 @@
 from itertools import chain
 
-from wavesim.array import scalar, Array, shape_type, ax_
+from wavesim.array import Array, shape_type, ax_, multiply, divide, copy, mix
 from wavesim.multiarray import BlockArray
 from typing import Iterable, Sequence, SupportsIndex, Union
 import numpy as np
@@ -24,56 +24,6 @@ def reshape_axis(array: np.ndarray, *, ndim: int, axis: int):
     return array.reshape(shape)
 
 
-def scale(alpha: scalar, a: Array, *, offset: scalar = 0.0, out: Array):
-    """Computes α·a + offset"""
-    assert a.pos == out.pos
-    assert a.shape == out.shape
-    Array.scale(alpha, a, offset, out)
-
-
-def matmul(matrix: Array, x: Array, axis: int, *, out: Array):
-    """Matrix multiplication with specified matrix along specified axis
-    Args:
-        matrix: matrix (N × Μ) to multiply with
-        x: input data
-        axis: axis along which to multiply. The dimension of this axis must match the number of columns in the matrix (Μ)
-        out: output array. The shape of this array must match the input array, except for the specified axis, which will have size N
-    Returns:
-        The result of the matrix multiplication, with the specified axis now having size N
-    """
-    assert matrix.shape[1] == x.shape[axis]
-    assert out.shape == x.shape[:axis] + (matrix.shape[0],) + x.shape[axis + 1 :]
-    Array.matmul(matrix, x, axis, out)
-
-
-def mix(alpha: scalar, a: Array, beta: scalar, b: Array, *, out: Array):
-    """Computes α·a + β·b
-    This is the only function that can combine sparse and non-sparse data.
-    """
-    assert a.pos == b.pos == out.pos
-    assert a.shape == b.shape == out.shape
-    if a is None or b is None or out is None:
-        raise ValueError("Argument cannot be None")
-
-    Array.mix(alpha, a, beta, b, out)
-
-
-def copy(a: Array, out: Array):
-    Array.copy(a, out)
-
-
-def inner_product(a: Array, b: Array) -> complex:
-    """Computes the inner product of two arrays (squashed to vectors)
-
-    The multi-dimensional arrays are flattened before computing the inner product..
-    The inner product is linear in the second argument (b), and conjugate-linear in the first argument (a).
-    When a is b, the result is guaranteed to be real.
-    """
-    assert a.pos == b.pos
-    assert a.shape == b.shape
-    return Array.inner_product(a, b)
-
-
 def add(a: Array, b: Array, *, out: Array):
     """Computes a + b"""
     mix(1.0, a, 1.0, b, out=out)
@@ -92,7 +42,7 @@ def convolve(x: Array, kernel: Array, *, out: Array):
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
     if x is not out:
-        Array.copy(x, out)
+        copy(x, out)
     out.fft()
     multiply(out, kernel, out=out)
     out.ifft()
@@ -106,21 +56,6 @@ def deconvolve(x: Array, kernel: Array, *, out: Array):
     out.fft()
     divide(out, kernel, out=out)
     out.ifft()
-
-
-def multiply(a: Array, b: Array, out: Array):
-    """Element-wise multiplication."""
-    assert a.pos == b.pos == out.pos
-    assert a.shape == b.shape == out.shape
-    Array.multiply(a, b, out)
-
-
-def divide(a: Array, b: Array, out: Array):
-    """Element-wise multiplication."""
-    assert a.pos == b.pos == out.pos
-    assert a.shape == b.shape == out.shape
-
-    Array.divide(a, b, out)
 
 
 def split(x: Array, *, axis: int, positions: Iterable[int]) -> BlockArray:
@@ -149,6 +84,7 @@ def split(x: Array, *, axis: int, positions: Iterable[int]) -> BlockArray:
         start = end
 
     blocks = reshape_axis(np.array(parts, dtype=object), ndim=x.ndim, axis=axis)
+    raise NotImplementedError("Implement the boundaries parameter")
     return BlockArray(blocks)
 
 
@@ -214,9 +150,9 @@ def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool =
         return retval
 
 
-def _pad_axis(blocks: np.ndarray, axis: int, widths: tuple[int, int], mode: str) -> np.ndarray:
+def _pad_axis(blocks: Sequence[Array], axis: int, widths: tuple[int, int], mode: str) -> Sequence[Array]:
     """Pad the side of the blocks along the specified axis"""
-    x: Array = blocks[1]
+    x = blocks[1]
     if x is None:
         return blocks
     shape = np.asarray(x.shape)

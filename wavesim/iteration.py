@@ -1,7 +1,6 @@
-from wavesim.functions import scale, mix, subtract
+from wavesim.array import Array, mix, scale, inner_product
+from wavesim.functions import subtract
 from .domain import Domain
-from .numpyarray import Array
-from .functions import inner_product
 
 
 def run_algorithm(

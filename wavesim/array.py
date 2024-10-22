@@ -53,17 +53,6 @@ class Array(ABC):
     Where one or more of the Array classes is replaced by the specific backend class.
     """
 
-    # Declare dispatchers for the different functions
-    # Some functions have a symmetry that allows them to be called with the arguments swapped
-    # For these functions, we specify a list of permuted arguments that should be tried as well.
-    mix = Dispatcher("mix", symmetry=((2, 3, 0, 1, 4),))  # (α: scalar, a: Array, β: scalar, b: Array, out: Array):
-    multiply = Dispatcher("multiply", symmetry=((1, 0, 2),))  # (a: Array, b: Array, out: Array):
-    divide = Dispatcher("divide")  # def _divide(a: Array, b: Array, out: Array):
-    matmul = Dispatcher("matmul")  # (matrix: Array, x: Array, axis: int, out: Array):
-    scale = Dispatcher("scale")  # (alpha: scalar, a: Array, offset: scalar, out: Array):
-    inner_product = Dispatcher("inner_product", symmetry=((1, 0),))  # (a: NumpyArray, b: NumpyArray) -> complex:
-    copy = Dispatcher("copy")
-
     def __init__(self, /, *, pos: Optional[shape_type], shape: shape_type, dtype: np.dtype):
         if pos is None:
             pos = (0,) * len(shape)
@@ -181,6 +170,18 @@ class Factory:
             if len(kwargs["pos"]) != data.ndim:
                 kwargs["pos"] = (0,) * data.ndim
         return self.constructor(data, **kwargs)
+
+
+# Declare dispatchers for the different functions
+# Some functions have a symmetry that allows them to be called with the arguments swapped
+# For these functions, we specify a list of permuted arguments that should be tried as well.
+mix = Dispatcher("mix", symmetry=((2, 3, 0, 1, 4),))  # (α: scalar, a: Array, β: scalar, b: Array, out: Array):
+multiply = Dispatcher("multiply", symmetry=((1, 0, 2),))  # (a: Array, b: Array, out: Array):
+divide = Dispatcher("divide")  # def _divide(a: Array, b: Array, out: Array):
+matmul = Dispatcher("matmul")  # (matrix: Array, x: Array, axis: int, out: Array):
+scale = Dispatcher("scale")  # (alpha: scalar, a: Array, offset: scalar, out: Array):
+inner_product = Dispatcher("inner_product", symmetry=((1, 0),))  # (a: NumpyArray, b: NumpyArray) -> complex:
+copy = Dispatcher("copy")
 
 
 @dispatch

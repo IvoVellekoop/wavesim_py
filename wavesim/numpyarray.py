@@ -4,13 +4,8 @@ from numba import njit
 import numpy as np
 from scipy import fft
 
-from .array import (
-    array_like,
-    scalar,
-    Array,
-    shape_type,
-    dispatch,
-)
+from .array import array_like, scalar, Array, dispatch
+from wavesim.index_utils import shape_like
 
 
 class NumpyArray(Array):
@@ -23,8 +18,8 @@ class NumpyArray(Array):
         self,
         data: Optional[array_like],
         *,
-        shape: Optional[shape_type] = None,
-        pos: Optional[shape_type] = None,
+        shape: Optional[shape_like] = None,
+        pos: Optional[shape_like] = None,
         copy=True,
         dtype=np.complex64,
     ):
@@ -42,9 +37,11 @@ class NumpyArray(Array):
             self.d = np.full(shape, data, dtype=dtype)
         else:
             self.d = np.array(data, dtype=dtype) if copy else data
-            if shape is not None and self.d.shape != shape:
+            if shape is None:
+                shape = self.d.shape
+            elif tuple(map(int, shape)) != self.d.shape:
                 raise ValueError(f"Expected shape {shape}, got {data.shape}")
-        super().__init__(pos=pos, shape=self.d.shape, dtype=self.d.dtype)
+        super().__init__(pos=pos, shape=shape, dtype=self.d.dtype)
 
     def _slice(self, slices: tuple[slice, ...]) -> "NumpyArray":
         subdata = self.d[*slices]
@@ -54,8 +51,24 @@ class NumpyArray(Array):
     def gather(self):
         return self.d
 
-    def move(self, by: shape_type) -> Array:
+    def move(self, by: shape_like) -> Array:
         return NumpyArray(self.d, pos=np.add(self.pos, by), copy=False)
+
+    def transpose(self, axes: Sequence[Optional[int]] = None) -> Array:
+        # transpose the non-broadcast axes
+        real_axes = [a for a in axes if a is not None]
+        d = self.d.transpose(real_axes)
+        p = list(self.pos)
+        s = list(self.shape)
+
+        # insert broadcast axes
+        for i, a in enumerate(axes):
+            if a is None:
+                d = np.expand_dims(d, i)
+                s.insert(i, broadcast)
+                p.insert(i, 0)
+
+        return NumpyArray(d, pos=p, shape=s, copy=False)
 
     def fft(self, axes: Optional[Sequence[int]] = None):
         """Perform an in-place FFT along the specified axis"""
@@ -131,7 +144,7 @@ def inner_product(a: NumpyArray, b: NumpyArray) -> complex:
 @dispatch
 def copy(value: np.ndarray, out: NumpyArray):
     """Copies data from a numpy array into this Array."""
-    if np.broadcast_shapes(out.shape, value.shape) != out.shape:
+    if not out.shape.writable_from_np(value.shape):
         raise ValueError(f"Input has invalid shape {value.shape} for output with shape {out.shape}")
     assert out.dtype == value.dtype
     out.d[:] = value

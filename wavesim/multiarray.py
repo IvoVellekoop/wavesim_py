@@ -1,15 +1,17 @@
 from abc import ABC
 from itertools import chain
-from typing import Sequence, Optional, Iterable, Union, SupportsIndex
+from typing import Sequence, Optional, Iterable, Union
+
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import scalar, shape_type, Array, dispatch, box, ax_
+from .array import scalar, Array, dispatch
+from .index_utils import Shape, box, shape_like
 from .numpyarray import NumpyArray
 
 
 class _MultiArray(Array, ABC):
-    def __init__(self, blocks: NDArray[Array], /, *, shape: shape_type, pos: Optional[shape_type] = None):
+    def __init__(self, blocks: NDArray[Array], /, *, shape: shape_like, pos: Optional[shape_like] = None):
         """Construct a MultiArray from a sequence of sub-arrays.
 
         This constructor checks if all sub-arrays are of the same dtype
@@ -57,6 +59,13 @@ class _MultiArray(Array, ABC):
     def __iter__(self):
         return self.blocks.flat
 
+    def _transpose_blocks(self, axes: Iterable[Optional[int]]) -> NDArray[Array]:
+        # transpose each of the contained blocks
+        transposed_blocks = np.empty_like(self.blocks)
+        for ndindex, block in np.ndenumerate(self.blocks):
+            transposed_blocks[ndindex] = block.transpose(axes)
+        return transposed_blocks
+
 
 class BlockArray(_MultiArray):
     """An array consisting of multiple sub-arrays.
@@ -87,7 +96,7 @@ class BlockArray(_MultiArray):
                 slices = tuple(slice(b[i], b[i + 1]) for i, b in zip(block_index, boundaries))
                 shape = tuple(b[i + 1] - b[i] for i, b in zip(block_index, boundaries))
                 d = x[slices]
-                if d is None or d.shape != shape:
+                if not d.shape.writable_to(shape):
                     raise ValueError("A block should lie inside `x` completely")
                 blocks[block_index] = d
 
@@ -98,20 +107,20 @@ class BlockArray(_MultiArray):
             # block is already split. Remove edges that are None completely
             has_block = np.flatnonzero(x != None)
             if len(has_block) == 0:
-                xxxxxblocks = np.array([], dtype=object).re
+                has_block = [0]
             first = np.unravel_index(has_block[0], x.shape)
             last = np.unravel_index(has_block[-1], x.shape)
             blocks: NDArray[Array] = x[box(start=first, stop=np.add(last, 1))]
 
             # adjust start and end points of the boundaries
             pos = x[first].pos
-            shape = np.subtract(x[last].end_pos, pos)
+            shape = x[last].end_pos - pos
             boundaries = [(p, *b[f + 1 : l + 1], p + s) for b, f, l, p, s in zip(boundaries, first, last, pos, shape)]
 
         self.boundaries = boundaries
         super().__init__(blocks, shape=shape, pos=pos)
 
-    def move(self, by: shape_type) -> Array:
+    def move(self, by: shape_like) -> Array:
         """Move the array by a certain amount"""
         # move subarrays
         new_blocks = np.empty_like(self.blocks)
@@ -130,6 +139,22 @@ class BlockArray(_MultiArray):
             sliced_blocks[ndindex] = block.intersect(slices)
 
         return BlockArray.simplified(sliced_blocks, boundaries=self.boundaries)  # 0, 2 or more parts
+
+    def transpose(self, axes: Iterable[Optional[int]]) -> "Array":
+        transposed_blocks = self._transpose_blocks(axes)
+
+        # transpose the block array itself
+        real_axes = [a for a in axes if a is not None]
+        d = transposed_blocks.transpose(real_axes)
+        b = list(self.boundaries)[real_axes]
+
+        # insert broadcast axes
+        for i, a in enumerate(axes):
+            if a is None:
+                d = np.expand_dims(d, i)
+                b.insert(i, None)
+
+        return BlockArray(d, boundaries=b)
 
     @staticmethod
     def simplified(blocks: NDArray[Array], /, *, boundaries: Sequence[Sequence[int]]) -> Array:
@@ -169,7 +194,7 @@ def intersect_slices(a: Sequence[slice], b: Sequence[slice]) -> Optional[list[sl
 class SparseArray(_MultiArray):
     """An array consisting of multiple sub-arrays that together only cover a fraction of the volume."""
 
-    def __init__(self, blocks: Sequence[Array], shape: shape_type, *, pos: Optional[shape_type] = None):
+    def __init__(self, blocks: Sequence[Array], shape: shape_like, *, pos: Optional[shape_like] = None):
         super().__init__(np.array(blocks, dtype=object), shape=shape, pos=pos)
 
     def __setitem__(self, slices: Sequence[Union[slice, int]], value: Union[Array, scalar]):
@@ -184,14 +209,31 @@ class SparseArray(_MultiArray):
         sh = [(s.stop - s.start) // s.step for s in slices]
         return SparseArray(parts, shape=sh)  # 0, 2 or more parts
 
-    def move(self, by: shape_type) -> Array:
+    def move(self, by: shape_like) -> Array:
         """Move the array by a certain amount"""
         # move subarrays
         new_blocks = np.empty_like(self.blocks)
         for ndindex, block in np.ndenumerate(self.blocks):
             new_blocks[ndindex] = block.move(by)
 
-        return SparseArray(new_blocks, shape=self.shape, pos=np.add(self.pos, by))
+        return SparseArray(new_blocks, shape=self.shape, pos=self.pos + by)
+
+    def transpose(self, axes: Iterable[Optional[int]]) -> Array:
+        transposed_blocks = self._transpose_blocks(axes)
+        pos, shape = self._transpose_pos(axes)
+        return SparseArray(transposed_blocks, pos=pos, shape=self.shape)
+
+    def _transpose_pos(self, axes) -> tuple[shape_like, shape_like]:
+        """Transposes position and shape"""
+        real_axes = [a for a in axes if a is not None]
+        pos = [self.pos[a] for a in real_axes]
+        shape = [self.shape[a] for a in real_axes]
+        for a in axes:
+            if a is None:
+                pos.insert(a, None)
+                shape.insert(a, 1)
+
+        return pos, shape
 
 
 @dispatch

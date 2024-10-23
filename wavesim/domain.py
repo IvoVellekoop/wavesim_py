@@ -3,7 +3,8 @@ from typing import Optional
 
 import numpy as np
 
-from .array import Array, Factory, array_like, shape_type
+from .array import Array, Factory, array_like
+from .index_utils import shape_like
 
 
 class Domain(metaclass=ABCMeta):
@@ -20,7 +21,7 @@ class Domain(metaclass=ABCMeta):
         self,
         *,
         pixel_size: float,
-        shape: shape_type,
+        shape: shape_like,
         dtype=np.dtype,
         engine: Factory,
         periodic: tuple[bool, bool, bool],

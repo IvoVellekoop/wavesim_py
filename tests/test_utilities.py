@@ -4,14 +4,14 @@ import pytest
 from wavesim.functions import partition, combine, edges, pad
 from . import allclose
 from . import random_vector
-from wavesim.array import shape_type
+from wavesim.index_utils import shape_like
 
 """Test of the utility functions."""
 
 
 @pytest.mark.parametrize("size", [(5, 4, 6), (7, 15, 32), (3, 5, 6)])
 @pytest.mark.parametrize("n_domains", [(1, 2, 3), (3, 3, 3), (2, 4, 1)])
-def test_partition_combine(size: shape_type, n_domains: shape_type):
+def test_partition_combine(size: shape_like, n_domains: shape_like):
     x = random_vector(size)
 
     partitions = partition(x, n_domains)
@@ -23,7 +23,7 @@ def test_partition_combine(size: shape_type, n_domains: shape_type):
 @pytest.mark.parametrize("size", [(17, 15, 32), (13, 26, 11)])
 @pytest.mark.parametrize("n_domains", [(2, 5, 3)])
 @pytest.mark.parametrize("width", [1, 5])
-def test_partition_slice(size: shape_type, n_domains: shape_type, width: int):
+def test_partition_slice(size: shape_like, n_domains: shape_like, width: int):
     # combining slicing and partitioning
     x = random_vector(size)
     x_sub = x[width:, width:-width, width:]
@@ -37,7 +37,7 @@ def test_partition_slice(size: shape_type, n_domains: shape_type, width: int):
 
 
 @pytest.mark.parametrize("n_domains", [(0, 0, 0), (4, 3, 3)])
-def test_partition_with_invalid_input(n_domains: shape_type):
+def test_partition_with_invalid_input(n_domains: shape_like):
     array = random_vector((3, 3, 3))
     with pytest.raises(ValueError):
         partition(array, n_domains)

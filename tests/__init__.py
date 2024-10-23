@@ -4,7 +4,8 @@ import numpy as np
 from scipy.special import exp1
 from wavesim.domain import Domain
 
-from wavesim.array import array_like, Array, shape_type
+from wavesim.array import array_like, Array
+from wavesim.index_utils import shape_like
 from wavesim.numpyarray import NumpyArray
 from wavesim.functions import subtract, clone
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
@@ -12,7 +13,7 @@ from wavesim.iteration import forward, preconditioned_operator, preconditioner, 
 all = np.all
 
 
-def random_vector(shape: shape_type) -> Array:
+def random_vector(shape: shape_like) -> Array:
     """Construct a random vector for testing operators"""
     scale = np.sqrt(0.5)
     return NumpyArray(
@@ -20,7 +21,7 @@ def random_vector(shape: shape_type) -> Array:
     )
 
 
-def random_permittivity(shape: shape_type) -> Array:
+def random_permittivity(shape: shape_like) -> Array:
     """Construct a random permittivity (n^2) between 1 and 4 with a small positive imaginary part"""
     return NumpyArray(
         np.random.uniform(low=1.0, high=4.0, size=shape) + 1.0j * np.random.uniform(low=0.0, high=0.4, size=shape)

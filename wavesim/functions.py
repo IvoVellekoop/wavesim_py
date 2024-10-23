@@ -1,6 +1,7 @@
 from itertools import chain
 
-from wavesim.array import Array, shape_type, ax_, multiply, divide, copy, mix
+from wavesim.array import Array, multiply, divide, copy, mix
+from wavesim.index_utils import ax_, shape_like
 from wavesim.multiarray import BlockArray
 from typing import Iterable, Sequence, SupportsIndex, Union
 import numpy as np
@@ -93,7 +94,7 @@ def combine(x: BlockArray) -> NumpyArray:
     return NumpyArray(x.gather(), copy=False)
 
 
-def partition(x: Array, n_domains: shape_type) -> BlockArray:
+def partition(x: Array, n_domains: shape_like) -> BlockArray:
     """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes.
     Returns the subarrays as a BlockArray.
     """
@@ -155,8 +156,8 @@ def _pad_axis(blocks: Sequence[Array], axis: int, widths: tuple[int, int], mode:
     x = blocks[1]
     if x is None:
         return blocks
-    shape = np.asarray(x.shape)
-    pos = np.asarray(x.pos)
+    shape = np.array(x.shape)
+    pos = np.array(x.pos)
     if widths[0] > 0:
         shape[axis] = widths[0]
         pos[axis] = x.pos[axis] - widths[0]
@@ -164,7 +165,7 @@ def _pad_axis(blocks: Sequence[Array], axis: int, widths: tuple[int, int], mode:
             blocks[0] = zero_like(x, shape=shape, pos=pos)
         else:
             blocks[0] = empty_like(x, shape=shape, pos=pos)
-            copy(x[ax_(axis), None], out=blocks[0])
+            copy(x[ax_(axis), x.pos[axis]], out=blocks[0])
     if widths[1] > 0:
         pos[axis] = x.end_pos[axis]
         shape[axis] = widths[1]

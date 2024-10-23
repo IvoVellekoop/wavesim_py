@@ -4,38 +4,12 @@ import numpy as np
 from typing import Union, Sequence, Optional, SupportsIndex, Iterable
 from abc import ABC, abstractmethod
 
-from numpy._typing import NDArray
-
 from wavesim.dispatcher import Dispatcher, dispatch
+from wavesim.index_utils import Shape, ax_, box, slices_to_pos, pos_to_slices, shape_like
 
 # Define type aliases for better readability
 scalar = Number
 array_like = Union[np.ndarray, scalar]
-shape_type = Sequence[int]
-slice_entry = Union[slice, SupportsIndex]
-
-
-class ax_:
-    """A placeholder for the axis argument in functions that operate along an axis.
-
-    This object can be used in [] indexing to specify the axis along which an operation should be performed.
-    For example:
-
-        a[ax_[3], 5:6]
-
-    is equivalent to:
-
-        a[:, :, :, 5:6, ...]
-    """
-
-    def __init__(self, axis: Union[int, Iterable[int]]):
-        self.axis = tuple(axis) if isinstance(axis, Iterable) else (axis,)
-
-    def generate(self, slices, ndim: int):
-        all_slices = [slice(None) for _ in range(ndim)]
-        for i, a in enumerate(self.axis):
-            all_slices[a] = slices[i]
-        return tuple(all_slices)
 
 
 class Array(ABC):
@@ -53,16 +27,16 @@ class Array(ABC):
     Where one or more of the Array classes is replaced by the specific backend class.
     """
 
-    def __init__(self, /, *, pos: Optional[shape_type], shape: shape_type, dtype: np.dtype):
+    def __init__(self, /, *, pos: Optional[shape_like], shape: shape_like, dtype: np.dtype):
         if pos is None:
             pos = (0,) * len(shape)
         elif len(pos) != len(shape):
             raise ValueError("Position and shape must have the same number of dimensions")
-        self.pos = tuple(pos)
-        self.shape = tuple(shape)
-        self.slices = box(start=pos, stop=np.add(pos, shape))
         self.dtype = dtype
-        self.end_pos = np.add(self.pos, self.shape)  # this is used a lot so we cache it
+        self.pos = Shape(pos)
+        self.shape = Shape(shape)
+        self.end_pos = self.pos + self.shape  # this is used a lot so we cache it
+        self.slices = box(start=pos, stop=self.end_pos)
 
     def __getitem__(self, slices: Union[slice, Sequence[Union[ax_, slice, SupportsIndex]]]) -> "Array":
         """Return a view of the array with the specified slices.
@@ -79,7 +53,7 @@ class Array(ABC):
             IndexError: if the slice is out of bounds
         """
         start, stop = slices_to_pos(slices, self.pos, self.end_pos)
-        if any(np.less(start, self.pos)) or any(np.greater(stop, self.end_pos)) or any(np.less(stop, start)):
+        if any(start < self.pos) or any(stop > self.end_pos) or any(np.less(stop, start)):
             raise IndexError(f"Invalid slice {slices} for array with shape {self.shape} and position {self.pos}")
         relative_slices = pos_to_slices(start - self.pos, stop - self.pos)
         return self._slice(relative_slices)
@@ -148,8 +122,23 @@ class Array(ABC):
         raise NotImplementedError(f"ifft not implemented for {self}")
 
     @abstractmethod
-    def move(self, by: shape_type) -> "Array":
-        """Return a view of the data with the position and shape adjusted by the specified amount"""
+    def move(self, by: shape_like) -> "Array":
+        """Returns a view of the data with the position and shape adjusted by the specified amount
+
+        Args:
+            by: the amount to move the array by
+
+        """
+        ...
+
+    @abstractmethod
+    def transpose(self, axes: Iterable[Optional[int]]) -> "Array":
+        """Returns a view of the data with the axes transposed
+
+        Args:
+            axes: the new order of the axes. Each of the old axes must be present exactly once, with the exception of broadcast axes, which can be removed
+                The axes sequence can include 'None' entries to indicate newly added broadcast axes.
+        """
         ...
 
     def factory(self) -> "Factory":
@@ -193,65 +182,3 @@ def copy(a: Array, out: Array):
     to be defined for each array type."""
     np.broadcast_shapes(a.shape, out.shape)
     copy(a.gather(), out)
-
-
-def box(*, start: shape_type, stop: shape_type) -> tuple[slice, ...]:
-    """Create a tuple of slices that selects a block of an array.
-
-    Args:
-        start: The start position of the block.
-        stop: The end position of the block.
-    """
-    return tuple(slice(f, l) for f, l in zip(start, stop))
-
-
-def _relative_index(index, pos, end_pos) -> int:
-    """Converts Return the start index of a slice, or 0 if the slice is None"""
-    if index < 0:
-        index += end_pos
-    if index < pos or index > end_pos:
-        raise IndexError(f"Index {index} is out of bounds [{pos}, {end_pos}]")
-    return index - pos
-
-
-def slices_to_pos(
-    slices: Union[slice_entry, Iterable[Union[slice_entry, ax_]]], start_pos: shape_type, end_pos: shape_type
-) -> tuple[NDArray[int], NDArray[int]]:
-    """Convert a tuple of slices to start and end position
-
-    This function processes integer indices, slices with positive, negative and None entries, and ax_ objects.
-    """
-    ndim = len(start_pos)
-    if not isinstance(slices, tuple):
-        # convert single slice or index to tuple
-        slices = (slices,)
-    elif isinstance(slices[0], ax_):
-        # if first entry is an ax_ object, generate full slices
-        slices = slices[0].generate(slices[1:], ndim)
-
-    slice_start = np.array(start_pos)
-    slice_stop = np.array(end_pos)
-    for d, s in enumerate(slices):
-        if isinstance(s, slice):
-            if s.step is not None and s.step != 1:
-                raise NotImplementedError("Slices with step != 1 are not supported")
-            slice_start[d] = _process_index(s.start, end_pos=end_pos[d], default=start_pos[d])
-            slice_stop[d] = _process_index(s.stop, end_pos=end_pos[d], default=end_pos[d])
-        else:
-            slice_start[d] = _process_index(s, end_pos=end_pos[d], default=start_pos[d])
-            slice_stop[d] = slice_start[d] + 1
-
-    return slice_start, slice_stop
-
-
-def _process_index(index: Optional[int], end_pos: int, default: int):
-    if index is None:
-        return default
-    if index < 0:
-        return index + end_pos
-    return index
-
-
-def pos_to_slices(start_pos: shape_type, end_pos: shape_type) -> tuple[slice, ...]:
-    """Convert start and end position to slices"""
-    return tuple(slice(s, e) for s, e in zip(start_pos, end_pos))

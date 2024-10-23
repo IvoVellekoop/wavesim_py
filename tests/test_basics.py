@@ -3,11 +3,12 @@ from typing import Optional
 import numpy as np
 import pytest
 
-from wavesim.functions import partition
+from wavesim.functions import partition, empty_like
 from wavesim.helmholtzdomain import HelmholtzDomain, Domain
 from wavesim.numpyarray import NumpyArray
+from wavesim.array import copy
 from wavesim.multiarray import BlockArray
-from . import allclose, random_vector, random_permittivity
+from . import all_close, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
 
@@ -58,8 +59,8 @@ def test_basics(shape: tuple[int, int, int], n_domains: Optional[tuple[int, int,
         assert coordinates_f[0, 0, 0] == 0
 
         if shape[dim] > 1:
-            assert allclose(coordinates.flatten()[1] - coordinates.flatten()[0], domain.pixel_size)
-            assert allclose(
+            assert all_close(coordinates.flatten()[1] - coordinates.flatten()[0], domain.pixel_size)
+            assert all_close(
                 coordinates_f.flatten()[1] - coordinates_f.flatten()[0],
                 2.0 * np.pi / (shape[dim] * domain.pixel_size),
             )
@@ -68,7 +69,7 @@ def test_basics(shape: tuple[int, int, int], n_domains: Optional[tuple[int, int,
     # mainly, this tests if the partitioning and composition works correctly
     x = np.random.uniform(shape)
     ax = domain.allocate(x)
-    assert allclose(x, ax)
+    assert all_close(x, ax)
 
 
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])
@@ -91,16 +92,17 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
 
     # assert that (L+1) (L+1)^-1 x = x
     x_orig = random_vector(n_size)
-    x = x_orig.copy()
+    x = empty_like(x_orig)
+    copy(x_orig, x)
     domain.propagator(x, out=x)
     domain.inverse_propagator(x, out=x)
-    assert allclose(x, x_orig)
+    assert all_close(x, x_orig)
 
     # also assert that (L+1)^-1 (L+1) x = x, use different slots for input and output
     y = domain.allocate()
     domain.inverse_propagator(x, out=y)
     domain.propagator(y, out=y)
-    assert allclose(y, x_orig)
+    assert all_close(y, x_orig)
 
     # for the non-decomposed case, test if the propagator gives the correct value
     if n_domains is None:
@@ -124,7 +126,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
         correct_result = (1.0 + domain.scale * (laplace_kernel + domain.shift)) * plane_wave  # L+1 =  scale·(-∇²) + 1.
         # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
         # the Fourier-space kernel
-        assert allclose(result, correct_result, rtol=0.01)
+        assert all_close(result, correct_result, rtol=0.01)
 
 
 def test_basic_wrapping():
@@ -138,7 +140,7 @@ def test_basic_wrapping():
     n_domains = (2, 1, 1)
     n_boundary = 2
     source = NumpyArray(1, pos=(shape[0] - 1 // 2, 0, 0), shape=(1, 1, 1))
-    permittivity = BlockArray(1, n_blocks=n_domains)
+    permittivity = partition(NumpyArray(1, shape=shape), n_domains)
     domain = MultiDomain(
         permittivity=permittivity,
         n_boundary=n_boundary,
@@ -155,7 +157,7 @@ def test_basic_wrapping():
     right = x.blocks[1, 0, 0].gather()
     total = x.gather()
 
-    assert allclose(np.concat([left.to(domain.device), right.to(domain.device)]), total)
+    assert all_close(np.concat([left.to(domain.device), right.to(domain.device)]), total)
     assert np.all(right == 0.0)
     assert np.all(left[:-2] == 0.0)
     assert left[-1] == 1.0
@@ -188,7 +190,7 @@ def test_basic_wrapping():
     # of the left domain should be non-zero (wrapping correction)
     # and the first n_boundary elements of the right domain should be non-zero
     total2 = y.gather()
-    assert allclose(total2.real[0:n_boundary], -total2.real[shape[0] // 2 : shape[0] // 2 + n_boundary])
+    assert all_close(total2.real[0:n_boundary], -total2.real[shape[0] // 2 : shape[0] // 2 + n_boundary])
 
 
 def test_wrapped_propagator():
@@ -224,4 +226,4 @@ def test_wrapped_propagator():
     # first non-compensated point
     pos = domain_multi.domains[0].shape[0] - n_boundary - 1
     atol = x[0][pos, 0, 0].abs().item()
-    assert allclose(x[0], x[1], atol=atol)
+    assert all_close(x[0], x[1], atol=atol)

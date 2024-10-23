@@ -28,7 +28,7 @@ class _MultiArray(Array, ABC):
     def _check_blocks(self, new_blocks: Iterable[Array]) -> NDArray[Array]:
         """Checks if any new blocks in the MultiArray are valid
 
-        The blocks in the multiarray may change when the multiarray is used as an output.
+        The blocks in the MultiArray may change when the multiarray is used as an output.
         After before each change, this method is called to verify that the new blocks are valid.
 
         """
@@ -71,8 +71,6 @@ class BlockArray(_MultiArray):
     """An array consisting of multiple sub-arrays.
 
     The sub-arrays must be non-overlapping and cover the entire array.
-    Different MultiArrays can be combines through addition, multiplication, etc, only if their sub-arrays have the same size.
-    Used for domain decomposition.
     """
 
     def __init__(self, x: Union[Array, NDArray[Array]], /, *, boundaries: Sequence[Sequence[int]]):
@@ -148,15 +146,13 @@ class BlockArray(_MultiArray):
         real_axes = list(axes[axes != Shape.broadcast])
         new_axes = tuple(np.nonzero(axes == Shape.broadcast)[0])
         d = np.expand_dims(transposed_blocks.transpose(real_axes), new_axes)
-        #        p = [self.pos[a] if a != Shape.broadcast else Shape.broadcast for a in axes]
-        #        s = [self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in axes]
         b = [self.boundaries[a] if a != Shape.broadcast else (0, Shape.broadcast) for a in axes]
 
         return BlockArray(d, boundaries=b)
 
     @staticmethod
     def simplified(blocks: NDArray[Array], /, *, boundaries: Sequence[Sequence[int]]) -> Array:
-        """Construct a BlockArray from an np.ndarray of sub-blocks.
+        """Construct a BlockArray from a np.ndarray of sub-blocks.
         If the sequence contains only one block, returns that block.
         If the sequence contains no blocks, returns None.
         """
@@ -165,11 +161,11 @@ class BlockArray(_MultiArray):
         if block_count == 0:
             raise IndexError("No blocks overlap with the slices")
         if block_count == 1:
-            return b.blocks.flat[0]
+            return b.blocks[(0,) * b.blocks.ndim]  # noqa  Return type is not derived correctly
         return b
 
 
-def intersect_slices(a: Sequence[slice], b: Sequence[slice]) -> Optional[list[slice, ...]]:
+def intersect_slices(a: Sequence[slice], b: Sequence[slice]) -> Optional[list[slice]]:
     """Compute the intersection of two sets of slices.
 
     Returns:

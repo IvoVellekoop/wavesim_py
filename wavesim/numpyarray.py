@@ -32,8 +32,8 @@ class NumpyArray(Array):
         if data is None or np.isscalar(data):
             if shape is None:
                 raise ValueError("Shape must be specified for scalar data")
-            nshape = np.ma.filled(shape, 1)  # treat broadcast dimensions as 1
-            self.d = np.empty(nshape, dtype=dtype) if data is None else np.full(nshape, data, dtype=dtype)
+            np_shape = np.ma.filled(shape, 1)  # treat broadcast dimensions as 1
+            self.d = np.empty(np_shape, dtype=dtype) if data is None else np.full(np_shape, data, dtype=dtype)
         else:
             self.d = np.array(data, dtype=dtype) if copy else data
             if shape is None:
@@ -158,6 +158,6 @@ if __name__ == "__main__":
     code = list(_numpy_scale.inspect_llvm().values())[0]
     asm = list(_numpy_scale.inspect_asm().values())[0]
     print(f"Using vectorized fused multiply-add:{'vfmadd' in asm}")
-    print(f"Using inccurate reciprocal:{'rcp' in asm}")
-    print(f"Using inccurate reciprocal square root:{'rsqrt' in asm}")
+    print(f"Using inaccurate reciprocal:{'rcp' in asm}")
+    print(f"Using inaccurate reciprocal square root:{'rsqrt' in asm}")
     pass

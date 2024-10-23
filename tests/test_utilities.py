@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from wavesim.functions import partition, combine, edges, pad
-from . import allclose
+from . import all_close
 from . import random_vector
 from wavesim.index_utils import shape_like
 
@@ -16,7 +16,7 @@ def test_partition_combine(size: shape_like, n_domains: shape_like):
 
     partitions = partition(x, n_domains)
     combined = combine(partitions)
-    assert allclose(combined, x)
+    assert all_close(combined, x)
     assert partitions.blocks.shape == n_domains
 
 
@@ -33,7 +33,7 @@ def test_partition_slice(size: shape_like, n_domains: shape_like, width: int):
 
     partitions_sub2 = partition(x, n_domains)[width:, width:-width, width:]
     assert partitions_sub2.shape == x_sub.shape
-    assert allclose(partitions_sub1, partitions_sub2)
+    assert all_close(partitions_sub1, partitions_sub2)
 
 
 @pytest.mark.parametrize("n_domains", [(0, 0, 0), (4, 3, 3)])
@@ -49,8 +49,8 @@ def test_edges():
     edges_ = edges(x, widths)
     for d, width in enumerate(widths):
         zero_slices = (slice(None),) * d
-        assert allclose(edges_[2 * d], x[(*zero_slices, np.s_[: width[0]])])
-        assert allclose(edges_[2 * d + 1], x[(*zero_slices, np.s_[-width[1] :])])
+        assert all_close(edges_[2 * d], x[(*zero_slices, np.s_[: width[0]])])
+        assert all_close(edges_[2 * d + 1], x[(*zero_slices, np.s_[-width[1] :])])
 
 
 def test_pad():

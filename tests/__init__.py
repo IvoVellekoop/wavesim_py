@@ -10,14 +10,12 @@ from wavesim.numpyarray import NumpyArray
 from wavesim.functions import subtract, clone
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
 
-all = np.all
-
 
 def random_vector(shape: shape_like) -> Array:
     """Construct a random vector for testing operators"""
     scale = np.sqrt(0.5)
     return NumpyArray(
-        np.random.normal(loc=0, scale=scale, size=shape) + 1.0j * np.random.normal(loc=0, scale=scale, size=shape)
+        np.random.normal(loc=0.0, scale=scale, size=shape) + 1.0j * np.random.normal(loc=0, scale=scale, size=shape)
     )
 
 
@@ -28,7 +26,7 @@ def random_permittivity(shape: shape_like) -> Array:
     )
 
 
-def allclose(a: Union[Array, array_like], b: Union[Array, array_like], rtol=0.0, atol=0.0, ulptol=100):
+def all_close(a: Union[Array, array_like], b: Union[Array, array_like], rtol=0.0, atol=0.0, ulptol=100):
     """Check if two tensors are close to each other.
 
     Condition: |a-b| <= atol + rtol * maximum(|b|,|a|) + ulptol * ulp
@@ -53,7 +51,7 @@ def allclose(a: Union[Array, array_like], b: Union[Array, array_like], rtol=0.0,
 
 
 def _eps(a: np.ndarray) -> float:
-    """Returns the epsilon (machine precision error) for the data type of a"""
+    """Returns the epsilon (machine precision error) for the data type of `a`"""
     try:
         return float(np.finfo(a.dtype).eps)
     except ValueError:

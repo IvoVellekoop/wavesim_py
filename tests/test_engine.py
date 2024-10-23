@@ -8,7 +8,7 @@ from wavesim.multiarray import BlockArray, SparseArray
 from wavesim.array import scale, mix, multiply, copy
 from wavesim.functions import add, subtract, convolve, deconvolve, partition
 from wavesim.numpyarray import NumpyArray
-from . import random_vector, allclose
+from . import random_vector, all_close
 
 shape = (3, 4, 5)
 x = random_vector(shape).gather()
@@ -73,7 +73,7 @@ def test_set_with_array(engine, case):
 
     copy(new_data, original)
     odata = original.gather()
-    assert allclose(odata, new_data)
+    assert all_close(odata, new_data)
     assert original.dtype == original_dtype == odata.dtype
     assert original.shape == original_shape == odata.shape
 
@@ -85,13 +85,13 @@ def test_allocate(engine):
     ax = engine(x)
     assert ax.shape == x.shape
     assert ax.pos == (0, 0, 0)
-    assert allclose(x, ax)
+    assert all_close(x, ax)
 
     # assign with constant value
     ax = engine(1.0, shape=x.shape)
     assert ax.shape == x.shape
     assert ax.pos == (0, 0, 0)
-    assert allclose(1.0, ax)
+    assert all_close(1.0, ax)
 
     with pytest.raises(ValueError):
         engine(1.0, pos=(0, 0, 0))  # missing shape
@@ -105,35 +105,35 @@ def test_allocate(engine):
     ax = engine(x, shape=x.shape, pos=(1, 2, 3))
     assert ax.shape == x.shape
     assert ax.pos == (1, 2, 3)
-    assert allclose(x, ax)
+    assert all_close(x, ax)
 
 
 def test_mutable(engine):
     """Tests if the array is mutable"""
     ax = engine(x)
     ax[0] = -1
-    assert allclose(ax.gather()[0], -1)
+    assert all_close(ax.gather()[0], -1)
 
 
 def test_add(xyz):
     """Tests adding two arrays"""
     ax, ay, az = xyz
     add(ax, ay, out=az)
-    assert allclose(x + y, az)
+    assert all_close(x + y, az)
 
 
 def test_subtract(xyz):
     """Tests subtracting two arrays"""
     ax, ay, az = xyz
     subtract(ax, ay, out=az)
-    assert allclose(x - y, az)
+    assert all_close(x - y, az)
 
 
 def test_multiply(xyz):
     """Tests pointwise multiplication of two arrays"""
     ax, ay, az = xyz
     multiply(ax, ay, out=az)
-    assert allclose(x * y, az)
+    assert all_close(x * y, az)
 
 
 @pytest.mark.parametrize("alpha", [1.0, 0.0, 0.5, -1.0])
@@ -142,14 +142,14 @@ def test_mix(xyz, alpha, beta):
     """Tests mixing two arrays"""
     ax, ay, az = xyz
     mix(alpha, ax, beta, ay, out=az)
-    assert allclose(alpha * x + beta * y, az)
+    assert all_close(alpha * x + beta * y, az)
 
 
 def test_scale(xyz):
     """Tests scaling an array"""
     ax, _, az = xyz
     scale(2.0, ax, offset=3.0, out=az)
-    assert allclose(2.0 * x + 3.0, az)
+    assert all_close(2.0 * x + 3.0, az)
 
 
 def test_convolve(xyz):
@@ -164,7 +164,7 @@ def test_convolve(xyz):
     else:
         convolve(ax, ay, out=az)
         correct = np.fft.ifftn(np.fft.fftn(x) * y)
-        assert allclose(correct, az)
+        assert all_close(correct, az)
 
 
 def test_deconvolve(xyz):
@@ -179,18 +179,18 @@ def test_deconvolve(xyz):
     else:
         deconvolve(ax, ay, out=az)
         correct = np.fft.ifftn(np.fft.fftn(x) / y)
-        assert allclose(correct, az)
+        assert all_close(correct, az)
 
 
 def test_slicing(engine):
     ax = engine(x)
     # basic slicing
-    assert allclose(x, ax)
-    assert allclose(x[1:], ax[1:])
-    assert allclose(x[1:, 2:], ax[1:, 2:])
-    assert allclose(x[1:, 2:, 3:], ax[1:, 2:, 3:])
-    assert allclose(x[1:, 2:, 3:4], ax[1:, 2:, 3:4])
-    assert allclose(x[:, :2], ax[:, :2])
+    assert all_close(x, ax)
+    assert all_close(x[1:], ax[1:])
+    assert all_close(x[1:, 2:], ax[1:, 2:])
+    assert all_close(x[1:, 2:, 3:], ax[1:, 2:, 3:])
+    assert all_close(x[1:, 2:, 3:4], ax[1:, 2:, 3:4])
+    assert all_close(x[:, :2], ax[:, :2])
     # assert allclose(x[1:, 2:, ::2], ax[1:, 2:, ::2])
     # assert allclose(x[1:2, 2:3, 3:4:5], ax[1:2, 2:3, 3:4:5])
     # assert allclose(x[1:2:3, 2:3:4, 3:4:5], ax[1:2:3, 2:3:4, 3:4:5])
@@ -198,7 +198,7 @@ def test_slicing(engine):
 
     # test if slices are writable
     ax[1:, 1:2] = -2
-    assert allclose(ax[1:, 1:2], -2)
+    assert all_close(ax[1:, 1:2], -2)
 
     # todo: add tests for arrays with position
 
@@ -210,13 +210,13 @@ def test_transpose(engine, splitter):
     axes = [1, 0, 2]
     ax = splitter(engine(array, pos=pos))
     ax_t = ax.transpose(axes=axes)
-    assert allclose(ax_t.gather(), array.transpose(axes))
+    assert all_close(ax_t.gather(), array.transpose(axes))
     assert ax_t.pos == pos[axes]
 
     # test adding broadcast axes during the transpose
     axes2 = [1, Shape.broadcast, 0, Shape.broadcast, 2]
     ax_t2 = ax.transpose(axes=axes2)
-    assert allclose(ax_t2.gather(), np.expand_dims(array.transpose(axes), (1, 3)))
+    assert all_close(ax_t2.gather(), np.expand_dims(array.transpose(axes), (1, 3)))
 
 
 def test_sparse(engine):
@@ -228,15 +228,15 @@ def test_sparse(engine):
     sparse = SparseArray((a1, a2), shape=(4, 8))
     sg = sparse.gather()
     assert sg.shape == (4, 8)
-    assert allclose(sg[0:2, 5:8], a1)
-    assert allclose(sg[3, 5:7], a2)
+    assert all_close(sg[0:2, 5:8], a1)
+    assert all_close(sg[3, 5:7], a2)
 
     s3 = SparseArray((a3,), shape=(4, 8))
     add(sparse, s3, out=sparse)
     sg = sparse.gather()
-    assert allclose(sg[0:2, 5:8], a1)
-    assert allclose(sg[3, 5:7], a2)
-    assert allclose(sg[0, 0], 6)
+    assert all_close(sg[0:2, 5:8], a1)
+    assert all_close(sg[3, 5:7], a2)
+    assert all_close(sg[0, 0], 6)
 
     with pytest.raises(IndexError):
-        SparseArray((aout), shape=(4, 8))
+        SparseArray((aout,), shape=(4, 8))

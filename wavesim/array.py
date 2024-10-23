@@ -43,11 +43,7 @@ class Array(ABC):
 
         Args:
             slices: tuple of slices for each dimension. These slices are in *absolute* positions.
-                For example, a value of 0 will lie outside of the array if the array has a pos > 0.
                 Negative numbers are counted from the end of the array, which is located at pos+shape.
-                starting points of None are treated as pos, and end points of None are treated as pos+shape.
-                If part of the slice is out of bounds of the array, the slice is adjusted so that it fits. This means that the size of the returned array
-                need not match the slice length and may even be zero.
 
         Raises:
             IndexError: if the slice is out of bounds
@@ -137,7 +133,7 @@ class Array(ABC):
 
         Args:
             axes: selection of the axes from the source (self).
-                Each of the old axes must be present exactly once, with the exception of broadcast axes, which can be removed
+                Each of the old axes must be present exactly once, except for broadcast axes, which can be removed
                 The axes sequence can include 'Shape.broadcast' entries to indicate newly added broadcast axes.
 
         Example:

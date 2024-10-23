@@ -3,7 +3,7 @@ import pytest
 
 from wavesim.helmholtzdomain import HelmholtzDomain
 from tests import domain_operator, full_matrix
-from . import random_vector, random_permittivity, allclose
+from . import random_vector, random_permittivity, all_close
 from wavesim.functions import add, subtract, partition, clone
 from wavesim.array import Array, scale
 
@@ -61,26 +61,26 @@ def test_operators(params):
     L1x = L1(x)
     Bx = B(x)
     # original should remain unchanged, except that the data type is changed from complex128 to complex64
-    assert allclose(x, x_orig)
-    assert allclose(domain.scale * Ax.gather(), L1x.gather() - Bx.gather())
+    assert all_close(x, x_orig)
+    assert all_close(domain.scale * Ax.gather(), L1x.gather() - Bx.gather())
 
     Γ = domain_operator(domain, "preconditioner")
     ΓA = domain_operator(domain, "preconditioned_operator")
     ΓAx = ΓA(x)
-    assert allclose(ΓAx, Γ(Ax))
+    assert all_close(ΓAx, Γ(Ax))
 
     α = 0.1
     b = random_vector(domain.shape)
     Γb = Γ(b)
     M = domain_operator(domain, "richardson", source=b, alpha=α)
-    assert allclose(M(0), α * Γb.gather())
+    assert all_close(M(0), α * Γb.gather())
 
     # compute Richardson iteration x + α(Γb - ΓAx)
     residual = domain.allocate()
     subtract(Γb, ΓAx, out=residual)
     scale(α, residual, offset=0.0, out=residual)
     add(x, residual, out=residual)
-    assert allclose(M(x), residual)  # x.to(residual.device) + α * residual)
+    assert all_close(M(x), residual)  # x.to(residual.device) + α * residual)
 
 
 @pytest.mark.parametrize("params", parameters)

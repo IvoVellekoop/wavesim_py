@@ -72,7 +72,7 @@ def split(x: Array, *, axis: int, positions: Iterable[int]) -> BlockArray:
         BlockArray array containing the parts of ``a`` as blocks.
         The ``blocks`` attribute will be a have the same number of dimensions
         as the original array, with all axes having size 1, except for the specified axis. The length of that
-        axis depends on the number of parts in the splitted array, which ranges from 0 to len(positions)+1.
+        axis depends on the number of parts in the split array, which ranges from 0 to len(positions)+1.
     """
     parts = []
     start = x.pos[axis]

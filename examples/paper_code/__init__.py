@@ -115,7 +115,7 @@ def sim_3d_random(filename, sim_size, n_domains, n_boundary=8, full_residuals=Fa
 
         # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
         n, boundary_array = add_absorbing_boundaries(
-            (n**2), boundary_widths
+            (n**2), boundary_widths, strength=1.0
         )  # permittivity is n², but uses the same variable n
 
         print(f"Size of n: {n_size}")
@@ -133,7 +133,6 @@ def sim_3d_random(filename, sim_size, n_domains, n_boundary=8, full_residuals=Fa
                 wavelength=wavelength,
                 pixel_size=pixel_size,
                 boundary_width=n_boundary,
-                device=device,
             )
             n_domains = (1, 1, 1)
         else:

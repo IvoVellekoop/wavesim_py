@@ -2,14 +2,15 @@ import pytest
 
 import numpy as np
 
+from wavesim.functions import add
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multiarray import SparseArray
 from wavesim.iteration import preconditioned_iteration, preconditioner, run_algorithm
-from wavesim.array import Array, scale
+from wavesim.array import Array, scale, inner_product, copy
 from tests import domain_operator, relative_error, analytical_solution
 from wavesim.numpyarray import NumpyArray
 from wavesim.utilities import add_absorbing_boundaries
-from . import random_vector, allclose, random_permittivity
+from . import random_vector, all_close, random_permittivity
 from matplotlib import pyplot as plt
 
 """Tests to compare the result of Wavesim to analytical results"""
@@ -47,23 +48,23 @@ def test_no_propagation():
     k2 = (2 * np.pi / domain.wavelength) ** 2 * permittivity.gather()  # -(2 π n / λ)²
     B = 1.0 - (k2 - domain.shift) * domain.scale
     alpha = 0.75
-    assert allclose(domain_operator(domain, "inverse_propagator")(x), xg * L1)
-    assert allclose(domain_operator(domain, "propagator")(x), xg / L1)
-    assert allclose(domain_operator(domain, "medium")(x), B * xg)
+    assert all_close(domain_operator(domain, "inverse_propagator")(x), xg * L1)
+    assert all_close(domain_operator(domain, "propagator")(x), xg / L1)
+    assert all_close(domain_operator(domain, "medium")(x), B * xg)
     y = domain_operator(domain, "forward")(x)
-    assert allclose(y, k2 * xg)
+    assert all_close(y, k2 * xg)
     M = domain_operator(domain, "richardson", alpha=alpha, source=y)
-    assert allclose(M(0), (domain.scale * alpha / L1) * B * y.gather())
+    assert all_close(M(0), (domain.scale * alpha / L1) * B * y.gather())
 
     # invert the system, first by manually performing the richardson iteration
     x_wavesim = 0
     for _ in range(500):
         x_wavesim = M(x_wavesim)
-    assert allclose(x_wavesim, x)
+    assert all_close(x_wavesim, x)
 
     # now use the run_algorithm function to do the same
     x_wavesim = run_algorithm(domain, y, threshold=1.0e-16)[0]
-    assert allclose(x_wavesim, x)
+    assert all_close(x_wavesim, x)
 
 
 @pytest.mark.parametrize("shape", [[32, 1, 1], [7, 15, 1], [13, 25, 46]])
@@ -79,7 +80,7 @@ def test_residual(shape, boundary_widths: tuple[int, int, int]):
 
     # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
     permittivity = add_absorbing_boundaries(
-        permittivity, boundary_widths
+        permittivity, boundary_widths, strength=1.0
     )  # permittivity is n², but uses the same variable n
 
     # construct a simulation
@@ -98,7 +99,7 @@ def test_residual(shape, boundary_widths: tuple[int, int, int]):
     init_norm = inner_product(x, x)  # inverse of initial norm, 1 / norm([x])
     copy(0, x)  # Clear [x]
 
-    residual_norm = preconditioned_iteration(domain, x, x, out=out, alpha=0.75, compute_norm2=True)
+    residual_norm = preconditioned_iteration(domain, x, out=out, tmp=out, alpha=0.75, compute_norm2=True, source=source)
 
     assert np.allclose(residual_norm, init_norm)
 
@@ -138,4 +139,4 @@ def test_1d_analytical(n_domains, periodic):
     print(f"Relative error: {re:.2e}")
 
     assert re <= 1.0e-3, f"Relative error: {re:.2e}"
-    assert allclose(u_computed, u_ref, atol=1.0e-3, rtol=1.0e-3)
+    assert all_close(u_computed, u_ref, atol=1.0e-3, rtol=1.0e-3)

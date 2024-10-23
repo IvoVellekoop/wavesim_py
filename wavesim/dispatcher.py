@@ -3,15 +3,13 @@ from typing import Callable, get_type_hints
 
 class Dispatcher:
     """
-    Helpere class to define a series of multiple dispatch functions (``_mix``, ``_multiply``, etc)
+    Helpere class to define a series of multiple dispatch functions (``_mix``, ``_multiply``, etc.)
     on the Array object.
 
     Attributes:
         functions (dict): A dictionary to store functions with their type signatures.
         symmetry (tuple): A tuple to store symmetrical permutations of arguments
     """
-
-    _dispatchers = {}
 
     def __init__(self, function_name: str, symmetry=()):
         """
@@ -28,9 +26,9 @@ class Dispatcher:
         """
         self.functions = {}
         self.symmetry = symmetry
-        if function_name in Dispatcher._dispatchers:
+        if function_name in _dispatchers:
             raise KeyError(f"A dispatcher for  '{function_name}' already exists.")
-        Dispatcher._dispatchers[function_name] = self
+        _dispatchers[function_name] = self
 
     def register(self, func: Callable):
         """
@@ -129,8 +127,11 @@ def dispatch(func: Callable) -> Dispatcher:
     will take care of calling the correct function under the hood.
     """
     try:
-        dispatcher = Dispatcher._dispatchers[func.__name__]
+        dispatcher = _dispatchers[func.__name__]
     except KeyError:
         dispatcher = Dispatcher(func.__name__)
     dispatcher.register(func)
     return dispatcher
+
+
+_dispatchers = {}

@@ -13,6 +13,7 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
 
     Args:
         permittivity: The permittivity array
+        strength: Strength of the absorbing boundaries. This is the largest imaginary part of the curve that is added to the permittivity
         boundary_widths: Width of the absorbing boundaries as a tuple of tuples (boundary_left, boundary_right) for each dimension, or a scalar to indicate all boundaries have the same width
 
     """
@@ -23,8 +24,8 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
         np.full((ndim, 2), boundary_widths) if np.isscalar(boundary_widths) else np.asarray(boundary_widths)
     )
 
-    # pad the permitivity array (repeating the values at the edges)
-    # then add a linear-ramp absorption provile to each of the boundaries
+    # pad the permittivity array (repeating the values at the edges)
+    # then add a linear-ramp absorption profile to each of the boundaries
     # todo: move to domain again?
     permittivity = pad(permittivity, boundary_widths, mode="edge", block_array=True)
     boundaries = edges(permittivity, boundary_widths)

@@ -171,7 +171,6 @@ cython_debug/
 *.ipynb
 *.json
 *.mp4
-*.pdf
 *.png
 *.sh
 .vscode

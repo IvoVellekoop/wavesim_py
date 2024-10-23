@@ -3,7 +3,7 @@ from typing import Iterable, Union, Optional, SupportsIndex, Sequence
 import numpy as np
 from numpy._typing import NDArray
 
-shape_like = Iterable[SupportsIndex]
+shape_like = Sequence[int]
 slice_entry = Union[slice, SupportsIndex]
 
 
@@ -32,7 +32,7 @@ class Shape(np.ma.MaskedArray):
         return str(self)
 
     def writable_from_np(self, other: shape_like) -> bool:
-        """Check if an Array of shape `self` can be written to from an np.ndarray of shape `other`
+        """Check if an Array of shape `self` can be written to from a np.ndarray of shape `other`
 
         Returns true if all elements:
          - are equal or

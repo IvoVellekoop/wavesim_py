@@ -2,6 +2,8 @@
 
 import numpy as np
 import pytest
+
+from wavesim.index_utils import Shape
 from wavesim.multiarray import BlockArray, SparseArray
 from wavesim.array import scale, mix, multiply, copy
 from wavesim.functions import add, subtract, convolve, deconvolve, partition
@@ -199,6 +201,22 @@ def test_slicing(engine):
     assert allclose(ax[1:, 1:2], -2)
 
     # todo: add tests for arrays with position
+
+
+def test_transpose(engine, splitter):
+    # test standard transpose
+    array = np.random.uniform(size=(3, 4, 5))
+    pos = np.array((0, 5, 7))
+    axes = [1, 0, 2]
+    ax = engine(array, pos=pos)
+    ax_t = ax.transpose(axes=axes)
+    assert allclose(ax_t.gather(), array.transpose(axes))
+    assert ax_t.pos == pos[axes]
+
+    # test adding broadcast axes during the transpose
+    axes2 = [1, Shape.broadcast, 0, Shape.broadcast, 2]
+    ax_t2 = ax.transpose(axes=axes2)
+    assert allclose(ax_t2.gather(), np.expand_dims(array.transpose(axes), (1, 3)))
 
 
 def test_sparse(engine):

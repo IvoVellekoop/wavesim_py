@@ -7,19 +7,18 @@ shape_like = Sequence[SupportsIndex]
 slice_entry = Union[slice, SupportsIndex]
 
 
-class Shape(np.ndarray):
+class Shape(np.ma.MaskedArray):
     """A type for array shapes
 
     This type is used to represent the shape of an array. It is a subclass of np.ndarray, so it can be used in the same way as a numpy array.
     """
 
-    _max_int = np.iinfo(np.int64).max
+    broadcast = np.iinfo(np.int64).max  # special value to indicate broadcasting along this axis
 
     def __new__(cls, data: Iterable[int]):
         """Create a shape object from a sequence of integers"""
-        obj = np.ma.masked_equal(
-            [Shape._max_int if (d is None or np.ma.is_masked(d)) else d for d in data], value=Shape._max_int
-        )
+        data = np.array(data, dtype=int)
+        obj = np.ma.masked_equal(data, value=Shape.broadcast, copy=False)
         obj.set_fill_value(1)
         obj.setflags(write=False)
         return obj.view(cls)
@@ -39,7 +38,7 @@ class Shape(np.ndarray):
          - are equal or
          - are 1 in `other`
         """
-        return all(super().__eq__(other) | (other == 1))
+        return all(s == o or o == 1 for s, o in zip(self, other))
 
     def writable_to(self, other: shape_like) -> bool:
         """Check if an Array or np.ndarray of shape `other` can be written to an Array of shape `self`

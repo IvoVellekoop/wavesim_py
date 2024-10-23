@@ -5,7 +5,7 @@ import numpy as np
 from scipy import fft
 
 from .array import array_like, scalar, Array, dispatch
-from wavesim.index_utils import shape_like
+from wavesim.index_utils import shape_like, Shape
 
 
 class NumpyArray(Array):
@@ -39,7 +39,7 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else data
             if shape is None:
                 shape = self.d.shape
-            elif tuple(map(int, shape)) != self.d.shape:
+            elif not Shape(shape).writable_from_np(self.d.shape):
                 raise ValueError(f"Expected shape {shape}, got {data.shape}")
         super().__init__(pos=pos, shape=shape, dtype=self.d.dtype)
 
@@ -54,19 +54,14 @@ class NumpyArray(Array):
     def move(self, by: shape_like) -> Array:
         return NumpyArray(self.d, pos=np.add(self.pos, by), copy=False)
 
-    def transpose(self, axes: Sequence[Optional[int]] = None) -> Array:
+    def transpose(self, axes: Sequence[int] = None) -> Array:
         # transpose the non-broadcast axes
-        real_axes = [a for a in axes if a is not None]
-        d = self.d.transpose(real_axes)
-        p = list(self.pos)
-        s = list(self.shape)
-
-        # insert broadcast axes
-        for i, a in enumerate(axes):
-            if a is None:
-                d = np.expand_dims(d, i)
-                s.insert(i, broadcast)
-                p.insert(i, 0)
+        axes = np.asarray(axes)
+        real_axes = list(axes[axes != Shape.broadcast])
+        new_axes = tuple(np.nonzero(axes == Shape.broadcast)[0])
+        d = np.expand_dims(self.d.transpose(real_axes), new_axes)
+        p = [self.pos[a] if a != Shape.broadcast else Shape.broadcast for a in axes]
+        s = [self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in axes]
 
         return NumpyArray(d, pos=p, shape=s, copy=False)
 

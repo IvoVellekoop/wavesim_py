@@ -3,7 +3,7 @@ from typing import Iterable, Union, Optional, SupportsIndex, Sequence
 import numpy as np
 from numpy._typing import NDArray
 
-shape_like = Sequence[SupportsIndex]
+shape_like = Iterable[SupportsIndex]
 slice_entry = Union[slice, SupportsIndex]
 
 
@@ -15,10 +15,10 @@ class Shape(np.ma.MaskedArray):
 
     broadcast = np.iinfo(np.int64).max  # special value to indicate broadcasting along this axis
 
-    def __new__(cls, data: Iterable[int]):
+    def __new__(cls, data: shape_like):
         """Create a shape object from a sequence of integers"""
-        data = np.array(data, dtype=int)
-        obj = np.ma.masked_equal(data, value=Shape.broadcast, copy=False)
+        data = [int(d) if not np.ma.is_masked(d) else Shape.broadcast for d in data]
+        obj = np.ma.masked_values(data, value=Shape.broadcast)
         obj.set_fill_value(1)
         obj.setflags(write=False)
         return obj.view(cls)
@@ -73,19 +73,9 @@ class ax_:  # noqa. A special class name is ok for this special class
         return tuple(all_slices)
 
 
-def box(*, start: shape_like, stop: Optional[shape_like]) -> tuple[slice, ...]:
-    """Create a tuple of slices that selects a block of an array.
-
-    Args:
-        start: The start position of the block.
-        stop: The end position of the block.
-    """
-    return tuple(slice(f, l) for f, l in zip(start, stop))
-
-
 def slices_to_pos(
-    slices: Union[slice_entry, Iterable[Union[slice_entry, ax_]]], start_pos: shape_like, end_pos: shape_like
-) -> tuple[NDArray[int], NDArray[int]]:
+    slices: Union[slice_entry, Iterable[Union[slice_entry, ax_]]], start_pos: Shape, end_pos: Shape
+) -> tuple[Shape, Shape]:
     """Convert a tuple of slices to start and end position
 
     This function processes integer indices, slices with positive, negative and None entries, and ax_ objects.
@@ -98,8 +88,8 @@ def slices_to_pos(
         # if first entry is an ax_ object, generate full slices
         slices = slices[0].generate(slices[1:], ndim)
 
-    slice_start = np.array(start_pos)
-    slice_stop = np.array(end_pos)
+    slice_start = np.ma.array(start_pos, copy=True)
+    slice_stop = np.ma.array(end_pos, copy=True)
     for d, s in enumerate(slices):
         if isinstance(s, slice):
             if s.step is not None and s.step != 1:
@@ -113,7 +103,7 @@ def slices_to_pos(
             slice_start[d] = _process_index(s, end_pos=end_pos[d], default=start_pos[d])
             slice_stop[d] = slice_start[d] + 1
 
-    return slice_start, slice_stop
+    return Shape(slice_start), Shape(slice_stop)
 
 
 def _process_index(index: Optional[SupportsIndex], end_pos: SupportsIndex, default: SupportsIndex) -> SupportsIndex:
@@ -124,6 +114,13 @@ def _process_index(index: Optional[SupportsIndex], end_pos: SupportsIndex, defau
     return index
 
 
-def pos_to_slices(start_pos: shape_like, end_pos: shape_like) -> tuple[slice, ...]:
-    """Convert start and end position to slices"""
-    return tuple(slice(s, e) for s, e in zip(start_pos, end_pos))
+def box(start: shape_like, stop: shape_like) -> tuple[slice, ...]:
+    """Create a tuple of slices that selects a block of an array.
+
+    Args:
+        start: The start position of the block.
+        stop: The end position of the block.
+    """
+    return tuple(
+        slice(f, l) if not (np.ma.is_masked(f) or np.ma.is_masked(l)) else slice(0, 1) for f, l in zip(start, stop)
+    )

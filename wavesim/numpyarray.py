@@ -1,4 +1,4 @@
-from typing import Optional, Sequence
+from typing import Optional, Sequence, Iterable
 from numba import njit
 
 import numpy as np
@@ -29,12 +29,11 @@ class NumpyArray(Array):
             pos: position of the array in the global array
             copy: if True, the data is copied into the new array. If False and the data is in the correct format, the data array is stored directly
         """
-        if data is None:
-            self.d = np.empty(shape, dtype=dtype)
-        elif np.isscalar(data):
+        if data is None or np.isscalar(data):
             if shape is None:
                 raise ValueError("Shape must be specified for scalar data")
-            self.d = np.full(shape, data, dtype=dtype)
+            nshape = np.ma.filled(shape, 1)  # treat broadcast dimensions as 1
+            self.d = np.empty(nshape, dtype=dtype) if data is None else np.full(nshape, data, dtype=dtype)
         else:
             self.d = np.array(data, dtype=dtype) if copy else data
             if shape is None:
@@ -54,7 +53,7 @@ class NumpyArray(Array):
     def move(self, by: shape_like) -> Array:
         return NumpyArray(self.d, pos=np.add(self.pos, by), copy=False)
 
-    def transpose(self, axes: Sequence[int] = None) -> Array:
+    def transpose(self, axes: Iterable[int]) -> Array:
         # transpose the non-broadcast axes
         axes = np.asarray(axes)
         real_axes = list(axes[axes != Shape.broadcast])

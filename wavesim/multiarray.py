@@ -52,7 +52,7 @@ class _MultiArray(Array, ABC):
 
         This is done by adding this array to a numpy zero array.
         """
-        total = NumpyArray(np.zeros(self.shape, self.dtype), pos=self.pos)
+        total = NumpyArray(0, shape=self.shape, pos=self.pos, dtype=self.dtype)
         mix(1.0, self, 1.0, total, total)
         return total.gather()
 
@@ -110,7 +110,7 @@ class BlockArray(_MultiArray):
                 has_block = [0]
             first = np.unravel_index(has_block[0], x.shape)
             last = np.unravel_index(has_block[-1], x.shape)
-            blocks: NDArray[Array] = x[box(start=first, stop=np.add(last, 1))]
+            blocks: NDArray[Array] = x[box(first, np.add(last, 1))]
 
             # adjust start and end points of the boundaries
             pos = x[first].pos
@@ -140,19 +140,17 @@ class BlockArray(_MultiArray):
 
         return BlockArray.simplified(sliced_blocks, boundaries=self.boundaries)  # 0, 2 or more parts
 
-    def transpose(self, axes: Iterable[Optional[int]]) -> "Array":
+    def transpose(self, axes: Iterable[int]) -> Array:
         transposed_blocks = self._transpose_blocks(axes)
 
-        # transpose the block array itself
-        real_axes = [a for a in axes if a is not None]
-        d = transposed_blocks.transpose(real_axes)
-        b = list(self.boundaries)[real_axes]
-
-        # insert broadcast axes
-        for i, a in enumerate(axes):
-            if a is None:
-                d = np.expand_dims(d, i)
-                b.insert(i, None)
+        # transpose the non-broadcast axes
+        axes = np.asarray(axes)
+        real_axes = list(axes[axes != Shape.broadcast])
+        new_axes = tuple(np.nonzero(axes == Shape.broadcast)[0])
+        d = np.expand_dims(transposed_blocks.transpose(real_axes), new_axes)
+        #        p = [self.pos[a] if a != Shape.broadcast else Shape.broadcast for a in axes]
+        #        s = [self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in axes]
+        b = [self.boundaries[a] if a != Shape.broadcast else (0, Shape.broadcast) for a in axes]
 
         return BlockArray(d, boundaries=b)
 
@@ -218,7 +216,7 @@ class SparseArray(_MultiArray):
 
         return SparseArray(new_blocks, shape=self.shape, pos=self.pos + by)
 
-    def transpose(self, axes: Iterable[Optional[int]]) -> Array:
+    def transpose(self, axes: Iterable[int]) -> Array:
         transposed_blocks = self._transpose_blocks(axes)
         pos, shape = self._transpose_pos(axes)
         return SparseArray(transposed_blocks, pos=pos, shape=self.shape)

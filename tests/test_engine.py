@@ -205,10 +205,10 @@ def test_slicing(engine):
 
 def test_transpose(engine, splitter):
     # test standard transpose
-    array = np.random.uniform(size=(3, 4, 5))
+    array = np.random.uniform(size=(12, 14, 35))
     pos = np.array((0, 5, 7))
     axes = [1, 0, 2]
-    ax = engine(array, pos=pos)
+    ax = splitter(engine(array, pos=pos))
     ax_t = ax.transpose(axes=axes)
     assert allclose(ax_t.gather(), array.transpose(axes))
     assert ax_t.pos == pos[axes]

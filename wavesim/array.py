@@ -5,7 +5,7 @@ from typing import Union, Sequence, Optional, SupportsIndex, Iterable
 from abc import ABC, abstractmethod
 
 from wavesim.dispatcher import Dispatcher, dispatch
-from wavesim.index_utils import Shape, ax_, box, slices_to_pos, pos_to_slices, shape_like
+from wavesim.index_utils import Shape, ax_, box, slices_to_pos, shape_like
 
 # Define type aliases for better readability
 scalar = Number
@@ -36,7 +36,7 @@ class Array(ABC):
         self.pos = Shape(pos)
         self.shape = Shape(shape)
         self.end_pos = self.pos + self.shape  # this is used a lot so we cache it
-        self.slices = box(start=pos, stop=self.end_pos)
+        self.slices = box(pos, self.end_pos)
 
     def __getitem__(self, slices: Union[slice, Sequence[Union[ax_, slice, SupportsIndex]]]) -> "Array":
         """Return a view of the array with the specified slices.
@@ -55,7 +55,7 @@ class Array(ABC):
         start, stop = slices_to_pos(slices, self.pos, self.end_pos)
         if any(start < self.pos) or any(stop > self.end_pos) or any(np.less(stop, start)):
             raise IndexError(f"Invalid slice {slices} for array with shape {self.shape} and position {self.pos}")
-        relative_slices = pos_to_slices(start - self.pos, stop - self.pos)
+        relative_slices = box(start - self.pos, stop - self.pos)
         return self._slice(relative_slices)
 
     def intersect(self, slices: Union[slice, Sequence[Union[ax_, slice, SupportsIndex]]]) -> Optional["Array"]:
@@ -65,7 +65,7 @@ class Array(ABC):
         stop = np.clip(stop, self.pos, self.end_pos)
         if any(np.less_equal(stop, start)):
             return None
-        relative_slices = pos_to_slices(start - self.pos, stop - self.pos)
+        relative_slices = box(start - self.pos, stop - self.pos)
         return self._slice(relative_slices)
 
     def __setitem__(self, slices: Sequence[Union[slice, SupportsIndex]], value: Union["Array", array_like]):
@@ -132,12 +132,18 @@ class Array(ABC):
         ...
 
     @abstractmethod
-    def transpose(self, axes: Iterable[Optional[int]]) -> "Array":
+    def transpose(self, axes: Iterable[int]) -> "Array":
         """Returns a view of the data with the axes transposed
 
         Args:
-            axes: the new order of the axes. Each of the old axes must be present exactly once, with the exception of broadcast axes, which can be removed
-                The axes sequence can include 'None' entries to indicate newly added broadcast axes.
+            axes: selection of the axes from the source (self).
+                Each of the old axes must be present exactly once, with the exception of broadcast axes, which can be removed
+                The axes sequence can include 'Shape.broadcast' entries to indicate newly added broadcast axes.
+
+        Example:
+                xb = x.transpose((Shape.broadcast, Shape.broadcast, 0, Shape.broadcast))   # transpose a 1-D array to an array with shape (∞, ∞, N, ∞). axis 0 -> 2
+                xt = xb.transpose((2,)) # transform back to 1d array
+                y.transpose((1,0))      # transpose a 2-D array (swapping axes). axis 1 -> 0, axis 0 -> 1
         """
         ...
 

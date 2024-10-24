@@ -6,12 +6,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .array import scalar, Array, dispatch
-from .index_utils import Shape, box, shape_like
+from .index_utils import Shape, box, shape_like, indexing_type
 from .numpyarray import NumpyArray
 
 
 class _MultiArray(Array, ABC):
-    def __init__(self, blocks: NDArray[Array], /, *, shape: shape_like, pos: Optional[shape_like] = None):
+    def __init__(self, blocks: NDArray[Array], /, *, shape: shape_like, pos: shape_like | None = None):
         """Construct a MultiArray from a sequence of sub-arrays.
 
         This constructor checks if all sub-arrays are of the same dtype
@@ -60,7 +60,7 @@ class _MultiArray(Array, ABC):
         return self.blocks.flat
 
     def _transpose_blocks(
-        self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None], ndim: Optional[int]
+        self, axes: int | Iterable[int], to: int | Iterable[int] | None, ndim: int | None
     ) -> NDArray[Array]:
         # transpose each of the contained blocks
         transposed_blocks = np.empty_like(self.blocks)
@@ -75,7 +75,7 @@ class BlockArray(_MultiArray):
     The sub-arrays must be non-overlapping and cover the entire array.
     """
 
-    def __init__(self, x: Union[Array, NDArray[Array]], /, *, boundaries: Sequence[Sequence[int]]):
+    def __init__(self, x: Array | NDArray[Array], /, *, boundaries: Sequence[Sequence[int]]):
         """
         Args:
             x: data Array that is split into blocks. dtype and array class are taken from this array.
@@ -141,7 +141,7 @@ class BlockArray(_MultiArray):
         return BlockArray.simplified(sliced_blocks, boundaries=self.boundaries)  # 0, 2 or more parts
 
     def transpose(
-        self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
+        self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
     ) -> Array:
 
         transposed_blocks = self._transpose_blocks(axes, to, ndim)
@@ -167,7 +167,7 @@ class BlockArray(_MultiArray):
         return b
 
 
-def intersect_slices(a: Sequence[slice], b: Sequence[slice]) -> Optional[list[slice]]:
+def intersect_slices(a: Sequence[slice], b: Sequence[slice]) -> list[slice] | None:
     """Compute the intersection of two sets of slices.
 
     Returns:
@@ -190,10 +190,10 @@ def intersect_slices(a: Sequence[slice], b: Sequence[slice]) -> Optional[list[sl
 class SparseArray(_MultiArray):
     """An array consisting of multiple sub-arrays that together only cover a fraction of the volume."""
 
-    def __init__(self, blocks: Sequence[Array], shape: shape_like, *, pos: Optional[shape_like] = None):
+    def __init__(self, blocks: Sequence[Array], shape: shape_like, *, pos: shape_like | None = None):
         super().__init__(np.array(blocks, dtype=object), shape=shape, pos=pos)
 
-    def __setitem__(self, slices: Sequence[Union[slice, int]], value: Union[Array, scalar]):
+    def __setitem__(self, slices: indexing_type, value):
         raise NotImplementedError("SparseArray does not support setting values")
 
     def _slice(self, slices: tuple[slice]) -> Array:
@@ -215,7 +215,7 @@ class SparseArray(_MultiArray):
         return SparseArray(new_blocks, shape=self.shape, pos=self.pos + by)
 
     def transpose(
-        self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
+        self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
     ) -> Array:
         transposed_blocks = self._transpose_blocks(axes, to, ndim)
         pos, shape = self._transpose_pos(axes)

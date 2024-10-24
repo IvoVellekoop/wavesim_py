@@ -16,10 +16,10 @@ class NumpyArray(Array):
 
     def __init__(
         self,
-        data: Optional[array_like],
+        data: array_like | None,
         *,
-        shape: Optional[shape_like] = None,
-        pos: Optional[shape_like] = None,
+        shape: shape_like | None = None,
+        pos: shape_like | None = None,
         copy=True,
         dtype=np.complex64,
     ):
@@ -54,7 +54,7 @@ class NumpyArray(Array):
         return NumpyArray(self.d, pos=np.add(self.pos, by), copy=False)
 
     def transpose(
-        self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
+        self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
     ) -> Array:
 
         from_axes, new_axes, all_axes = Array._parse_transpose(axes, to, ndim)
@@ -65,11 +65,11 @@ class NumpyArray(Array):
 
         return NumpyArray(d, pos=p, shape=s, copy=False)
 
-    def fft(self, axes: Optional[Sequence[int]] = None):
+    def fft(self, axes: Sequence[int] | None = None):
         """Perform an in-place FFT along the specified axis"""
         fft.fftn(self.d, axes=axes, overwrite_x=True)
 
-    def ifft(self, axes: Optional[Sequence[int]] = None):
+    def ifft(self, axes: Sequence[int] | None = None):
         """Perform an in-place inverse FFT along the specified axis"""
         fft.ifftn(self.d, axes=axes, overwrite_x=True)
 

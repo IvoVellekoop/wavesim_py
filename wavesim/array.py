@@ -1,15 +1,15 @@
+from abc import ABC, abstractmethod
 from numbers import Number
+from typing import Sequence, Iterable, Optional
 
 import numpy as np
-from typing import Union, Sequence, Optional, SupportsIndex, Iterable
-from abc import ABC, abstractmethod
 
 from wavesim.dispatcher import Dispatcher, dispatch
-from wavesim.index_utils import Shape, ax_, box, slices_to_pos, shape_like, indexing_type
+from wavesim.index_utils import Shape, box, slices_to_pos, shape_like, indexing_type
 
 # Define type aliases for better readability
 scalar = Number
-array_like = Union[np.ndarray, scalar]
+array_like = np.ndarray | scalar
 
 
 class Array(ABC):
@@ -27,7 +27,7 @@ class Array(ABC):
     Where one or more of the Array classes is replaced by the specific backend class.
     """
 
-    def __init__(self, /, *, pos: Optional[shape_like], shape: shape_like, dtype: np.dtype):
+    def __init__(self, /, *, pos: shape_like | None, shape: shape_like, dtype: np.dtype):
         if pos is None:
             pos = (0,) * len(shape)
         elif len(pos) != len(shape):
@@ -66,10 +66,10 @@ class Array(ABC):
         relative_slices = box(start - self.pos, stop - self.pos)
         return self._slice(relative_slices)
 
-    def __setitem__(self, slices: indexing_type, value: Union["Array", array_like]):
+    def __setitem__(self, slices: indexing_type, value):
         """Set the data of the array with the specified slices.
 
-        The value can be a scalar, a numpy array, or another Array object.
+        The value can be a scalar, a numpy array, or another Array object, or anything else that the backend supports.
         """
         s = self[slices]
         copy(value, s)
@@ -111,11 +111,11 @@ class Array(ABC):
         """
         raise NotImplementedError(f"enclosing_circle not implemented for {self}")
 
-    def fft(self, axes: Optional[Sequence[int]] = None):
+    def fft(self, axes: Sequence[int] | None = None):
         """Perform an in-place FFT along the specified axis"""
         raise NotImplementedError(f"fft not implemented for {self}")
 
-    def ifft(self, axes: Optional[Sequence[int]] = None):
+    def ifft(self, axes: Sequence[int] | None = None):
         """Perform an in-place inverse FFT along the specified axis"""
         raise NotImplementedError(f"ifft not implemented for {self}")
 
@@ -131,7 +131,7 @@ class Array(ABC):
 
     @abstractmethod
     def transpose(
-        self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
+        self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
     ) -> "Array":
         """Returns a view of the data with the axes transposed
 
@@ -153,7 +153,7 @@ class Array(ABC):
 
     @staticmethod
     def _parse_transpose(
-        axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
+        axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
     ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
         """Helper function to parse the arguments of the transpose function."""
         # 'axes' contains a list of all axes in the source array
@@ -186,7 +186,7 @@ class Factory:
         self.constructor = constructor
         self.arguments = kwargs
 
-    def new(self, data: Optional[array_like] = None, **kwargs):
+    def new(self, data: array_like | None = None, **kwargs):
         """Return an empty array with the same shape, position, and data type as this array, unless overridden."""
         kwargs = {**self.arguments, **kwargs}  # use defaults for missing arguments
         if data is not None and not np.isscalar(data):

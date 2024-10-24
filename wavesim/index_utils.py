@@ -3,8 +3,8 @@ from typing import Iterable, Union, Optional, SupportsIndex, Sequence
 import numpy as np
 
 shape_like = Sequence[int]
-slice_entry = Union[slice, SupportsIndex]
-indexing_type = Union["ax_", slice_entry, Iterable[slice_entry]]
+slice_entry = slice | SupportsIndex
+indexing_type = "ax_", slice_entry | Iterable[slice_entry]
 
 
 class Shape(np.ma.MaskedArray):
@@ -118,7 +118,7 @@ def slices_to_pos(slices: indexing_type, start_pos: Shape, end_pos: Shape) -> tu
     return Shape(slice_start), Shape(slice_stop)
 
 
-def _process_index(index: Optional[SupportsIndex], end_pos: SupportsIndex, default: SupportsIndex) -> SupportsIndex:
+def _process_index(index: SupportsIndex | None, end_pos: SupportsIndex, default: SupportsIndex) -> SupportsIndex:
     if index is None:
         return default
     if (ii := int(index)) < 0:

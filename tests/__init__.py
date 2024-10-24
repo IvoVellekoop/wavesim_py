@@ -26,7 +26,7 @@ def random_permittivity(shape: shape_like) -> Array:
     )
 
 
-def all_close(a: Union[Array, array_like], b: Union[Array, array_like], rtol=0.0, atol=0.0, ulptol=100):
+def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, ulptol=100):
     """Check if two tensors are close to each other.
 
     Condition: |a-b| <= atol + rtol * maximum(|b|,|a|) + ulptol * ulp

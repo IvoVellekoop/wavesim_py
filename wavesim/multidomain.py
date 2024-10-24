@@ -148,5 +148,5 @@ class MultiDomain(Domain):
         for domain in self.domains.flat:
             domain.inverse_propagator(slot_in, slot_out)
 
-    def allocate(self, data: Optional[array_like] = None):
+    def allocate(self, data: array_like | None = None):
         return BlockArray([(domain.offset, domain.allocate(data)) for domain in self.domains.flat])

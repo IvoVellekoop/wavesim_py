@@ -9,7 +9,7 @@ from typing import Iterable, Sequence, SupportsIndex, Union
 import numpy as np
 from wavesim.numpyarray import NumpyArray
 
-boundary_spec = Union[SupportsIndex, Sequence[tuple[SupportsIndex, SupportsIndex]]]
+boundary_spec = SupportsIndex, Sequence[tuple[SupportsIndex | SupportsIndex]]
 
 
 def reshape_axis(array: np.ndarray, *, ndim: int, axis: int):

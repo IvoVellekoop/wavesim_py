@@ -33,7 +33,7 @@ def construct_source(domain: Domain):
 
 @pytest.mark.parametrize("shape", [(128, 100, 93), (50, 49, 1)])
 @pytest.mark.parametrize("n_domains", [None, (1, 1, 1), (3, 2, 1)])
-def test_basics(shape: tuple[int, int, int], n_domains: Optional[tuple[int, int, int]]):
+def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | None):
     """Tests the basic functionality of the Domain and MultiDomain classes
 
     Tests constructing a domain, subdividing data over subdomains,

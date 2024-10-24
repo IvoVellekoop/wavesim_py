@@ -59,11 +59,13 @@ class _MultiArray(Array, ABC):
     def __iter__(self):
         return self.blocks.flat
 
-    def _transpose_blocks(self, axes: Iterable[Optional[int]]) -> NDArray[Array]:
+    def _transpose_blocks(
+        self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None], ndim: Optional[int]
+    ) -> NDArray[Array]:
         # transpose each of the contained blocks
         transposed_blocks = np.empty_like(self.blocks)
         for ndindex, block in np.ndenumerate(self.blocks):
-            transposed_blocks[ndindex] = block.transpose(axes)
+            transposed_blocks[ndindex] = block.transpose(axes, to, ndim)
         return transposed_blocks
 
 
@@ -142,11 +144,11 @@ class BlockArray(_MultiArray):
         self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
     ) -> Array:
 
-        transposed_blocks = self._transpose_blocks(axes)
-        from_axes, new_axes = Array._parse_transpose(axes, to, ndim)
+        transposed_blocks = self._transpose_blocks(axes, to, ndim)
+        from_axes, new_axes, all_axes = Array._parse_transpose(axes, to, ndim)
 
         d = np.expand_dims(transposed_blocks.transpose(from_axes), new_axes)
-        b = [self.boundaries[a] if a != Shape.broadcast else (0, Shape.broadcast) for a in axes]
+        b = [self.boundaries[a] if a != Shape.broadcast else (0, Shape.broadcast) for a in all_axes]
 
         return BlockArray(d, boundaries=b)
 
@@ -212,8 +214,10 @@ class SparseArray(_MultiArray):
 
         return SparseArray(new_blocks, shape=self.shape, pos=self.pos + by)
 
-    def transpose(self, axes: Iterable[int]) -> Array:
-        transposed_blocks = self._transpose_blocks(axes)
+    def transpose(
+        self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
+    ) -> Array:
+        transposed_blocks = self._transpose_blocks(axes, to, ndim)
         pos, shape = self._transpose_pos(axes)
         return SparseArray(transposed_blocks, pos=pos, shape=self.shape)
 

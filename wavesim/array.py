@@ -154,16 +154,27 @@ class Array(ABC):
     @staticmethod
     def _parse_transpose(
         axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
-    ) -> tuple[tuple[int, ...], tuple[int, ...]]:
-        """Helper function to parse the arguments of the transpose function"""
-        # transpose the non-broadcast axes
+    ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
+        """Helper function to parse the arguments of the transpose function."""
+        # 'axes' contains a list of all axes in the source array
         axes = np.atleast_1d(np.asarray(axes))
-        ndim = ndim if ndim is not None else (np.max(to) if to is not None else len(axes))
-        to = np.atleast_1d(np.asarray(to)) if to is not None else np.arange(ndim)
-        from_axes_with_broadcast = [axes[i] if i < len(axes) else Shape.broadcast for i in to]
-        from_axes = tuple(a for a in from_axes_with_broadcast if a != Shape.broadcast)
-        new_axes = tuple(i for i, a in enumerate(from_axes_with_broadcast) if a == Shape.broadcast)
-        return tuple(from_axes), tuple(new_axes)
+
+        # 'ndim' of the output array can be specified, or is inferred from the axes and 'to' arguments
+        ndim = ndim if ndim is not None else (np.max(to) + 1 if to is not None else len(axes))
+        if ndim < len(axes):
+            raise ValueError("ndim cannot be lower than the dimensionality of the source array (length of 'axes')")
+
+        # now place each of the axes in the correct order, and add broadcast axes if needed
+        full_from = np.full(ndim, Shape.broadcast)
+        if to is not None:
+            to = np.atleast_1d(np.asarray(to))
+            full_from[to] = axes
+        else:
+            full_from[: len(axes)] = axes
+
+        from_axes = tuple(a for a in full_from if a != Shape.broadcast)
+        new_axes = tuple(i for i, a in enumerate(full_from) if a == Shape.broadcast)
+        return tuple(from_axes), tuple(new_axes), tuple(full_from)
 
     def factory(self) -> "Factory":
         """Returns a factory object that can be used to create new arrays with properties equal to the current array."""

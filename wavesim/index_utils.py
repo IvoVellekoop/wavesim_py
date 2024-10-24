@@ -26,7 +26,7 @@ class Shape(np.ma.MaskedArray):
     #
     def __eq__(self, other):
         """Returns True is all elements match, including the broadcast elements"""
-        return all(super().__eq__(other))
+        return np.all(super().__eq__(other))
 
     def __repr__(self):
         return str(self)

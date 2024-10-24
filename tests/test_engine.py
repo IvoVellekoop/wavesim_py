@@ -32,7 +32,7 @@ def splitter(request):
     if request.param is None:
         return lambda d: d
     else:
-        return lambda d: partition(d, request.param)
+        return lambda d: partition(d, request.param[: d.ndim])
 
 
 @pytest.fixture(params=(None, (1, 1, 1), (1, 1, 2), (3, 2, 1)))
@@ -219,6 +219,48 @@ def test_transpose(engine, splitter):
     assert all_close(ax_t2.gather(), np.expand_dims(array.transpose(axes), (1, 3)))
 
 
+def test_transpose_with_to_and_ndim(engine, splitter):
+    array = np.random.uniform(size=(12, 14, 35))
+    pos = np.array((0, 5, 7))
+    ax = splitter(engine(array, pos=pos))
+
+    # Test transpose with 'to' option
+    flat = np.random.uniform(size=(12,))
+    aflat = splitter(engine(flat))
+    ax_t = aflat.transpose(axes=0, to=2)
+    assert all_close(ax_t.gather(), flat.reshape((1, 1, -1)))
+    ax_t = aflat.transpose(axes=0, to=2, ndim=4)
+    assert all_close(ax_t.gather(), flat.reshape((1, 1, -1, 1)))
+
+    # Test transpose with 'ndim' option only
+    ax_t = ax.transpose(axes=(0, 1, 2), ndim=4)
+    assert all_close(ax_t.gather(), array.reshape((12, 14, 35, 1)))
+    assert ax_t.pos == Shape((0, 5, 7, Shape.broadcast))
+
+    # Test transpose with both 'to' and 'ndim' options
+    ax_t = ax.transpose(axes=(0, 1, 2), to=(0, 3, 2), ndim=4)
+    assert all_close(ax_t.gather(), array.transpose((0, 2, 1)).reshape((12, 1, 35, 14)))
+    assert ax_t.pos == Shape((0, Shape.broadcast, 7, 5))
+    ax_t2 = ax.transpose(axes=(0, 1, 2), to=(0, 3, 2))
+    assert all_close(ax_t2.gather(), ax_t.gather())
+
+
+def test_broadcast_with_transpose(engine):
+    array = np.random.uniform(size=(12, 15))
+    pos = np.array((5, 7))
+    ax = engine(array, pos=pos)
+
+    # Broadcast along new axes
+    ax_b = ax.transpose(axes=(0, 1), to=(2, 3), ndim=4)
+    assert all_close(ax_b.gather(), np.expand_dims(array, (0, 1)))
+    assert ax_b.pos == (0, 0, 5, 7)
+
+    # Broadcast along existing and new axes
+    ax_b = ax.transpose(axes=(0, 1, Shape.broadcast), to=(2, 3, 4), ndim=5)
+    assert all_close(ax_b.gather(), np.expand_dims(array, (0, 1, 4)))
+    assert ax_b.pos == (0, 0, 5, 7, 0)
+
+
 def test_broadcast(xyz):
     """
     broadcast x along dim 1, and y along dim 3
@@ -240,7 +282,7 @@ def test_sparse(engine):
     sg = sparse.gather()
     assert sg.shape == (4, 8)
     assert all_close(sg[0:2, 5:8], a1)
-    assert all_close(sg[3, 5:7], a2)
+    assert all_close(sg[3, 5:7], a2[3, :])
 
     s3 = SparseArray((a3,), shape=(4, 8))
     add(sparse, s3, out=sparse)

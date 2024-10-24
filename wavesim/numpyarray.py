@@ -57,11 +57,11 @@ class NumpyArray(Array):
         self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
     ) -> Array:
 
-        from_axes, new_axes = Array._parse_transpose(axes, to, ndim)
+        from_axes, new_axes, all_axes = Array._parse_transpose(axes, to, ndim)
 
         d = np.expand_dims(self.d.transpose(from_axes), new_axes)
-        p = [self.pos[a] if a != Shape.broadcast else Shape.broadcast for a in axes]
-        s = [self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in axes]
+        p = [self.pos[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
+        s = [self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
 
         return NumpyArray(d, pos=p, shape=s, copy=False)
 

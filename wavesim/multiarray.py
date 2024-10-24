@@ -138,14 +138,14 @@ class BlockArray(_MultiArray):
 
         return BlockArray.simplified(sliced_blocks, boundaries=self.boundaries)  # 0, 2 or more parts
 
-    def transpose(self, axes: Iterable[int]) -> Array:
-        transposed_blocks = self._transpose_blocks(axes)
+    def transpose(
+        self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
+    ) -> Array:
 
-        # transpose the non-broadcast axes
-        axes = np.asarray(axes)
-        real_axes = list(axes[axes != Shape.broadcast])
-        new_axes = tuple(np.nonzero(axes == Shape.broadcast)[0])
-        d = np.expand_dims(transposed_blocks.transpose(real_axes), new_axes)
+        transposed_blocks = self._transpose_blocks(axes)
+        from_axes, new_axes = Array._parse_transpose(axes, to, ndim)
+
+        d = np.expand_dims(transposed_blocks.transpose(from_axes), new_axes)
         b = [self.boundaries[a] if a != Shape.broadcast else (0, Shape.broadcast) for a in axes]
 
         return BlockArray(d, boundaries=b)

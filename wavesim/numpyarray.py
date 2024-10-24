@@ -1,4 +1,4 @@
-from typing import Optional, Sequence, Iterable
+from typing import Optional, Sequence, Iterable, Union
 from numba import njit
 
 import numpy as np
@@ -53,12 +53,13 @@ class NumpyArray(Array):
     def move(self, by: shape_like) -> Array:
         return NumpyArray(self.d, pos=np.add(self.pos, by), copy=False)
 
-    def transpose(self, axes: Iterable[int]) -> Array:
-        # transpose the non-broadcast axes
-        axes = np.asarray(axes)
-        real_axes = list(axes[axes != Shape.broadcast])
-        new_axes = tuple(np.nonzero(axes == Shape.broadcast)[0])
-        d = np.expand_dims(self.d.transpose(real_axes), new_axes)
+    def transpose(
+        self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
+    ) -> Array:
+
+        from_axes, new_axes = Array._parse_transpose(axes, to, ndim)
+
+        d = np.expand_dims(self.d.transpose(from_axes), new_axes)
         p = [self.pos[a] if a != Shape.broadcast else Shape.broadcast for a in axes]
         s = [self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in axes]
 

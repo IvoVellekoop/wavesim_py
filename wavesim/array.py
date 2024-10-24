@@ -130,20 +130,40 @@ class Array(ABC):
         ...
 
     @abstractmethod
-    def transpose(self, axes: Iterable[int]) -> "Array":
+    def transpose(
+        self, axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
+    ) -> "Array":
         """Returns a view of the data with the axes transposed
 
         Args:
-            axes: selection of the axes from the source (self).
+            axes: selection of the axes from the source (self). When an integer, this is equivalent to (axes,).
                 Each of the old axes must be present exactly once, except for broadcast axes, which can be removed
                 The axes sequence can include 'Shape.broadcast' entries to indicate newly added broadcast axes.
+            to: the new axes of the target array. When absent, this is equivalent to 0, 1, 2, 3, ndim-1
+            ndim: the total number of axes in the target array. The 'to' array is extended with broadcast axes if necessary.
+                When absent, equals the number of elements in ``axes`` or the maximum value in ``to`` + 1, whichever is higher
 
         Example:
-                xb = x.transpose((Shape.broadcast, Shape.broadcast, 0, Shape.broadcast))   # transpose a 1-D array to an array with shape (∞, ∞, N, ∞). axis 0 -> 2
-                xt = xb.transpose((2,)) # transform back to 1d array
-                y.transpose((1,0))      # transpose a 2-D array (swapping axes). axis 1 -> 0, axis 0 -> 1
+                # transpose a 1-D array to an array with shape (∞, ∞, N, ∞) in three equivalent ways
+                xb1 = x.transpose((Shape.broadcast, Shape.broadcast, 0, Shape.broadcast))
+                xb2 = x.transpose(0, to=2, ndim=4)
+                xb3 = x.transpose((0, Shape.broadcast), to=(2,3))
         """
         ...
+
+    @staticmethod
+    def _parse_transpose(
+        axes: Union[int, Iterable[int]], to: Union[int, Iterable[int], None] = None, ndim: Optional[int] = None
+    ) -> tuple[tuple[int, ...], tuple[int, ...]]:
+        """Helper function to parse the arguments of the transpose function"""
+        # transpose the non-broadcast axes
+        axes = np.atleast_1d(np.asarray(axes))
+        ndim = ndim if ndim is not None else (np.max(to) if to is not None else len(axes))
+        to = np.atleast_1d(np.asarray(to)) if to is not None else np.arange(ndim)
+        from_axes_with_broadcast = [axes[i] if i < len(axes) else Shape.broadcast for i in to]
+        from_axes = tuple(a for a in from_axes_with_broadcast if a != Shape.broadcast)
+        new_axes = tuple(i for i, a in enumerate(from_axes_with_broadcast) if a == Shape.broadcast)
+        return tuple(from_axes), tuple(new_axes)
 
     def factory(self) -> "Factory":
         """Returns a factory object that can be used to create new arrays with properties equal to the current array."""

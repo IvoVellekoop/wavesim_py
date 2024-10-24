@@ -1,10 +1,10 @@
 from typing import Iterable, Union, Optional, SupportsIndex, Sequence
 
 import numpy as np
-from numpy._typing import NDArray
 
 shape_like = Sequence[int]
 slice_entry = Union[slice, SupportsIndex]
+indexing_type = Union["ax_", slice_entry, Iterable[slice_entry]]
 
 
 class Shape(np.ma.MaskedArray):
@@ -54,39 +54,51 @@ class ax_:  # noqa. A special class name is ok for this special class
     """A placeholder for the axis argument in functions that operate along an axis.
 
     This object can be used in [] indexing to specify the axis along which an operation should be performed.
+    The ax_ object takes one or more axes as argument, followed by an indexing expression along those axes.
+    All other axes in the indexing expression are treated as ``:``
     For example:
 
-        a[ax_[3], 5:6]
+        data[ax_(3, 6)[5:6, :]]
 
     is equivalent to:
 
-        a[:, :, :, 5:6, ...]
+        data[:, :, :, 5:6, :, :, 0, ...]
     """
 
-    def __init__(self, axis: Union[int, Iterable[int]]):
-        self.axis = tuple(axis) if isinstance(axis, Iterable) else (axis,)
+    def __init__(self, *axes):
+        self.axes = tuple(axes)
+        self.slices = None
 
-    def generate(self, slices, ndim: int):
-        all_slices = [slice(None) for _ in range(ndim)]
-        for i, a in enumerate(self.axis):
-            all_slices[a] = slices[i]
-        return tuple(all_slices)
+    def __getitem__(self, slices: indexing_type):
+        self.slices = slices
+        return self
+
+    def generate(self, ndim: int):
+        all_slices = ()
+        if not isinstance(self.slices, Iterable):
+            self.slices = (self.slices,)
+        for a, s in zip(self.axes, self.slices):
+            # append ':' slices until reaching the axis
+            all_slices += (slice(None),) * (a - len(all_slices))
+            # append the stored slice
+            all_slices += (s,)
+
+        # append ':' slices for the remaining axes
+        all_slices += (slice(None),) * (ndim - len(all_slices))
+        return all_slices
 
 
-def slices_to_pos(
-    slices: Union[slice_entry, Iterable[Union[slice_entry, ax_]]], start_pos: Shape, end_pos: Shape
-) -> tuple[Shape, Shape]:
+def slices_to_pos(slices: indexing_type, start_pos: Shape, end_pos: Shape) -> tuple[Shape, Shape]:
     """Convert a tuple of slices to start and end position
 
     This function processes integer indices, slices with positive, negative and None entries, and ax_ objects.
     """
     ndim = len(start_pos)
-    if not isinstance(slices, Iterable):
+    if isinstance(slices, ax_):
+        slices = slices.generate(ndim)
+    elif not isinstance(slices, Iterable):
         # convert single slice or index to tuple
         slices = (slices,)
-    elif isinstance(slices[0], ax_):
-        # if first entry is an ax_ object, generate full slices
-        slices = slices[0].generate(slices[1:], ndim)
 
     slice_start = np.ma.array(start_pos, copy=True)
     slice_stop = np.ma.array(end_pos, copy=True)

@@ -219,6 +219,17 @@ def test_transpose(engine, splitter):
     assert all_close(ax_t2.gather(), np.expand_dims(array.transpose(axes), (1, 3)))
 
 
+def test_broadcast(xyz):
+    """
+    broadcast x along dim 1, and y along dim 3
+    broadcast z along both dims
+    then test if these arrays can be added, multiplied, etc.
+    """
+    x, y, z = xyz
+    x = x[0, :, :].transpose((0, Shape.broadcast, 1, Shape.broadcast, 2))
+    y = y.transpose((0, 1, Shape.broadcast, 2, Shape.broadcast))
+
+
 def test_sparse(engine):
     # construct a sparse array
     a1 = engine(((1, 2, 3), (4, 5, 6)), pos=(0, 5))

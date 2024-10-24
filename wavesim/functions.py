@@ -1,5 +1,7 @@
 from itertools import chain
 
+from numpy.typing import NDArray
+
 from wavesim.array import Array, multiply, divide, copy, mix
 from wavesim.index_utils import ax_, shape_like
 from wavesim.multiarray import BlockArray
@@ -151,9 +153,9 @@ def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool =
         return retval
 
 
-def _pad_axis(blocks: Sequence[Array], axis: int, widths: tuple[int, int], mode: str) -> Sequence[Array]:
+def _pad_axis(blocks: NDArray[Array], axis: int, widths: tuple[int, int], mode: str) -> Sequence[Array]:
     """Pad the side of the blocks along the specified axis"""
-    x = blocks[1]
+    x: Array = blocks[1]  # noqa. Type checker cannot recognize that this is an Array and not a slice
     if x is None:
         return blocks
     shape = np.array(x.shape)
@@ -165,7 +167,8 @@ def _pad_axis(blocks: Sequence[Array], axis: int, widths: tuple[int, int], mode:
             blocks[0] = zero_like(x, shape=shape, pos=pos)
         else:
             blocks[0] = empty_like(x, shape=shape, pos=pos)
-            copy(x[ax_(axis), x.pos[axis]], out=blocks[0])
+            start = x.pos[axis]
+            copy(x[ax_(axis)[start]], out=blocks[0])
     if widths[1] > 0:
         pos[axis] = x.end_pos[axis]
         shape[axis] = widths[1]
@@ -173,7 +176,7 @@ def _pad_axis(blocks: Sequence[Array], axis: int, widths: tuple[int, int], mode:
             blocks[2] = zero_like(x, shape=shape, pos=pos)
         else:
             blocks[2] = empty_like(x, shape=shape, pos=pos)
-            copy(x[ax_(axis), -1], blocks[2])
+            copy(x[ax_(axis)[-1]], blocks[2])
     return blocks
 
 
@@ -187,7 +190,9 @@ def edges(x: Array, widths: boundary_spec) -> tuple[Array, ...]:
         tuple of views of the edges of the array
     """
     widths = np.full(shape=(x.ndim, 2), fill_value=widths) if np.isscalar(widths) else np.asarray(widths)
-    return sum([(x[ax_(d), : widths[d, 0]], x[ax_(d), -widths[d, 1] :]) for d in range(len(widths))], ())
+    left = [x[ax_(d)[: widths[d, 0]]] for d in range(len(widths))]
+    right = [x[ax_(d)[-widths[d, 1] :]] for d in range(len(widths))]
+    return sum(zip(left, right), ())
 
 
 def clone(x: Array) -> Array:

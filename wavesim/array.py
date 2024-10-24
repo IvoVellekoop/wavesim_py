@@ -5,7 +5,7 @@ from typing import Union, Sequence, Optional, SupportsIndex, Iterable
 from abc import ABC, abstractmethod
 
 from wavesim.dispatcher import Dispatcher, dispatch
-from wavesim.index_utils import Shape, ax_, box, slices_to_pos, shape_like
+from wavesim.index_utils import Shape, ax_, box, slices_to_pos, shape_like, indexing_type
 
 # Define type aliases for better readability
 scalar = Number
@@ -38,12 +38,14 @@ class Array(ABC):
         self.end_pos = self.pos + self.shape  # this is used a lot so we cache it
         self.slices = box(pos, self.end_pos)
 
-    def __getitem__(self, slices: Union[slice, Sequence[Union[ax_, slice, SupportsIndex]]]) -> "Array":
+    def __getitem__(self, slices: indexing_type) -> "Array":
         """Return a view of the array with the specified slices.
 
         Args:
-            slices: tuple of slices for each dimension. These slices are in *absolute* positions.
+            slices: tuple of slices or indices for each dimension. These slices are in *absolute* positions.
                 Negative numbers are counted from the end of the array, which is located at pos+shape.
+                If an integer is used for indexing, the indexed dimension is removed from the shape (as in numpy).
+                Alternatively, an ax_ object may be used for indexing.
 
         Raises:
             IndexError: if the slice is out of bounds
@@ -54,7 +56,7 @@ class Array(ABC):
         relative_slices = box(start - self.pos, stop - self.pos)
         return self._slice(relative_slices)
 
-    def intersect(self, slices: Union[slice, Sequence[Union[ax_, slice, SupportsIndex]]]) -> Optional["Array"]:
+    def intersect(self, slices: indexing_type) -> Optional["Array"]:
         """Returns the part of the array that is inside the slices, or None if the slices are completely out of bounds."""
         start, stop = slices_to_pos(slices, self.pos, self.end_pos)
         start = np.clip(start, self.pos, self.end_pos)
@@ -64,7 +66,7 @@ class Array(ABC):
         relative_slices = box(start - self.pos, stop - self.pos)
         return self._slice(relative_slices)
 
-    def __setitem__(self, slices: Sequence[Union[slice, SupportsIndex]], value: Union["Array", array_like]):
+    def __setitem__(self, slices: indexing_type, value: Union["Array", array_like]):
         """Set the data of the array with the specified slices.
 
         The value can be a scalar, a numpy array, or another Array object.

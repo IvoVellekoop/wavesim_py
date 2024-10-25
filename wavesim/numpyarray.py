@@ -98,23 +98,23 @@ def _numpy_scale(alpha, a, offset, out):
 
 
 @dispatch
-def divide(a: NumpyArray, b: NumpyArray, out: NumpyArray):
+def divide(a: NumpyArray, b: NumpyArray, /, *, out: NumpyArray):
     np.divide(a.d, b.d, out=out.d)
 
 
 @dispatch
-def mix(alpha: scalar, a: NumpyArray, beta: scalar, b: NumpyArray, out: NumpyArray):
+def mix(alpha: scalar, a: NumpyArray, beta: scalar, b: NumpyArray, /, *, out: NumpyArray):
     """Computes out->α·a + β·b."""
     _numba_mix(alpha, a.d, beta, b.d, out.d)
 
 
 @dispatch
-def multiply(a: NumpyArray, b: NumpyArray, out: NumpyArray):
+def multiply(a: NumpyArray, b: NumpyArray, /, *, out: NumpyArray):
     np.multiply(a.d, b.d, out=out.d)
 
 
 @dispatch
-def matmul(matrix: NumpyArray, x: NumpyArray, axis: int, out: NumpyArray):
+def matmul(matrix: NumpyArray, x: NumpyArray, axis: int, /, *, out: NumpyArray):
     # create a view of both input and output, where the axis over which we don't multiply are
     # squashed to one axis before 'axis', and one axis after 'axis'
     d_in = x.d
@@ -125,19 +125,19 @@ def matmul(matrix: NumpyArray, x: NumpyArray, axis: int, out: NumpyArray):
 
 
 @dispatch
-def scale(alpha: scalar, a: NumpyArray, offset: scalar, out: NumpyArray):
+def scale(alpha: scalar, a: NumpyArray, offset: scalar, /, *, out: NumpyArray):
     """Computes α·a + offset"""
     _numpy_scale(alpha, a.d, offset, out.d)
 
 
 @dispatch
-def inner_product(a: NumpyArray, b: NumpyArray) -> complex:
+def inner_product(a: NumpyArray, b: NumpyArray, /) -> complex:
     retval = np.vdot(a.d, b.d)
     return retval.real if a is b else retval  # remove small imaginary part if present
 
 
 @dispatch
-def copy(value: np.ndarray, out: NumpyArray):
+def copy(value: np.ndarray, /, *, out: NumpyArray):
     """Copies data from a numpy array into this Array."""
     if not out.shape.writable_from_np(value.shape):
         raise ValueError(f"Input has invalid shape {value.shape} for output with shape {out.shape}")
@@ -146,7 +146,7 @@ def copy(value: np.ndarray, out: NumpyArray):
 
 
 @dispatch
-def copy(value: scalar, out: NumpyArray):
+def copy(value: scalar, /, *, out: NumpyArray):
     """Sets all elements in the array to the specified scalar value."""
     out.d[:] = value
 

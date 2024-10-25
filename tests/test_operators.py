@@ -78,7 +78,7 @@ def test_operators(params):
     # compute Richardson iteration x + α(Γb - ΓAx)
     residual = domain.allocate()
     subtract(Γb, ΓAx, out=residual)
-    scale(α, residual, offset=0.0, out=residual)
+    scale(α, residual, 0.0, out=residual)
     add(x, residual, out=residual)
     assert all_close(M(x), residual)  # x.to(residual.device) + α * residual)
 

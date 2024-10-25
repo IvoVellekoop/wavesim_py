@@ -132,7 +132,7 @@ def test_1d_analytical(n_domains, periodic):
     u_computed = u_computed.squeeze()[boundary_widths:-boundary_widths]
     u_ref = analytical_solution(n_size[0], domain.pixel_size, wavelength)
 
-    re = relative_error(u_computed.cpu().numpy(), u_ref)
+    re = relative_error(u_computed, u_ref)
     print(f"Relative error: {re:.2e}")
 
     assert re <= 1.0e-3, f"Relative error: {re:.2e}"

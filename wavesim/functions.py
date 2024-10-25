@@ -45,7 +45,7 @@ def convolve(x: Array, kernel: Array, *, out: Array):
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
     if x is not out:
-        copy(x, out)
+        copy(x, out=out)
     out.fft()
     multiply(out, kernel, out=out)
     out.ifft()
@@ -55,7 +55,7 @@ def deconvolve(x: Array, kernel: Array, *, out: Array):
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
     if x is not out:
-        copy(x, out)
+        copy(x, out=out)
     out.fft()
     divide(out, kernel, out=out)
     out.ifft()
@@ -176,7 +176,7 @@ def _pad_axis(blocks: NDArray[Array], axis: int, widths: tuple[int, int], mode: 
             blocks[2] = zero_like(x, shape=shape, pos=pos)
         else:
             blocks[2] = empty_like(x, shape=shape, pos=pos)
-            copy(x[ax_(axis)[-1]], blocks[2])
+            copy(x[ax_(axis)[-1]], out=blocks[2])
     return blocks
 
 
@@ -198,7 +198,7 @@ def edges(x: Array, widths: boundary_spec) -> tuple[Array, ...]:
 def clone(x: Array) -> Array:
     """Clone the array"""
     out = empty_like(x)
-    copy(x, out)
+    copy(x, out=out)
     return out
 
 

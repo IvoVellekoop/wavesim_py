@@ -71,7 +71,7 @@ def test_set_with_array(engine, case):
     elif case == "different_dtype":
         new_data = engine(y.astype(np.complex128))
 
-    copy(new_data, original)
+    copy(new_data, out=original)
     odata = original.gather()
     assert all_close(odata, new_data)
     assert original.dtype == original_dtype == odata.dtype
@@ -148,7 +148,7 @@ def test_mix(xyz, alpha, beta):
 def test_scale(xyz):
     """Tests scaling an array"""
     ax, _, az = xyz
-    scale(2.0, ax, offset=3.0, out=az)
+    scale(2.0, ax, 3.0, out=az)
     assert all_close(2.0 * x + 3.0, az)
 
 

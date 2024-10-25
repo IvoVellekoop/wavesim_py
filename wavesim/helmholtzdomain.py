@@ -108,7 +108,7 @@ class HelmholtzDomain(Domain):
         # B = 1 - scale·(k0² · permittivity-shift) = (1+scale·shift) -scale·k0²·permittivity
         offset = 1.0 + self.scale * self.shift
         self._Bscat = self._engine.new()
-        scale(-self.scale * k02, permittivity, offset=offset, out=self._Bscat)
+        scale(-self.scale * k02, permittivity, offset, out=self._Bscat)
         self._mpx2 = self.scale * mpx2 + offset
         self._mpy2 = self.scale * mpy2
         self._mpz2 = self.scale * mpz2

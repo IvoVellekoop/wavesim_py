@@ -72,7 +72,7 @@ class Array(ABC):
         The value can be a scalar, a numpy array, or another Array object, or anything else that the backend supports.
         """
         s = self[slices]
-        copy(value, s)
+        copy(value, out=s)
 
     @property
     def ndim(self):
@@ -205,8 +205,8 @@ class Factory:
 # Declare dispatchers for the different functions
 # Some functions have a symmetry that allows them to be called with the arguments swapped
 # For these functions, we specify a list of permuted arguments that should be tried as well.
-mix = Dispatcher("mix", symmetry=((2, 3, 0, 1, 4),))  # (α: scalar, a: Array, β: scalar, b: Array, out: Array):
-multiply = Dispatcher("multiply", symmetry=((1, 0, 2),))  # (a: Array, b: Array, out: Array):
+mix = Dispatcher("mix", symmetry=((2, 3, 0, 1),))  # (α: scalar, a: Array, β: scalar, b: Array, out: Array):
+multiply = Dispatcher("multiply", symmetry=((1, 0),))  # (a: Array, b: Array, out: Array):
 divide = Dispatcher("divide")  # def _divide(a: Array, b: Array, out: Array):
 matmul = Dispatcher("matmul")  # (matrix: Array, x: Array, axis: int, out: Array):
 scale = Dispatcher("scale")  # (alpha: scalar, a: Array, offset: scalar, out: Array):
@@ -215,11 +215,11 @@ copy = Dispatcher("copy")
 
 
 @dispatch
-def copy(a: Array, out: Array):
+def copy(value: Array, /, *, out: Array):
     """Copies data from one array to the other
 
     The positions do not need to match.
     This default implementation uses numpy arrays an intermediate, and relies on the copy(a: np.ndarray, out: SomeArrayType)
     to be defined for each array type."""
-    np.broadcast_shapes(a.shape, out.shape)
-    copy(a.gather(), out)
+    np.broadcast_shapes(value.shape, out.shape)
+    copy(value.gather(), out=out)

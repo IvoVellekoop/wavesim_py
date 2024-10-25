@@ -1,4 +1,4 @@
-from typing import Iterable, Union, Optional, SupportsIndex, Sequence
+from typing import Iterable, SupportsIndex, Sequence
 
 import numpy as np
 

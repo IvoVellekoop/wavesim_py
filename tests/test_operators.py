@@ -5,7 +5,7 @@ from wavesim.helmholtzdomain import HelmholtzDomain
 from tests import domain_operator, full_matrix
 from . import random_vector, random_permittivity, all_close
 from wavesim.functions import add, subtract, partition, clone
-from wavesim.array import Array, scale
+from wavesim.array import scale
 
 """ Performs checks on the operators represented as matrices (accretivity, norm)."""
 

@@ -20,9 +20,14 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
     ndim = permittivity.ndim
     if ndim != 3:
         raise ValueError("The permittivity must be a 3-dimensional array")
-    boundary_widths = (
-        np.full((ndim, 2), boundary_widths) if np.isscalar(boundary_widths) else np.asarray(boundary_widths)
-    )
+    if np.isscalar(boundary_widths):
+        boundary_widths = np.full((ndim, 2), boundary_widths)
+    else:
+        boundary_widths = np.asarray(boundary_widths)
+        if boundary_widths.shape != (ndim, 2):
+            raise ValueError(
+                "The number of boundary widths must match the number of dimensions of the permittivity array"
+            )
 
     # pad the permittivity array (repeating the values at the edges)
     # then add a linear-ramp absorption profile to each of the boundaries

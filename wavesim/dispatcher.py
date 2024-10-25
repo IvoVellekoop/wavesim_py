@@ -116,9 +116,7 @@ class Dispatcher:
         try:
             signature_key = tuple(type(arg) for arg in args) + tuple(kwargs[keyword] for keyword in self.keywords)
         except KeyError as e:
-            raise ValueError(
-                f"Keyword argument {e} was not found in the original function signature {_line(next(iter(self.functions.values())))}"
-            )
+            raise ValueError(f"Missing keyword argument {e}")
         try:
             func = self.functions[signature_key]
             return func(*args, **kwargs)

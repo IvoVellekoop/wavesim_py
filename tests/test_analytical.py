@@ -26,8 +26,9 @@ def test_no_propagation():
     x = random_vector(shape)
     xg = x.gather()
     permittivity = random_permittivity(shape)
-    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=0.25, wavelength=1.0, boundary_width=(0, 0, 0))
-
+    domain = HelmholtzDomain(
+        permittivity=permittivity, pixel_size=0.25, wavelength=1.0, periodic=(False, False, True), boundary_width=0
+    )
     # manually disable the propagator
     L1 = domain.shift * domain.scale + 1.0
 
@@ -68,8 +69,8 @@ def test_no_propagation():
 
 
 @pytest.mark.parametrize("shape", [[32, 1, 1], [7, 15, 1], [13, 25, 46]])
-@pytest.mark.parametrize("boundary_widths", [(0, 0, 0), (10, 0, 0)])
-def test_residual(shape, boundary_widths: tuple[int, int, int]):
+@pytest.mark.parametrize("boundary_width", [0, 8])
+def test_residual(shape, boundary_width: tuple[int, int, int]):
     """Check that the residual_norm at first iteration == 1
     residual_norm is normalized with the preconditioned source
     residual_norm = norm ( B(x - (L+1)⁻¹ (B·x + c·y)) )
@@ -80,14 +81,14 @@ def test_residual(shape, boundary_widths: tuple[int, int, int]):
 
     # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
     permittivity = add_absorbing_boundaries(
-        permittivity, boundary_widths, strength=1.0
+        permittivity, boundary_width, strength=1.0
     )  # permittivity is n², but uses the same variable n
 
     # construct a simulation
-    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=0.25, wavelength=1.0, boundary_width=boundary_widths)
+    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=0.25, wavelength=1.0, boundary_width=boundary_width)
 
     # construct a source term
-    source = SparseArray(NumpyArray(1.0, pos=[np.array(shape) // 2]), shape=shape)
+    source = SparseArray((NumpyArray(1.0, pos=np.array(shape) // 2, shape=(1, 1, 1)),), shape=shape)
 
     # Reset the field u to zero
     x = domain.allocate(0)
@@ -97,7 +98,7 @@ def test_residual(shape, boundary_widths: tuple[int, int, int]):
     add(x, source, out=x)
     preconditioner(domain, x, out=x)  # [x] = B(L+1)⁻¹y
     init_norm = inner_product(x, x)  # inverse of initial norm, 1 / norm([x])
-    copy(0, x)  # Clear [x]
+    copy(0, out=x)  # Clear [x]
 
     residual_norm = preconditioned_iteration(domain, x, out=out, tmp=out, alpha=0.75, compute_norm2=True, source=source)
 
@@ -128,7 +129,7 @@ def test_1d_analytical(n_domains, periodic):
 
     domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
 
-    u_computed = run_algorithm(domain, source, max_iterations=10000)[0]
+    u_computed = run_algorithm(domain, source, max_iterations=100)[0]
     u_computed = u_computed.squeeze()[boundary_widths:-boundary_widths]
     u_ref = analytical_solution(n_size[0], domain.pixel_size, wavelength)
 

@@ -120,7 +120,9 @@ def test_1d_analytical(n_domains, periodic):
     pixel_size = wavelength / 4  # pixel size in wavelength units
     n_size = (512, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction)
     permittivity = NumpyArray(np.ones(n_size))
-    boundary_widths = 16  # width of the boundary in pixels
+    boundary_width = 16  # width of the boundary in pixels
+    boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
+    boundary_widths[np.array(periodic)] = 0
     permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=1.0)
 
     # construct a source at the center of the domain
@@ -130,7 +132,14 @@ def test_1d_analytical(n_domains, periodic):
     domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
 
     u_computed = run_algorithm(domain, source, max_iterations=100)[0]
-    u_computed = u_computed.squeeze()[boundary_widths:-boundary_widths]
+    if not periodic[0]:
+        u_computed = u_computed[boundary_width:-boundary_width]
+    if not periodic[1]:
+        u_computed = u_computed[:, boundary_width:-boundary_width]
+    if not periodic[2]:
+        u_computed = u_computed[:, :, boundary_width:-boundary_width]
+    u_computed = u_computed.squeeze()
+
     u_ref = analytical_solution(n_size[0], domain.pixel_size, wavelength)
 
     re = relative_error(u_computed, u_ref)

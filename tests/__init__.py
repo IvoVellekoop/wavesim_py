@@ -1,9 +1,9 @@
 import numpy as np
 from scipy.special import exp1
 
-from wavesim.array import array_like, Array
+from wavesim.array import array_like, Array, subtract
 from wavesim.domain import Domain
-from wavesim.functions import subtract, clone
+from wavesim.functions import clone
 from wavesim.index_utils import shape_like
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
 from wavesim.numpyarray import NumpyArray

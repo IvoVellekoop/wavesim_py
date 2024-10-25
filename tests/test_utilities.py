@@ -2,8 +2,11 @@ import numpy as np
 import pytest
 
 from wavesim.functions import partition, combine, edges, pad
-from . import all_close
+from wavesim.numpyarray import NumpyArray
+from wavesim.utilities import add_absorbing_boundaries
+from . import all_close, random_permittivity
 from . import random_vector
+import matplotlib.pyplot as plt
 from wavesim.index_utils import shape_like
 
 """Test of the utility functions."""
@@ -58,3 +61,61 @@ def test_pad():
     widths = [(1, 2), (0, 0), (3, 1)]
     padded = pad(x, widths)
     assert padded.shape == tuple(x.shape[d] + sum(w) for d, w in enumerate(widths))
+
+
+@pytest.mark.parametrize(
+    " boundary_widths, strength",
+    [
+        (5, 0.5),
+        (((3, 2), (2, 1), (1, 6)), 0.5),
+    ],
+)
+def test_add_absorbing_boundaries(boundary_widths, strength):
+    permittivity = NumpyArray(np.ones((4, 4, 4)))
+    result = add_absorbing_boundaries(permittivity, boundary_widths, strength)
+    if isinstance(boundary_widths, int):
+        boundary_widths = ((boundary_widths, boundary_widths),) * 3
+    assert result.shape == permittivity.shape + np.sum(boundary_widths, axis=1)
+    p = result.gather()
+    plt.subplot(1, 2, 1)
+    plt.imshow(p.real[:, :, p.shape[2] // 2])
+    plt.subplot(1, 2, 2)
+    plt.imshow(p.imag[:, :, p.shape[2] // 2])
+    plt.show()
+    assert np.all(p.imag >= 0)
+    assert 0.8 * strength < p.imag.max() < strength
+
+
+@pytest.mark.parametrize(
+    "permittivity, boundary_widths, strength",
+    [
+        (np.ones((5, 5, 5)), (1, 2, 3), 0.5),
+        (np.ones((5, 5, 5)), ((1, 2), (2, 1)), 0.5),
+        (np.ones((5, 5, 5)), ((1, 2), (2, 1), (1, 1, 1)), 0.5),
+    ],
+)
+def test_add_absorbing_boundaries_invalid_boundary_widths(permittivity, boundary_widths, strength):
+    with pytest.raises(ValueError):
+        add_absorbing_boundaries(permittivity, boundary_widths, strength)
+
+
+@pytest.mark.parametrize(
+    "permittivity, boundary_widths, strength", [(np.ones((5, 5)), 1, 0.5), (np.ones((5, 5, 5, 5)), 1, 0.5)]
+)
+def test_add_absorbing_boundaries_invalid_dimensions(permittivity, boundary_widths, strength):
+    with pytest.raises(ValueError):
+        add_absorbing_boundaries(permittivity, boundary_widths, strength)
+
+
+@pytest.mark.parametrize(
+    "x, min_val, max_val, a, b, expected",
+    [
+        (np.array([1, 2, 3]), None, None, 0, 1, np.array([0, 0.5, 1])),
+        (np.array([1, 2, 3]), 1, 3, 0, 1, np.array([0, 0.5, 1])),
+        (np.array([1, 2, 3]), 1, 3, -1, 1, np.array([-1, 0, 1])),
+        (np.array([1, 2, 3]), 1, 3, 1, 2, np.array([1, 1.5, 2])),
+    ],
+)
+def test_normalize(x, min_val, max_val, a, b, expected):
+    result = normalize(x, min_val, max_val, a, b)
+    assert np.allclose(result, expected)

@@ -27,16 +27,6 @@ def reshape_axis(array: np.ndarray, *, ndim: int, axis: int):
     return array.reshape(shape)
 
 
-def add(a: Array, b: Array, *, out: Array):
-    """Computes a + b"""
-    mix(1.0, a, 1.0, b, out=out)
-
-
-def subtract(a: Array, b: Array, *, out: Array):
-    """Computes a - b"""
-    mix(1.0, a, -1.0, b, out=out)
-
-
 def convolve(x: Array, kernel: Array, *, out: Array):
     """Computes the convolution x * y through a fast convolution.
 

@@ -5,8 +5,8 @@ import pytest
 
 from wavesim.index_utils import Shape
 from wavesim.multiarray import BlockArray, SparseArray
-from wavesim.array import scale, mix, multiply, copy
-from wavesim.functions import add, subtract, convolve, deconvolve, partition, empty_like
+from wavesim.array import scale, mix, multiply, copy, add, subtract, lerp
+from wavesim.functions import convolve, deconvolve, partition, empty_like
 from wavesim.numpyarray import NumpyArray
 from . import random_vector, all_close
 
@@ -143,6 +143,17 @@ def test_mix(xyz, alpha, beta):
     ax, ay, az = xyz
     mix(alpha, ax, beta, ay, out=az)
     assert all_close(alpha * x + beta * y, az)
+
+
+def test_lerp(xyz):
+    """Tests linear interpolation betwen two arrays"""
+    ax, ay, az = xyz
+    for weight in (ax, ay, az):
+        xx = ax.gather().copy()
+        yy = ay.gather().copy()
+        ww = weight.gather().copy()
+        lerp(ax, ay, weight, out=az)
+        assert all_close(xx + ww * (yy - xx), az)
 
 
 def test_scale(xyz):

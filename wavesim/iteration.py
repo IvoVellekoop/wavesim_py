@@ -1,5 +1,4 @@
-from wavesim.array import Array, mix, scale, inner_product
-from wavesim.functions import subtract
+from wavesim.array import Array, mix, scale, inner_product, subtract
 from .domain import Domain
 
 

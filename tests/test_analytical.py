@@ -88,7 +88,7 @@ def test_residual(shape, boundary_width: tuple[int, int, int]):
     domain = HelmholtzDomain(permittivity=permittivity, pixel_size=0.25, wavelength=1.0, boundary_width=boundary_width)
 
     # construct a source term
-    source = SparseArray((NumpyArray(1.0, pos=np.array(shape) // 2, shape=(1, 1, 1)),), shape=shape)
+    source = SparseArray.point(at=np.array(shape) // 2, shape=shape)
 
     # Reset the field u to zero
     x = domain.allocate(0)
@@ -126,8 +126,7 @@ def test_1d_analytical(n_domains, periodic):
     permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=1.0)
 
     # construct a source at the center of the domain
-    source_point = NumpyArray(1.0, pos=permittivity.shape // 2, shape=(1, 1, 1))
-    source = SparseArray((source_point,), shape=permittivity.shape)
+    source = SparseArray.point(at=np.array(permittivity.shape) // 2, shape=permittivity.shape)
 
     domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
 

@@ -1,3 +1,4 @@
+from numbers import Number
 from typing import Optional, Sequence, Iterable, Union
 from numba import njit
 
@@ -97,6 +98,11 @@ def _numpy_scale(alpha, a, offset, out):
     out[:] = alpha * a + offset
 
 
+@njit(fastmath=True)
+def _numba_lerp(a, b, weight, out):
+    out[:] = a + weight * (b - a)
+
+
 @dispatch
 def divide(a: NumpyArray, b: NumpyArray, /, *, out: NumpyArray):
     np.divide(a.d, b.d, out=out.d)
@@ -106,6 +112,24 @@ def divide(a: NumpyArray, b: NumpyArray, /, *, out: NumpyArray):
 def mix(alpha: scalar, a: NumpyArray, beta: scalar, b: NumpyArray, /, *, out: NumpyArray):
     """Computes out->α·a + β·b."""
     _numba_mix(alpha, a.d, beta, b.d, out.d)
+
+
+@dispatch
+def lerp(a: NumpyArray, b: NumpyArray, weight: NumpyArray, /, *, out: NumpyArray):
+    """Computes out->a + weight·(b-a)."""
+    _numba_lerp(a.d, b.d, weight.d, out.d)
+
+
+@dispatch
+def lerp(a: Number, b: NumpyArray, weight: NumpyArray, /, *, out: NumpyArray):
+    """Computes out->a + weight·(b-a)."""
+    _numba_lerp(a, b.d, weight.d, out.d)
+
+
+@dispatch
+def lerp(a: NumpyArray, b: Number, weight: NumpyArray, /, *, out: NumpyArray):
+    """Computes out->a + weight·(b-a)."""
+    _numba_lerp(a.d, b, weight.d, out.d)
 
 
 @dispatch

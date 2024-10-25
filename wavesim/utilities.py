@@ -1,13 +1,9 @@
-from typing import Union
-
 import numpy as np
-from .array import Array
-from .functions import pad, edges, boundary_spec, reshape_axis, add
+from .array import Array, multiply, lerp
+from .functions import pad, edges, boundary_spec
 from .numpyarray import NumpyArray, mix
 
 
-# Preprocessing functions. These functions are used to preprocess the input parameters , i.e.,
-# to add absorption and boundaries to the permittivity (refractive index²).
 def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec, strength: float) -> Array:
     """Pads the permittivity array with absorbing boundaries.
 
@@ -31,18 +27,19 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
 
     # pad the permittivity array (repeating the values at the edges)
     # then add a linear-ramp absorption profile to each of the boundaries
-    # todo: move to domain again?
+    # todo: move padding and unpadding to domain object again?
     permittivity = pad(permittivity, boundary_widths, mode="edge", block_array=False)
     boundaries = edges(permittivity, boundary_widths)
 
     for d, (edge, w) in enumerate(zip(boundaries, boundary_widths.flat)):
         # linear ramp absorption profile
+        # this interpolates between the original permittivity and 1.0j * strength
         if w == 0:
             continue
-        profile = (np.arange(1, w + 1) - 0.21) / (w + 0.66)
-        profile = NumpyArray(profile if d % 2 == 0 else np.flip(profile), pos=(edge.pos[d // 2],))
+        profile = (np.arange(1, w + 1) - 0.21) / (w + 0.66)  # this gives 1 - weight
+        profile = NumpyArray(profile if d % 2 else np.flip(profile), pos=(edge.pos[d // 2],))
         profile = profile.transpose(0, to=d // 2, ndim=ndim)  # align array along d axis, broadcast along other axes
-        mix(1.0, edge, 1.0j * strength, profile, out=edge)
+        lerp(edge, 1.0j * strength, profile, out=edge)
 
     return permittivity
 

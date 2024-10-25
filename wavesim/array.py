@@ -212,6 +212,9 @@ matmul = Dispatcher("matmul")  # (matrix: Array, x: Array, axis: int, out: Array
 scale = Dispatcher("scale")  # (alpha: scalar, a: Array, offset: scalar, out: Array):
 inner_product = Dispatcher("inner_product", symmetry=((1, 0),))  # (a: NumpyArray, b: NumpyArray) -> complex:
 copy = Dispatcher("copy")
+lerp = Dispatcher("lerp")
+add = Dispatcher("add", symmetry=((1, 0),))
+subtract = Dispatcher("subtract")
 
 
 @dispatch
@@ -223,3 +226,33 @@ def copy(value: Array, /, *, out: Array):
     to be defined for each array type."""
     np.broadcast_shapes(value.shape, out.shape)
     copy(value.gather(), out=out)
+
+
+@dispatch
+def add(a: Array, b: Array, /, *, out: Array):
+    """Computes a + b
+
+    Default implementation just calls mix(1.0, a, 1.0, b, out=out)
+    There probably is no need to override this ever.
+    """
+    mix(1.0, a, 1.0, b, out=out)
+
+
+@dispatch
+def lerp(a: Array, b: Array, weight: Number, /, *, out: Array):
+    """Computes a * weight + b * (1-weight) = a + weight * (b-a)
+
+    Default implementation just calls mix(weight, a, 1.0-weight, b, out=out)
+    There probably is no need to override this ever.
+    """
+    mix(weight, a, 1.0 - weight, b, out=out)
+
+
+@dispatch
+def subtract(a: Array, b: Array, /, *, out: Array):
+    """Computes a - b
+
+    This is a convenience function for mix(1.0, a, -1.0, b, out=out)
+    There probably is no need to override this ever.
+    """
+    mix(1.0, a, -1.0, b, out=out)

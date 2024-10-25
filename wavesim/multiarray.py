@@ -47,7 +47,7 @@ class _MultiArray(Array, ABC):
                 )
         return new_blocks
 
-    def gather(self):
+    def gather(self) -> np.ndarray:
         """Combine the sub-arrays into a single array
 
         This is done by adding this array to a numpy zero array.
@@ -224,10 +224,10 @@ class SparseArray(_MultiArray):
         s = [self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
         return SparseArray(transposed_blocks, pos=p, shape=s)
 
-
-@dispatch
-def divide(a: _MultiArray, b: Array, /, *, out: Array):
-    np.divide(a.d, b.d, out=out.d)
+    @staticmethod
+    def point(at: shape_like, shape: shape_like, value: scalar = 1.0) -> Array:
+        """Construct a SparseArray with a single point at the given position."""
+        return SparseArray([NumpyArray(value, shape=(1,) * len(shape), pos=at)], shape=shape)
 
 
 @dispatch
@@ -243,6 +243,13 @@ def mix(alpha: scalar, a: _MultiArray, beta: scalar, b: Array, /, *, out: Array)
     """Computes out->α·a + β·b."""
     for block in a.blocks.flat:
         mix(alpha, block, beta, b[block.slices], out=out[block.slices])
+
+
+@dispatch
+def lerp(a: _MultiArray, b: Array, weight: Array, /, *, out: Array):
+    """Computes out->α·a + β·b."""
+    for block in a.blocks.flat:
+        lerp(block, b[block.slices], weight[block.slices], out=out[block.slices])
 
 
 @dispatch

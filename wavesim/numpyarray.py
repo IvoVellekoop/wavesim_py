@@ -57,7 +57,7 @@ class NumpyArray(Array):
         self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
     ) -> Array:
 
-        from_axes, new_axes, all_axes = Array._parse_transpose(axes, to, ndim)
+        from_axes, new_axes, all_axes = self._parse_transpose(axes, to, ndim)
 
         d = np.expand_dims(self.d.transpose(from_axes), new_axes)
         p = [self.pos[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]

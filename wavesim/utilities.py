@@ -27,7 +27,7 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
     # pad the permittivity array (repeating the values at the edges)
     # then add a linear-ramp absorption profile to each of the boundaries
     # todo: move to domain again?
-    permittivity = pad(permittivity, boundary_widths, mode="edge", block_array=True)
+    permittivity = pad(permittivity, boundary_widths, mode="edge", block_array=False)
     boundaries = edges(permittivity, boundary_widths)
 
     for d, (edge, w) in enumerate(zip(boundaries, boundary_widths.flat)):
@@ -35,8 +35,8 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
         if w == 0:
             continue
         profile = (np.arange(1, w + 1) - 0.21) / (w + 0.66)
-        profile = NumpyArray(profile if d % 2 == 0 else np.flip(profile))
-        profile = profile.transpose((None,) * (ndim - d // 2 - 1) + (0,))  # broadcast array
+        profile = NumpyArray(profile if d % 2 == 0 else np.flip(profile), pos=(edge.pos[d // 2],))
+        profile = profile.transpose(0, to=d // 2, ndim=ndim)  # align array along d axis, broadcast along other axes
         mix(1.0, edge, 1.0j * strength, profile, out=edge)
 
     return permittivity

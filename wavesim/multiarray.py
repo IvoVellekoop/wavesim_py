@@ -1,6 +1,6 @@
 from abc import ABC
 from itertools import chain
-from typing import Sequence, Optional, Iterable, Union
+from typing import Sequence, Iterable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -145,7 +145,7 @@ class BlockArray(_MultiArray):
     ) -> Array:
 
         transposed_blocks = self._transpose_blocks(axes, to, ndim)
-        from_axes, new_axes, all_axes = Array._parse_transpose(axes, to, ndim)
+        from_axes, new_axes, all_axes = self._parse_transpose(axes, to, ndim)
 
         d = np.expand_dims(transposed_blocks.transpose(from_axes), new_axes)
         b = [self.boundaries[a] if a != Shape.broadcast else (0, Shape.broadcast) for a in all_axes]
@@ -218,20 +218,11 @@ class SparseArray(_MultiArray):
         self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
     ) -> Array:
         transposed_blocks = self._transpose_blocks(axes, to, ndim)
-        pos, shape = self._transpose_pos(axes)
-        return SparseArray(transposed_blocks, pos=pos, shape=self.shape)
+        _, _, all_axes = self._parse_transpose(axes, to, ndim)
 
-    def _transpose_pos(self, axes) -> tuple[shape_like, shape_like]:
-        """Transposes position and shape"""
-        real_axes = [a for a in axes if a is not None]
-        pos = [self.pos[a] for a in real_axes]
-        shape = [self.shape[a] for a in real_axes]
-        for a in axes:
-            if a is None:
-                pos.insert(a, None)
-                shape.insert(a, 1)
-
-        return pos, shape
+        p = [self.pos[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
+        s = [self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
+        return SparseArray(transposed_blocks, pos=p, shape=s)
 
 
 @dispatch

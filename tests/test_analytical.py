@@ -122,15 +122,12 @@ def test_1d_analytical(n_domains, periodic):
     boundary_widths = 16  # width of the boundary in pixels
     permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=1.0)
 
-    indices = torch.tensor([[0 + boundary_array[i] for i, v in enumerate(n_size)]]).T  # Location: center of the domain
-    values = torch.tensor([1.0])  # Amplitude: 1
-    n_ext = tuple(np.array(n_size) + 2 * boundary_array)
-    source = torch.sparse_coo_tensor(indices, values, n_ext, dtype=torch.complex64)
+    # construct a source at the center of the domain
+    source_point = NumpyArray(1.0, pos=permittivity.shape // 2, shape=(1, 1, 1))
+    source = SparseArray((source_point,), shape=permittivity.shape)
 
-    # domain = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelength)
-    domain = MultiDomain(
-        permittivity=n, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size, n_domains=n_domains
-    )
+    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
+
     u_computed = run_algorithm(domain, source, max_iterations=10000)[0]
     u_computed = u_computed.squeeze()[boundary_widths:-boundary_widths]
     u_ref = analytical_solution(n_size[0], domain.pixel_size, wavelength)

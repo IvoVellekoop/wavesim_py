@@ -6,7 +6,7 @@ import pytest
 from wavesim.index_utils import Shape
 from wavesim.multiarray import BlockArray, SparseArray
 from wavesim.array import scale, mix, multiply, copy
-from wavesim.functions import add, subtract, convolve, deconvolve, partition
+from wavesim.functions import add, subtract, convolve, deconvolve, partition, empty_like
 from wavesim.numpyarray import NumpyArray
 from . import random_vector, all_close
 
@@ -261,15 +261,16 @@ def test_broadcast_with_transpose(engine):
     assert ax_b.pos == (0, 0, 5, 7, 0)
 
 
-def test_broadcast(xyz):
+def test_broadcast(engine):
     """
     broadcast x along dim 1, and y along dim 3
     broadcast z along both dims
     then test if these arrays can be added, multiplied, etc.
     """
-    x, y, z = xyz
-    x = x[0, :, :].transpose((0, Shape.broadcast, 1, Shape.broadcast, 2))
-    y = y.transpose((0, 1, Shape.broadcast, 2, Shape.broadcast))
+    x = engine(np.random.uniform(size=100))
+    y = x.transpose(0, 1, ndim=3)
+    z = empty_like(x, shape=(100, 100), pos=(0, 0))
+    add(x, y, out=z)
 
 
 def test_sparse(engine):

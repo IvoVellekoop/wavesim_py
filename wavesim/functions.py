@@ -1,12 +1,12 @@
 from itertools import chain
+from typing import Iterable, Sequence, SupportsIndex
 
+import numpy as np
 from numpy.typing import NDArray
 
 from wavesim.array import Array, multiply, divide, copy, mix
 from wavesim.index_utils import ax_, shape_like
 from wavesim.multiarray import BlockArray
-from typing import Iterable, Sequence, SupportsIndex, Union
-import numpy as np
 from wavesim.numpyarray import NumpyArray
 
 boundary_spec = SupportsIndex, Sequence[tuple[SupportsIndex | SupportsIndex]]
@@ -148,7 +148,7 @@ def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool =
     retval = BlockArray.simplified(blocks, boundaries=boundaries)
     if not block_array and isinstance(retval, BlockArray):
         # todo: let the BlockArray determine the backend to collapse to
-        return NumpyArray(retval.gather(), pos=x_moved.pos, copy=False)
+        return NumpyArray(retval.gather(), pos=retval.pos, copy=False)
     else:
         return retval
 

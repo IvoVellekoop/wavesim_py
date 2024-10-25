@@ -51,7 +51,7 @@ class Array(ABC):
             IndexError: if the slice is out of bounds
         """
         start, stop = slices_to_pos(slices, self.pos, self.end_pos)
-        if any(start < self.pos) or any(stop > self.end_pos) or any(np.less(stop, start)):
+        if np.any(start < self.pos) or np.any(stop > self.end_pos) or np.any(np.less(stop, start)):
             raise IndexError(f"Invalid slice {slices} for array with shape {self.shape} and position {self.pos}")
         relative_slices = box(start - self.pos, stop - self.pos)
         return self._slice(relative_slices)
@@ -151,17 +151,23 @@ class Array(ABC):
         """
         ...
 
-    @staticmethod
     def _parse_transpose(
-        axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
+        self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
     ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
-        """Helper function to parse the arguments of the transpose function."""
+        """Helper function to parse the arguments of the transpose function.
+
+        Returns:
+            tuple of:
+                from_axes: list of axes to select from the source array in order
+                new_axes: positions where to insert new broadcast axes (compatible with np.expand_dims)
+                all_axes: same list as from_axis, interleaved with Shape.broadcast at the new axes
+        """
         # 'axes' contains a list of all axes in the source array
-        axes = np.atleast_1d(np.asarray(axes))
+        axes = np.atleast_1d(np.asarray(axes, dtype=int))
 
         # 'ndim' of the output array can be specified, or is inferred from the axes and 'to' arguments
         ndim = ndim if ndim is not None else (np.max(to) + 1 if to is not None else len(axes))
-        if ndim < len(axes):
+        if ndim < self.ndim:
             raise ValueError("ndim cannot be lower than the dimensionality of the source array (length of 'axes')")
 
         # now place each of the axes in the correct order, and add broadcast axes if needed

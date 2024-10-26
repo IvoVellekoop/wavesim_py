@@ -1,11 +1,12 @@
 from abc import ABC
 from itertools import chain
+from numbers import Number
 from typing import Sequence, Iterable
 
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import scalar, Array, dispatch
+from .array import scalar, Array, dispatch, Factory, array_like
 from .index_utils import Shape, box, shape_like, indexing_type
 from .numpyarray import NumpyArray
 
@@ -75,7 +76,9 @@ class BlockArray(_MultiArray):
     The sub-arrays must be non-overlapping and cover the entire array.
     """
 
-    def __init__(self, x: Array | NDArray[Array], /, *, boundaries: Sequence[Sequence[int]]):
+    def __init__(
+        self, x: Array | NDArray[Array] | array_like, /, *, boundaries: Sequence[Sequence[int]], engine=NumpyArray
+    ):
         """
         Args:
             x: data Array that is split into blocks. dtype and array class are taken from this array.
@@ -83,6 +86,11 @@ class BlockArray(_MultiArray):
             boundaries: list of tuples with the boundaries of the blocks along each dimension.
                 The boundaries must include start and end point, which are equivalent to ``pos`` and ``pos+shape``
         """
+        # distinguish three types: 1. Array, 2. np.ndarray of Array, 3. raw data
+        if not isinstance(x, Array) and not (isinstance(x, np.ndarray) and x.dtype == object):
+            # convert raw data to Array
+            x = engine(x, pos=[b[0] for b in boundaries], shape=[b[-1] - b[0] for b in boundaries])
+
         if len(boundaries) != x.ndim:
             raise ValueError("Number of boundary lists must match the number of dimensions of the data array")
 
@@ -103,7 +111,7 @@ class BlockArray(_MultiArray):
             # find total pos and shape
             pos = [b[0] for b in boundaries]
             shape = [b[-1] - b[0] for b in boundaries]
-        else:
+        else:  # isinstance(x, np.ndarray) and x.dtype == object:
             # block is already split. Remove edges that are None completely
             has_block = np.flatnonzero(x != None)
             if len(has_block) == 0:
@@ -118,6 +126,7 @@ class BlockArray(_MultiArray):
             boundaries = [(p, *b[f + 1 : l + 1], p + s) for b, f, l, p, s in zip(boundaries, first, last, pos, shape)]
 
         self.boundaries = boundaries
+        self.engine = engine
         super().__init__(blocks, shape=shape, pos=pos)
 
     def move(self, by: shape_like) -> Array:
@@ -225,9 +234,9 @@ class SparseArray(_MultiArray):
         return SparseArray(transposed_blocks, pos=p, shape=s)
 
     @staticmethod
-    def point(at: shape_like, shape: shape_like, value: scalar = 1.0) -> Array:
+    def point(at: shape_like, shape: shape_like, value: scalar = 1.0, array_class=NumpyArray) -> Array:
         """Construct a SparseArray with a single point at the given position."""
-        return SparseArray([NumpyArray(value, shape=(1,) * len(shape), pos=at)], shape=shape)
+        return SparseArray([array_class(value, shape=(1,) * len(shape), pos=at)], shape=shape)
 
 
 @dispatch
@@ -243,6 +252,13 @@ def mix(alpha: scalar, a: _MultiArray, beta: scalar, b: Array, /, *, out: Array)
     """Computes out->α·a + β·b."""
     for block in a.blocks.flat:
         mix(alpha, block, beta, b[block.slices], out=out[block.slices])
+
+
+@dispatch
+def mix(alpha: scalar, a: Array, beta: scalar, b: Array, /, *, out: BlockArray):
+    """Computes out->α·a + β·b."""
+    for block in out.blocks.flat:
+        mix(alpha, a[block.slices], beta, b[block.slices], out=out)
 
 
 @dispatch
@@ -272,3 +288,17 @@ def inner_product(a: _MultiArray, b: Array, /) -> complex:
 
     # todo: optimize for a==b
     return inner.real if a is b else inner  # remove small imaginary part if present
+
+
+@dispatch
+def copy(value: np.ndarray, /, *, out: BlockArray):
+    """Copies data from a numpy array into this Array."""
+    for block in out.blocks.flat:
+        copy(value[block.slices], out=block)
+
+
+@dispatch
+def copy(value: Number, /, *, out: BlockArray):
+    """Copies data from a numpy array into this Array."""
+    for block in out.blocks.flat:
+        copy(value, out=block)

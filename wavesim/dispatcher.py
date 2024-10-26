@@ -110,11 +110,18 @@ class Dispatcher:
         # only register if not already present (which is the case if the signature is symmetric)
         for perm in self.symmetry:
             s = tuple(signature_key[p] for p in perm)
+            if len(s) != len(signature_key):
+                raise ValueError(
+                    "Symmetry permutation must have the same length as the signature, including keyword-only arguments"
+                )
             if s not in self.functions:
+                f = func  # capture 'func' in closure
+                sk = signature_key  # capture 'signature_key' in closure
+                pe = perm  # capture 'perm' in closure
 
                 def func_swapped(*args, **kwargs):
-                    args = [args[p] for p in perm]
-                    return func(*args, **kwargs)
+                    args = [args[p] for p in pe]
+                    return f(*args, **kwargs)
 
                 self.functions[s] = func_swapped
 

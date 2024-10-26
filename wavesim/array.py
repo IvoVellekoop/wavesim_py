@@ -38,6 +38,12 @@ class Array(ABC):
         self.end_pos = self.pos + self.shape  # this is used a lot so we cache it
         self.slices = box(pos, self.end_pos)
 
+    def __new__(cls, data: array_like | None = None, /, **kwargs):
+        """Store the keyword arguments for later use in 'empty_like', etc."""
+        obj = super().__new__(cls)
+        obj._kwargs = kwargs
+        return obj
+
     def __getitem__(self, slices: indexing_type) -> "Array":
         """Return a view of the array with the specified slices.
 
@@ -184,36 +190,38 @@ class Array(ABC):
 
     def factory(self) -> "Factory":
         """Returns a factory object that can be used to create new arrays with properties equal to the current array."""
-        return Factory(self.__class__, pos=self.pos, shape=self.shape, dtype=self.dtype)
+        return Factory(self.__class__, self._kwargs)
 
 
 class Factory:
-    def __init__(self, constructor: callable, **kwargs):
+    def __init__(self, constructor: callable, kwargs: dict):
         self.constructor = constructor
         self.arguments = kwargs
 
     def new(self, data: array_like | None = None, **kwargs):
         """Return an empty array with the same shape, position, and data type as this array, unless overridden."""
-        kwargs = {**self.arguments, **kwargs}  # use defaults for missing arguments
+        # use defaults for missing arguments
+        arguments = {**self.arguments, **kwargs}
+
+        # remove the 'shape' argument if data has a shape, to allow creating arrays with a different shape than the original
         if data is not None and not np.isscalar(data):
-            kwargs["shape"] = data.shape
-            if len(kwargs["pos"]) != data.ndim:
-                kwargs["pos"] = (0,) * data.ndim
-        return self.constructor(data, **kwargs)
+            if "shape" in arguments and not "shape" in kwargs:
+                del kwargs["shape"]
+        return self.constructor(data, **arguments)
 
 
 # Declare dispatchers for the different functions
 # Some functions have a symmetry that allows them to be called with the arguments swapped
 # For these functions, we specify a list of permuted arguments that should be tried as well.
-mix = Dispatcher("mix", symmetry=((2, 3, 0, 1),))  # (α: scalar, a: Array, β: scalar, b: Array, out: Array):
-multiply = Dispatcher("multiply", symmetry=((1, 0),))  # (a: Array, b: Array, out: Array):
+mix = Dispatcher("mix", symmetry=((2, 3, 0, 1, 4),))  # (α: scalar, a: Array, β: scalar, b: Array, out: Array):
+multiply = Dispatcher("multiply", symmetry=((1, 0, 2),))  # (a: Array, b: Array, out: Array):
 divide = Dispatcher("divide")  # def _divide(a: Array, b: Array, out: Array):
 matmul = Dispatcher("matmul")  # (matrix: Array, x: Array, axis: int, out: Array):
 scale = Dispatcher("scale")  # (alpha: scalar, a: Array, offset: scalar, out: Array):
 inner_product = Dispatcher("inner_product", symmetry=((1, 0),))  # (a: NumpyArray, b: NumpyArray) -> complex:
 copy = Dispatcher("copy")
 lerp = Dispatcher("lerp")
-add = Dispatcher("add", symmetry=((1, 0),))
+add = Dispatcher("add", symmetry=((1, 0, 2),))
 subtract = Dispatcher("subtract")
 
 

@@ -192,6 +192,17 @@ def clone(x: Array) -> Array:
     return out
 
 
+def new_like(x: Array, data, **kwargs) -> Array:
+    """Create an new array with the same parameters as the input, and initialize it with 'data'
+
+    Args:
+        x: Array to copy the parameters from
+        data: data to initialize the array with
+        kwargs: optional parameters to change in the new array, such as shape or pos
+    """
+    return x.factory().new(data, **kwargs)
+
+
 def empty_like(x: Array, **kwargs) -> Array:
     """Create an empty (non-initialized) array with the same parameters as the input.
 
@@ -199,7 +210,7 @@ def empty_like(x: Array, **kwargs) -> Array:
         x: Array to copy the parameters from
         kwargs: optional parameters to change in the new array, such as shape or pos
     """
-    return x.factory().new(None, **kwargs)
+    return new_like(x, None, **kwargs)
 
 
 def zero_like(x: Array, **kwargs) -> Array:
@@ -209,4 +220,4 @@ def zero_like(x: Array, **kwargs) -> Array:
         x: Array to copy the parameters from
         kwargs: optional parameters to change in the new array, such as shape or pos
     """
-    return x.factory().new(0, **kwargs)
+    return new_like(x, 0, **kwargs)

@@ -95,7 +95,11 @@ class Dispatcher:
 
         # Construct a hashable signature object from the types of the arguments
         signature_key = tuple(p.annotation for p in arguments)
-        if signature_key in self.functions and self.functions[signature_key] is not func:
+        if signature_key not in self.functions or func.__name__ != "func_swapped":
+            self.functions[signature_key] = func
+        elif self.functions[signature_key] is func:
+            pass  # ok, this is the same function that was already registered (todo: does this happen?)
+        else:
             def1 = self.functions[signature_key].__code__
             def2 = func.__code__  # noqa
             raise ValueError(
@@ -104,7 +108,6 @@ class Dispatcher:
                 First definition {def1.co_filename}:{def1.co_firstlineno}
                 Second definition {def2.co_filename}:{def2.co_firstlineno}."""
             )
-        self.functions[signature_key] = func
 
         # also register the versions with the arguments swapped
         # only register if not already present (which is the case if the signature is symmetric)

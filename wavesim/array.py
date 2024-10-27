@@ -190,6 +190,8 @@ class Array(ABC):
 
     def factory(self) -> "Factory":
         """Returns a factory object that can be used to create new arrays with properties equal to the current array."""
+        # todo: the shape attribute is a bit of a hack
+        self._kwargs["shape"] = self.shape
         return Factory(self.__class__, self._kwargs)
 
 
@@ -206,7 +208,7 @@ class Factory:
         # remove the 'shape' argument if data has a shape, to allow creating arrays with a different shape than the original
         if data is not None and not np.isscalar(data):
             if "shape" in arguments and not "shape" in kwargs:
-                del kwargs["shape"]
+                del arguments["shape"]
         return self.constructor(data, **arguments)
 
 

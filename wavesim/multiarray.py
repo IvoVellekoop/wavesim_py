@@ -77,7 +77,13 @@ class BlockArray(_MultiArray):
     """
 
     def __init__(
-        self, x: Array | NDArray[Array] | array_like, /, *, boundaries: Sequence[Sequence[int]], engine=NumpyArray
+        self,
+        x: Array | NDArray[Array] | array_like,
+        /,
+        *,
+        boundaries: Sequence[Sequence[int]],
+        shape: shape_like | None = None,
+        engine=NumpyArray,
     ):
         """
         Args:
@@ -93,6 +99,8 @@ class BlockArray(_MultiArray):
 
         if len(boundaries) != x.ndim:
             raise ValueError("Number of boundary lists must match the number of dimensions of the data array")
+        if shape is not None and any(s != b[-1] - b[0] for s, b in zip(shape, boundaries)):
+            raise ValueError("Shape does not match the boundaries")
 
         if isinstance(x, Array):
             # determine dimensions of the blocks array
@@ -255,36 +263,36 @@ def mix(alpha: scalar, a: _MultiArray, beta: scalar, b: Array, /, *, out: Array)
 
 
 @dispatch
-def mix(alpha: scalar, a: Array, beta: scalar, b: Array, /, *, out: BlockArray):
+def mix(alpha: scalar, a: BlockArray | Array, beta: scalar, b: BlockArray | Array, /, *, out: BlockArray | Array):
     """Computes out->α·a + β·b."""
-    for block in out.blocks.flat:
-        mix(alpha, a[block.slices], beta, b[block.slices], out=out)
+    for slices in blocked((a, b, out)):
+        mix(alpha, a[slices], beta, b[slices], out=out[slices])
 
 
 @dispatch
-def lerp(a: _MultiArray, b: Array, weight: Array, /, *, out: Array):
+def lerp(a: BlockArray | Array, b: BlockArray | Array, weight: BlockArray | Array, /, *, out: BlockArray | Array):
     """Computes out->α·a + β·b."""
-    for block in a.blocks.flat:
-        lerp(block, b[block.slices], weight[block.slices], out=out[block.slices])
+    for slices in blocked((a, b, weight, out)):
+        lerp(a[slices], b[slices], weight[slices], out=out[slices])
 
 
 @dispatch
-def multiply(a: _MultiArray, b: Array, /, *, out: Array):
-    for block in a.blocks.flat:
-        multiply(block, b[block.slices], out=out[block.slices])
+def multiply(a: BlockArray | Array, b: BlockArray | Array, /, *, out: BlockArray | Array):
+    for slices in blocked((a, b, out)):
+        multiply(a[slices], b[slices], out=out[slices])
 
 
 @dispatch
-def scale(alpha: scalar, a: _MultiArray, offset: scalar, /, *, out: Array):
-    for block in a.blocks.flat:
-        scale(alpha, block, offset, out=out[block.slices])
+def scale(alpha: scalar, a: BlockArray | Array, offset: scalar, /, *, out: BlockArray | Array):
+    for slices in blocked((a, out)):
+        scale(alpha, a[slices], offset, out=out[slices])
 
 
 @dispatch
-def inner_product(a: _MultiArray, b: Array, /) -> complex:
+def inner_product(a: BlockArray | Array, b: BlockArray | Array, /) -> complex:
     inner = 0.0
-    for block in a.blocks.flat:
-        inner += inner_product(block, b[block.slices])
+    for slices in blocked((a, b)):
+        inner += inner_product(a[slices], b[slices])
 
     # todo: optimize for a==b
     return inner.real if a is b else inner  # remove small imaginary part if present
@@ -293,12 +301,36 @@ def inner_product(a: _MultiArray, b: Array, /) -> complex:
 @dispatch
 def copy(value: np.ndarray, /, *, out: BlockArray):
     """Copies data from a numpy array into this Array."""
-    for block in out.blocks.flat:
-        copy(value[block.slices], out=block)
+    for slices in blocked((out,)):
+        copy(value[slices], out=out[slices])
 
 
 @dispatch
 def copy(value: Number, /, *, out: BlockArray):
     """Copies data from a numpy array into this Array."""
-    for block in out.blocks.flat:
-        copy(value, out=block)
+    for slices in blocked((out,)):
+        copy(value, out=out[slices])
+
+
+def blocked(args: tuple[Array, ...]) -> tuple[slice, ...]:
+    """An iterator for block-wise iteration over a set of MultiArrays.
+
+    The blocks are defined such that they are all within one subblock for all arrays, i. e. the slices do not cross a subblock boundary for any of the input arrays
+    """
+    arrays = [a for a in args if isinstance(a, BlockArray)]
+    if len(arrays) == 0:
+        raise NotImplementedError(
+            f"This function is not implemented for Arrays of type [{', '.join(a.__class__.__name__ for a in args)}]"
+        )
+
+    # combine all boundaries
+    boundaries = [set(b) for b in arrays[0].boundaries]
+    for a in arrays[1:]:
+        for i, b in enumerate(a.boundaries):
+            boundaries[i].update(b)
+    boundaries = [sorted(b) for b in boundaries]
+
+    # iterate over all subblocks
+    for index in np.ndindex(*[len(b) - 1 for b in boundaries]):
+        slices = tuple(slice(b[i], b[i + 1]) for i, b in zip(index, boundaries))
+        yield slices

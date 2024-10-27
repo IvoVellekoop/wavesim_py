@@ -36,7 +36,7 @@ class NumpyArray(Array):
             np_shape = np.ma.filled(shape, 1)  # treat broadcast dimensions as 1
             self.d = np.empty(np_shape, dtype=dtype) if data is None else np.full(np_shape, data, dtype=dtype)
         else:
-            self.d = np.array(data, dtype=dtype) if copy else data
+            self.d = np.array(data, dtype=dtype, copy=copy)
             if shape is None:
                 shape = self.d.shape
             elif not Shape(shape).writable_from_np(self.d.shape):

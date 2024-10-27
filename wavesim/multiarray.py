@@ -7,7 +7,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .array import scalar, Array, dispatch, array_like
-from .index_utils import Shape, box, shape_like, indexing_type
+from .index_utils import Shape, pos_to_slices, shape_like, indexing_type
 from .numpyarray import NumpyArray
 
 
@@ -23,7 +23,7 @@ class _MultiArray(Array, ABC):
             shape: The shape of the MultiArray.
             pos: The position of the MultiArray. If not provided, the position is set to (0, 0, ...).
         """
-        super().__init__(pos=pos, shape=shape, dtype=blocks.flat[0].dtype)
+        super().__init__(shape=shape, dtype=blocks.flat[0].dtype)
         self.blocks = self._check_blocks(blocks)
 
     def _check_blocks(self, new_blocks: Iterable[Array]) -> NDArray[Array]:
@@ -41,7 +41,7 @@ class _MultiArray(Array, ABC):
                 raise ValueError("All sub-arrays must have the same number of dimensions")
             if block.dtype != self.dtype:
                 raise ValueError("All sub-arrays must have the same dtype")
-            if any(np.less(block.pos, self.pos)) or any(np.greater(block.end_pos, self.end_pos)):
+            if any(np.greater(block.shape, self.shape)):
                 raise IndexError(
                     f"Subarray is out of bounds. Subarray position {block.pos} and shape {block.shape}"
                     f" must be within the array bounds with position {self.pos} and shape {self.shape}"
@@ -53,7 +53,7 @@ class _MultiArray(Array, ABC):
 
         This is done by adding this array to a numpy zero array.
         """
-        total = NumpyArray(0, shape=self.shape, pos=self.pos, dtype=self.dtype)
+        total = NumpyArray(0, shape=self.shape, dtype=self.dtype)
         mix(1.0, self, 1.0, total, out=total)
         return total.gather()
 
@@ -95,7 +95,7 @@ class BlockArray(_MultiArray):
         # distinguish three types: 1. Array, 2. np.ndarray of Array, 3. raw data
         if not isinstance(x, Array) and not (isinstance(x, np.ndarray) and x.dtype == object):
             # convert raw data to Array
-            x = engine(x, pos=[b[0] for b in boundaries], shape=[b[-1] - b[0] for b in boundaries])
+            x = engine(x, shape=shape)
 
         if len(boundaries) != x.ndim:
             raise ValueError("Number of boundary lists must match the number of dimensions of the data array")
@@ -127,7 +127,7 @@ class BlockArray(_MultiArray):
                 has_block = [0]
             first = np.unravel_index(has_block[0], x.shape)
             last = np.unravel_index(has_block[-1], x.shape)
-            blocks: NDArray[Array] = x[box(first, np.add(last, 1))]
+            blocks: NDArray[Array] = x[pos_to_slices(first, np.add(last, 1))]
 
             # adjust start and end points of the boundaries
             pos = x[first].pos
@@ -141,7 +141,7 @@ class BlockArray(_MultiArray):
             pass
         self.boundaries = boundaries
         self.engine = engine
-        super().__init__(blocks, shape=shape, pos=pos)
+        super().__init__(blocks, shape=shape)
 
     def move(self, by: shape_like) -> Array:
         """Move the array by a certain amount"""
@@ -213,8 +213,8 @@ def intersect_slices(a: Sequence[slice], b: Sequence[slice]) -> list[slice] | No
 class SparseArray(_MultiArray):
     """An array consisting of multiple sub-arrays that together only cover a fraction of the volume."""
 
-    def __init__(self, blocks: Sequence[Array], shape: shape_like, *, pos: shape_like | None = None):
-        super().__init__(np.array(blocks, dtype=object), shape=shape, pos=pos)
+    def __init__(self, blocks: Sequence[Array], shape: shape_like):
+        super().__init__(np.array(blocks, dtype=object), shape=shape)
 
     def __setitem__(self, slices: indexing_type, value):
         raise NotImplementedError("SparseArray does not support setting values")
@@ -230,12 +230,13 @@ class SparseArray(_MultiArray):
 
     def move(self, by: shape_like) -> Array:
         """Move the array by a certain amount"""
+        raise NotImplementedError()
         # move subarrays
         new_blocks = np.empty_like(self.blocks)
         for ndindex, block in np.ndenumerate(self.blocks):
             new_blocks[ndindex] = block.move(by)
 
-        return SparseArray(new_blocks, shape=self.shape, pos=self.pos + by)
+        return SparseArray(new_blocks, shape=self.shape)
 
     def transpose(
         self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
@@ -243,9 +244,8 @@ class SparseArray(_MultiArray):
         transposed_blocks = self._transpose_blocks(axes, to, ndim)
         _, _, all_axes = self._parse_transpose(axes, to, ndim)
 
-        p = [self.pos[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
         s = [self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
-        return SparseArray(transposed_blocks, pos=p, shape=s)
+        return SparseArray(transposed_blocks, shape=s)
 
     @staticmethod
     def point(at: shape_like, shape: shape_like, value: scalar = 1.0, array_class=NumpyArray) -> Array:

@@ -51,34 +51,35 @@ def deconvolve(x: Array, kernel: Array, *, out: Array):
     out.ifft()
 
 
-def split(x: Array, *, axis: int, positions: Iterable[int]) -> BlockArray:
-    """Split the array along the specified axis
-
-    This function returns (writable) views of the data. The original data is not copied.
-
-    Args:
-        x: Array to split
-        axis: axis along which to split
-        positions: positions at which to split. This is the absolute position (not relative to self.pos)
-    Returns:
-        BlockArray array containing the parts of ``a`` as blocks.
-        The ``blocks`` attribute will be a have the same number of dimensions
-        as the original array, with all axes having size 1, except for the specified axis. The length of that
-        axis depends on the number of parts in the split array, which ranges from 0 to len(positions)+1.
-    """
-    parts = []
-    start = x.pos[axis]
-    base_slices = (slice(None),) * axis
-    for end in chain(positions, (x.pos[axis] + x.shape[axis],)):
-        slices = base_slices + (slice(start, end),)
-        part = x[slices]
-        if part is not None:
-            parts.append(part)
-        start = end
-
-    blocks = reshape_axis(np.array(parts, dtype=object), ndim=x.ndim, axis=axis)
-    raise NotImplementedError("Implement the boundaries parameter")
-    return BlockArray(blocks)
+#
+# def split(x: Array, *, axis: int, positions: Iterable[int]) -> BlockArray:
+#     """Split the array along the specified axis
+#
+#     This function returns (writable) views of the data. The original data is not copied.
+#
+#     Args:
+#         x: Array to split
+#         axis: axis along which to split
+#         positions: positions at which to split.
+#     Returns:
+#         BlockArray array containing the parts of ``a`` as blocks.
+#         The ``blocks`` attribute will be a have the same number of dimensions
+#         as the original array, with all axes having size 1, except for the specified axis. The length of that
+#         axis depends on the number of parts in the split array, which ranges from 0 to len(positions)+1.
+#     """
+#     parts = []
+#     start = x.pos[axis]
+#     base_slices = (slice(None),) * axis
+#     for end in chain(positions, (x.pos[axis] + x.shape[axis],)):
+#         slices = base_slices + (slice(start, end),)
+#         part = x[slices]
+#         if part is not None:
+#             parts.append(part)
+#         start = end
+#
+#     blocks = reshape_axis(np.array(parts, dtype=object), ndim=x.ndim, axis=axis)
+#     raise NotImplementedError("Implement the boundaries parameter")
+#     return BlockArray(blocks)
 
 
 def combine(x: BlockArray) -> NumpyArray:
@@ -99,8 +100,8 @@ def partition(x: Array, n_domains: shape_like) -> BlockArray:
         smaller_size = length // n
         larger_count = length % n
         smaller_count = n - larger_count
-        positions = np.cumsum((x.pos[d],) + (smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count)
-        boundaries.append(positions)
+        positions = np.cumsum((smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count)
+        boundaries.append(positions[:-1])
 
     return BlockArray(x, boundaries=boundaries)
 
@@ -130,15 +131,16 @@ def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool =
     blocks = np.empty((3,) * x.ndim, dtype=object)
     x_moved = x.move(widths[:, 0])
     blocks[(1,) * x.ndim] = x_moved
-    boundaries = tuple((p, p + w[0], e + w[0], e + w[0] + w[1]) for p, e, w in zip(x.pos, x.end_pos, widths))
+    boundaries = tuple((w[0], w[0] + s) for s, w in zip(x.shape, widths))
+    shape = tuple(s + w[0] + w[1] for s, w in zip(x.shape, widths))
 
     for axis in range(x.ndim):
         blocks = np.apply_along_axis(_pad_axis, axis, blocks, axis, widths[axis], mode)
 
-    retval = BlockArray.simplified(blocks, boundaries=boundaries)
+    retval = BlockArray.simplified(blocks, shape=shape, boundaries=boundaries)
     if not block_array and isinstance(retval, BlockArray):
         # todo: let the BlockArray determine the backend to collapse to
-        return NumpyArray(retval.gather(), pos=retval.pos, copy=False)
+        return NumpyArray(retval.gather(), copy=False)
     else:
         return retval
 
@@ -149,23 +151,19 @@ def _pad_axis(blocks: NDArray[Array], axis: int, widths: tuple[int, int], mode: 
     if x is None:
         return blocks
     shape = np.array(x.shape)
-    pos = np.array(x.pos)
     if widths[0] > 0:
         shape[axis] = widths[0]
-        pos[axis] = x.pos[axis] - widths[0]
         if mode == "zero":
-            blocks[0] = zero_like(x, shape=shape, pos=pos)
+            blocks[0] = zero_like(x, shape=shape)
         else:
-            blocks[0] = empty_like(x, shape=shape, pos=pos)
-            start = x.pos[axis]
-            copy(x[ax_(axis)[start]], out=blocks[0])
+            blocks[0] = empty_like(x, shape=shape)
+            copy(x[ax_(axis)[0]], out=blocks[0])
     if widths[1] > 0:
-        pos[axis] = x.end_pos[axis]
         shape[axis] = widths[1]
         if mode == "zero":
-            blocks[2] = zero_like(x, shape=shape, pos=pos)
+            blocks[2] = zero_like(x, shape=shape)
         else:
-            blocks[2] = empty_like(x, shape=shape, pos=pos)
+            blocks[2] = empty_like(x, shape=shape)
             copy(x[ax_(axis)[-1]], out=blocks[2])
     return blocks
 

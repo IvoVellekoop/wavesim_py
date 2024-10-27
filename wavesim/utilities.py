@@ -37,7 +37,7 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
         if w == 0:
             continue
         profile = (np.arange(1, w + 1) - 0.21) / (w + 0.66)  # this gives 1 - weight
-        profile = NumpyArray(profile if d % 2 else np.flip(profile), pos=(edge.pos[d // 2],))
+        profile = NumpyArray(profile if d % 2 else np.flip(profile))
         profile = profile.transpose(0, to=d // 2, ndim=ndim)  # align array along d axis, broadcast along other axes
         lerp(edge, 1.0j * strength, profile, out=edge)
 

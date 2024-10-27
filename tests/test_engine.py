@@ -19,7 +19,6 @@ def vector_generator(
     *,
     for_output=False,
     shape: tuple[int, int, int] = (3, 4, 5),
-    pos: tuple[int, int, int] | None = None,
     engine=NumpyArray,
 ) -> tuple[Array, ...]:
     """Helper function to generate different types vectors for testing the basic operations.
@@ -30,11 +29,11 @@ def vector_generator(
 
     data = np.random.normal(scale=np.sqrt(0.5), size=shape) + 1.0j * np.random.normal(scale=np.sqrt(0.5), size=shape)
     data.setflags(write=False)
-    a1 = engine(data, pos=pos)
-    a2 = partition(engine(data, pos=pos), (1, 2, 3, 1, 2, 3, 1, 2)[: len(shape)])
-    # a3 = partition(engine(data, pos=pos), (3, 1, 3, 2, 1, 2, 1, 2)[: len(shape)])  # different partitioning
+    a1 = engine(data)
+    # a2 = partition(engine(data), (1, 2, 3, 1, 2, 3, 1, 2)[: len(shape)])
+    # a3 = partition(engine(data), (3, 1, 3, 2, 1, 2, 1, 2)[: len(shape)])  # different partitioning
 
-    return a1, a2  # , a3
+    return (a1,)  # a2  # , a3
 
     # if for_output:  # don't return the sparse array since it cannot be used for output operations
     #     return (data, a1), (data, a2)  # , (data, a3)
@@ -133,11 +132,8 @@ def test_set_with_array(output, case):
 
 
 def block_engine(data, **kwargs):
-    shape = kwargs.pop("shape", None)
-    if shape is None:
-        shape = data.shape
-    pos = kwargs.pop("pos", (0,) * len(shape))
-    return BlockArray(data, boundaries=[(p, p + s) for p, s in zip(pos, shape)], **kwargs)
+    shape = data.shape
+    return BlockArray(data, boundaries=[shape // 2 for s in shape], **kwargs)
 
 
 @pytest.mark.parametrize("engine", [NumpyArray, block_engine])
@@ -148,28 +144,19 @@ def test_allocate(engine):
     x = numpy.random.uniform(size=(2, 3, 4))
     ax = engine(x)
     assert ax.shape == x.shape
-    assert ax.pos == (0, 0, 0)
     assert all_close(x, ax)
 
     # assign with constant value
     ax = engine(1.0, shape=x.shape)
     assert ax.shape == x.shape
-    assert ax.pos == (0, 0, 0)
     assert all_close(1.0, ax)
 
     with pytest.raises((ValueError, AttributeError)):
-        engine(1.0, pos=(0, 0, 0))  # missing shape
+        engine(1.0)  # missing shape
 
     # allocate non-initialized
     ax = engine(None, shape=x.shape)
     assert ax.shape == x.shape
-    assert ax.pos == (0, 0, 0)
-
-    # allocate with position
-    ax = engine(x, shape=x.shape, pos=(1, 2, 3))
-    assert ax.shape == x.shape
-    assert ax.pos == (1, 2, 3)
-    assert all_close(x, ax)
 
 
 @pytest.mark.parametrize("output", list(vectors(0)))
@@ -273,16 +260,18 @@ def test_slicing(input):
     assert all_close(x[1:, 2:, 3:], ax[1:, 2:, 3:])
     assert all_close(x[1:, 2:, 3:4], ax[1:, 2:, 3:4])
     assert all_close(x[:, :2], ax[:, :2])
-    # assert allclose(x[1:, 2:, ::2], ax[1:, 2:, ::2])
-    # assert allclose(x[1:2, 2:3, 3:4:5], ax[1:2, 2:3, 3:4:5])
-    # assert allclose(x[1:2:3, 2:3:4, 3:4:5], ax[1:2:3, 2:3:4, 3:4:5])
-    # assert allclose(x[0, -3:-1], ax[0, -3:-1])
+
+    # step size not 1
+    assert all_close(x[1:, 2:, ::2], ax[1:, 2:, ::2])
+    assert all_close(x[1:2, 2:3, 3:4:5], ax[1:2, 2:3, 3:4:5])
+    assert all_close(x[1:2:3, 2:3:4, 3:4:5], ax[1:2:3, 2:3:4, 3:4:5])
+    assert all_close(x[0, -3:-1], ax[0, -3:-1])
+
+    # _ax objects
 
     # test if slices are writable
     ax[1:, 1:2] = -2
     assert all_close(ax[1:, 1:2], -2)
-
-    # todo: add tests for arrays with position
 
 
 @pytest.mark.parametrize("input", list(vectors(0)), ids=ids)
@@ -292,7 +281,6 @@ def test_transpose(input):
     axes = [1, 0, 2]
     ax_t = ax.transpose(axes=axes)
     assert all_close(ax_t, x.transpose(axes))
-    assert ax_t.pos == ax.pos[axes]
 
     # test adding broadcast axes during the transpose
     axes2 = [1, Shape.broadcast, 0, Shape.broadcast, 2]
@@ -312,30 +300,25 @@ def test_transpose_with_to_and_ndim(input):
     # # Test transpose with 'ndim' option only
     # ax_t = ax.transpose(axes=(0, 1, 2), ndim=4)
     # assert all_close(ax_t.gather(), array.reshape((12, 14, 35, 1)))
-    # assert ax_t.pos == Shape((0, 5, 7, Shape.broadcast))
     #
     # # Test transpose with both 'to' and 'ndim' options
     # ax_t = ax.transpose(axes=(0, 1, 2), to=(0, 3, 2), ndim=4)
     # assert all_close(ax_t.gather(), array.transpose((0, 2, 1)).reshape((12, 1, 35, 14)))
-    # assert ax_t.pos == Shape((0, Shape.broadcast, 7, 5))
     # ax_t2 = ax.transpose(axes=(0, 1, 2), to=(0, 3, 2))
     # assert all_close(ax_t2.gather(), ax_t.gather())
 
 
 def test_broadcast_with_transpose(engine):
     array = np.random.uniform(size=(12, 15))
-    pos = np.array((5, 7))
-    ax = engine(array, pos=pos)
+    ax = engine(array)
 
     # Broadcast along new axes
     ax_b = ax.transpose(axes=(0, 1), to=(2, 3), ndim=4)
     assert all_close(ax_b.gather(), np.expand_dims(array, (0, 1)))
-    assert ax_b.pos == (0, 0, 5, 7)
 
     # Broadcast along existing and new axes
     ax_b = ax.transpose(axes=(0, 1, Shape.broadcast), to=(2, 3, 4), ndim=5)
     assert all_close(ax_b.gather(), np.expand_dims(array, (0, 1, 4)))
-    assert ax_b.pos == (0, 0, 5, 7, 0)
 
 
 def test_broadcast(engine):
@@ -346,7 +329,7 @@ def test_broadcast(engine):
     """
     x = engine(np.random.uniform(size=100))
     y = x.transpose(0, 1, ndim=3)
-    z = empty_like(x, shape=(100, 100), pos=(0, 0))
+    z = empty_like(x, shape=(100, 100))
     add(x, y, out=z)
 
 

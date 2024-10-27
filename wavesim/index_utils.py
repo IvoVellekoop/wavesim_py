@@ -88,51 +88,55 @@ class ax_:  # noqa. A special class name is ok for this special class
         return all_slices
 
 
-def slices_to_pos(slices: indexing_type, start_pos: Shape, end_pos: Shape) -> tuple[Shape, Shape]:
+def slices_to_pos(slices: indexing_type, shape: Shape) -> tuple[Shape, Shape]:
     """Convert a tuple of slices to start and end position
 
     This function processes integer indices, slices with positive, negative and None entries, and ax_ objects.
     """
-    ndim = len(start_pos)
+    ndim = len(shape)
     if isinstance(slices, ax_):
         slices = slices.generate(ndim)
     elif not isinstance(slices, Iterable):
         # convert single slice or index to tuple
         slices = (slices,)
 
-    slice_start = np.ma.array(start_pos, copy=True)
-    slice_stop = np.ma.array(end_pos, copy=True)
+    slice_start = np.zeros(ndim, dtype=int)
+    slice_stop = np.ones(ndim, dtype=int)
     for d, s in enumerate(slices):
         if isinstance(s, slice):
             if s.step is not None and s.step != 1:
                 raise NotImplementedError("Slices with step != 1 are not supported")
-            slice_start[d] = _process_index(s.start, end_pos=end_pos[d], default=start_pos[d])
-            slice_stop[d] = _process_index(s.stop, end_pos=end_pos[d], default=end_pos[d])
-        elif s is None:
-            # in numpy this is used as a shortcut to add a new axis along which to broadcast
-            raise NotImplementedError("None slices are not supported")
-        else:
-            slice_start[d] = _process_index(s, end_pos=end_pos[d], default=start_pos[d])
+            slice_start[d] = _process_index(s.start, shape=shape[d], default=0)
+            slice_stop[d] = _process_index(s.stop, shape=shape[d], default=shape[d])
+            if slice_stop[d] < slice_start[d]:
+                raise ValueError(f"Invalid slice {s} for shape {shape}")
+        else:  # int
+            slice_start[d] = _process_index(s, shape=shape[d], default=shape[d])
             slice_stop[d] = slice_start[d] + 1
 
     return Shape(slice_start), Shape(slice_stop)
 
 
-def _process_index(index: SupportsIndex | None, end_pos: SupportsIndex, default: SupportsIndex) -> SupportsIndex:
+def _process_index(index: SupportsIndex | None, shape: int, default: int) -> int:
     if index is None:
         return default
-    if (ii := int(index)) < 0:
-        return ii + int(end_pos)
-    return index
+    ii = int(index)
+    if ii < 0:
+        ii += shape
+    if ii < 0 or ii >= shape:
+        raise IndexError(f"Index {ii} out of bounds for shape {shape}")
+    return ii
 
 
-def box(start: shape_like, stop: shape_like) -> tuple[slice, ...]:
+def pos_to_slices(start: shape_like | int, stop: shape_like) -> tuple[slice, ...]:
     """Create a tuple of slices that selects a block of an array.
 
     Args:
-        start: The start position of the block.
-        stop: The end position of the block.
+        start: The start position of the block, or size of the block if top is omitted
+        stop: The end position of the block. When none, 'start' is interpreted as the size of the block
     """
+    if start == 0:
+        start = (0,) * len(stop)
     return tuple(
         slice(f, l) if not (np.ma.is_masked(f) or np.ma.is_masked(l)) else slice(0, 1) for f, l in zip(start, stop)
     )

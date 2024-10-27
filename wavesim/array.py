@@ -1,11 +1,11 @@
 from abc import ABC, abstractmethod
 from numbers import Number
-from typing import Sequence, Iterable, Optional
+from typing import Sequence, Iterable
 
 import numpy as np
 
 from wavesim.dispatcher import Dispatcher, dispatch
-from wavesim.index_utils import Shape, box, slices_to_pos, shape_like, indexing_type
+from wavesim.index_utils import Shape, pos_to_slices, slices_to_pos, shape_like, indexing_type, ax_
 
 # Define type aliases for better readability
 scalar = Number
@@ -21,22 +21,17 @@ class Array(ABC):
     - divide(a: Array, b: Array, out: Array)
     - scale(alpha: scalar, a: Array, offset: scalar, out: Array)
     - inner_product(a: Array, b: Array) -> complex
+    - lerp(a: Array, b: Array, weight: scalar, out: Array)
     - copy(value: array_like, a: Array)
     - copy(value: scalar, a: Array)
 
     Where one or more of the Array classes is replaced by the specific backend class.
     """
 
-    def __init__(self, /, *, pos: shape_like | None, shape: shape_like, dtype: np.dtype):
-        if pos is None:
-            pos = (0,) * len(shape)
-        elif len(pos) != len(shape):
-            raise ValueError("Position and shape must have the same number of dimensions")
+    def __init__(self, /, *, shape: shape_like, dtype: np.dtype):
         self.dtype = dtype
-        self.pos = Shape(pos)
         self.shape = Shape(shape)
-        self.end_pos = self.pos + self.shape  # this is used a lot so we cache it
-        self.slices = box(pos, self.end_pos)
+        self.slices = pos_to_slices(0, self.shape)
 
     def __new__(cls, data: array_like | None = None, /, **kwargs):
         """Store the keyword arguments for later use in 'empty_like', etc."""
@@ -48,29 +43,28 @@ class Array(ABC):
         """Return a view of the array with the specified slices.
 
         Args:
-            slices: tuple of slices or indices for each dimension. These slices are in *absolute* positions.
-                Negative numbers are counted from the end of the array, which is located at pos+shape.
+            slices: tuple of slices or indices for each dimension.
+                Negative numbers are counted from the end of the array.
                 If an integer is used for indexing, the indexed dimension is removed from the shape (as in numpy).
                 Alternatively, an ax_ object may be used for indexing.
 
         Raises:
             IndexError: if the slice is out of bounds
         """
-        start, stop = slices_to_pos(slices, self.pos, self.end_pos)
-        if np.any(start < self.pos) or np.any(stop > self.end_pos) or np.any(np.less(stop, start)):
-            raise IndexError(f"Invalid slice {slices} for array with shape {self.shape} and position {self.pos}")
-        relative_slices = box(start - self.pos, stop - self.pos)
-        return self._slice(relative_slices)
+        if isinstance(slices, ax_):
+            slices = slices.generate(self.ndim)
+        elif not isinstance(slices, Iterable):
+            slices = (slices,)
+        return self._slice(slices)
 
-    def intersect(self, slices: indexing_type) -> Optional["Array"]:
-        """Returns the part of the array that is inside the slices, or None if the slices are completely out of bounds."""
-        start, stop = slices_to_pos(slices, self.pos, self.end_pos)
-        start = np.clip(start, self.pos, self.end_pos)
-        stop = np.clip(stop, self.pos, self.end_pos)
-        if any(np.less_equal(stop, start)):
-            return None
-        relative_slices = box(start - self.pos, stop - self.pos)
-        return self._slice(relative_slices)
+    # def intersect(self, slices: indexing_type) -> Optional["Array"]:
+    #     """Returns the part of the array that is inside the slices, or None if the slices are completely out of bounds."""
+    #     start, stop = slices_to_pos(slices, self.shape)
+    #     start = np.clip(start, 0, self.shape)
+    #     stop = np.clip(stop, 0, self.shape)
+    #     if any(np.less_equal(stop, start)):
+    #         return None
+    #     return self._slice(box(start, stop))
 
     def __setitem__(self, slices: indexing_type, value):
         """Set the data of the array with the specified slices.
@@ -124,16 +118,6 @@ class Array(ABC):
     def ifft(self, axes: Sequence[int] | None = None):
         """Perform an in-place inverse FFT along the specified axis"""
         raise NotImplementedError(f"ifft not implemented for {self}")
-
-    @abstractmethod
-    def move(self, by: shape_like) -> "Array":
-        """Returns a view of the data with the position and shape adjusted by the specified amount
-
-        Args:
-            by: the amount to move the array by
-
-        """
-        ...
 
     @abstractmethod
     def transpose(

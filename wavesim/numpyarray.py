@@ -41,18 +41,17 @@ class NumpyArray(Array):
                 shape = self.d.shape
             elif not Shape(shape).writable_from_np(self.d.shape):
                 raise ValueError(f"Expected shape {shape}, got {data.shape}")
-        super().__init__(pos=pos, shape=shape, dtype=self.d.dtype)
+        super().__init__(shape=shape, dtype=self.d.dtype)
 
     def _slice(self, slices: tuple[slice, ...]) -> "NumpyArray":
         subdata = self.d[*slices]
-        subpos = tuple(p + s.start for p, s in zip(self.pos, slices))
-        return NumpyArray(subdata, pos=subpos, copy=False)
+        return NumpyArray(subdata, copy=False)
 
     def gather(self):
         return self.d
 
-    def move(self, by: shape_like) -> Array:
-        return NumpyArray(self.d, pos=np.add(self.pos, by), copy=False)
+    #    def move(self, by: shape_like) -> Array:
+    #       return NumpyArray(self.d, copy=False)
 
     def transpose(
         self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
@@ -61,10 +60,9 @@ class NumpyArray(Array):
         from_axes, new_axes, all_axes = self._parse_transpose(axes, to, ndim)
 
         d = np.expand_dims(self.d.transpose(from_axes), new_axes)
-        p = [self.pos[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
         s = [self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
 
-        return NumpyArray(d, pos=p, shape=s, copy=False)
+        return NumpyArray(d, shape=s, copy=False)
 
     def fft(self, axes: Sequence[int] | None = None):
         """Perform an in-place FFT along the specified axis"""

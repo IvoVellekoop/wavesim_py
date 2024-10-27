@@ -256,7 +256,7 @@ def mix(alpha: scalar, a: SparseArray, beta: scalar, b: SparseArray, /, *, out: 
 
 
 @dispatch
-def mix(alpha: scalar, a: _MultiArray, beta: scalar, b: Array, /, *, out: Array):
+def mix(alpha: scalar, a: SparseArray, beta: scalar, b: Array, /, *, out: Array):
     """Computes out->α·a + β·b."""
     for block in a.blocks.flat:
         mix(alpha, block, beta, b[block.slices], out=out[block.slices])
@@ -280,6 +280,12 @@ def lerp(a: BlockArray | Array, b: BlockArray | Array, weight: BlockArray | Arra
 def multiply(a: BlockArray | Array, b: BlockArray | Array, /, *, out: BlockArray | Array):
     for slices in blocked((a, b, out)):
         multiply(a[slices], b[slices], out=out[slices])
+
+
+@dispatch
+def divide(a: BlockArray | Array, b: BlockArray | Array, /, *, out: BlockArray | Array):
+    for slices in blocked((a, b, out)):
+        divide(a[slices], b[slices], out=out[slices])
 
 
 @dispatch

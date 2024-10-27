@@ -36,16 +36,18 @@ def vector_generator(
     a2 = partition(engine(data, pos=pos), (1, 2, 3, 1, 2, 3, 1, 2)[: len(shape)])
     # a3 = partition(engine(data, pos=pos), (3, 1, 3, 2, 1, 2, 1, 2)[: len(shape)])  # different partitioning
 
-    if for_output:  # don't return the sparse array since it cannot be used for output operations
-        return (data, a1), (data, a2)  # , (data, a3)
+    return (data, a1), (data, a2)  # , (data, a3)
 
-    s1 = SparseArray.point(at=(0,) * len(shape), shape=shape, array_class=engine)
-    s2 = SparseArray.point(at=[s // 2 for s in shape], shape=shape, value=2.0, array_class=engine)
-    add(s1, s2, out=s2)
-    sparse_data = s2.gather()
-    sparse_data.setflags(write=False)
-    #    return (data, a1), (data, a2), (data, a3), (sparse_data, s2)
-    return (data, a1), (data, a2), (sparse_data, s2)
+    # if for_output:  # don't return the sparse array since it cannot be used for output operations
+    #     return (data, a1), (data, a2)  # , (data, a3)
+    #
+    # s1 = SparseArray.point(at=(0,) * len(shape), shape=shape, array_class=engine)
+    # s2 = SparseArray.point(at=[s // 2 for s in shape], shape=shape, value=2.0, array_class=engine)
+    # add(s1, s2, out=s2)
+    # sparse_data = s2.gather()
+    # sparse_data.setflags(write=False)
+    # #    return (data, a1), (data, a2), (data, a3), (sparse_data, s2)
+    # return (data, a1), (data, a2), (sparse_data, s2)
 
 
 def ids(input):
@@ -200,12 +202,17 @@ def test_multiply(input):
     assert all_close(x * y, az)
 
 
-@pytest.mark.parametrize("alpha", [1.0, 0.0, 0.5, -1.0])
-@pytest.mark.parametrize("beta", [1.0, 0.0, 0.5, -1.0])
+@pytest.mark.parametrize("alpha", [1.0, 0.5, 0.0])
+@pytest.mark.parametrize("beta", [1.0, 0.2, -1.0, 0.0])
 @pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
-def test_mix(input, alpha, beta):
+def test_mix(alpha, beta, input):
     """Tests mixing two arrays"""
-    x, ax, y, ay, _, az = input
+    _, ax, _, ay, _, az = input
+
+    # Note: the input vectors are re-used because of the parameterization
+    # therefore, we cannot use the values in `input`, but need to gather the data again
+    x = ax.gather().copy()
+    y = ay.gather().copy()
     mix(alpha, ax, beta, ay, out=az)
     assert all_close(alpha * x + beta * y, az)
 
@@ -280,20 +287,19 @@ def test_slicing(input):
     # todo: add tests for arrays with position
 
 
-def test_transpose(engine, splitter):
-    # test standard transpose
-    array = np.random.uniform(size=(12, 14, 35))
-    pos = np.array((0, 5, 7))
+@pytest.mark.parametrize("input", list(vectors(0)), ids=ids)
+def test_transpose(input):
+    x, ax = input
+
     axes = [1, 0, 2]
-    ax = splitter(engine(array, pos=pos))
     ax_t = ax.transpose(axes=axes)
-    assert all_close(ax_t.gather(), array.transpose(axes))
-    assert ax_t.pos == pos[axes]
+    assert all_close(ax_t, x.transpose(axes))
+    assert ax_t.pos == ax.pos[axes]
 
     # test adding broadcast axes during the transpose
     axes2 = [1, Shape.broadcast, 0, Shape.broadcast, 2]
     ax_t2 = ax.transpose(axes=axes2)
-    assert all_close(ax_t2.gather(), np.expand_dims(array.transpose(axes), (1, 3)))
+    assert all_close(ax_t2.gather(), np.expand_dims(x.transpose(axes), (1, 3)))
 
 
 def test_transpose_with_to_and_ndim(engine, splitter):

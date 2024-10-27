@@ -151,10 +151,9 @@ class Dispatcher:
             raise ValueError(f"Missing keyword argument {e}")
         try:
             func = self.functions[signature_key]
-            return func(*args, **kwargs)
         except KeyError:
-            pass
-        return self.lookup(*args, **kwargs)
+            func = self.lookup(*args, **kwargs)
+        return func(*args, **kwargs)
 
     def lookup(self, *args, **kwargs) -> Callable:
         """
@@ -194,7 +193,7 @@ class Dispatcher:
 
         # also register the function with this specific argument types, so that we don't need to look it up again
         self.functions[candidate[0]] = candidate[1]
-        return candidate[1](*args, **kwargs)
+        return candidate[1]
 
 
 def dispatch(func: Callable) -> Dispatcher:

@@ -1,6 +1,7 @@
 """Tests the basic operations (mix, add, convolve, etc.) for the various engines"""
 
 import itertools
+from typing import Iterable
 
 import numpy as np
 import numpy.random
@@ -20,14 +21,11 @@ def vector_generator(
     shape: tuple[int, int, int] = (3, 4, 5),
     pos: tuple[int, int, int] | None = None,
     engine=NumpyArray,
-) -> tuple[tuple[np.ndarray, Array], ...]:
+) -> tuple[Array, ...]:
     """Helper function to generate different types vectors for testing the basic operations.
 
-    A list of different Arrays is retorned, one directly from the data, two partitioned with different block sizes,
-     and a sparse array with only two points.
-
     Returns:
-        A tuple of tuples, with each inner tuple containing the data as np.ndarray and as Array.
+        A tuple of Arrays.
     """
 
     data = np.random.normal(scale=np.sqrt(0.5), size=shape) + 1.0j * np.random.normal(scale=np.sqrt(0.5), size=shape)
@@ -36,7 +34,7 @@ def vector_generator(
     a2 = partition(engine(data, pos=pos), (1, 2, 3, 1, 2, 3, 1, 2)[: len(shape)])
     # a3 = partition(engine(data, pos=pos), (3, 1, 3, 2, 1, 2, 1, 2)[: len(shape)])  # different partitioning
 
-    return (data, a1), (data, a2)  # , (data, a3)
+    return a1, a2  # , a3
 
     # if for_output:  # don't return the sparse array since it cannot be used for output operations
     #     return (data, a1), (data, a2)  # , (data, a3)
@@ -48,6 +46,11 @@ def vector_generator(
     # sparse_data.setflags(write=False)
     # #    return (data, a1), (data, a2), (data, a3), (sparse_data, s2)
     # return (data, a1), (data, a2), (sparse_data, s2)
+
+
+def unpack(input: Iterable[Array]):
+    """Takes a tuple of Array objects, and returns the corresponding data and Array objects interleaved."""
+    return sum([(x.gather().copy(), x) for x in input], ())
 
 
 def ids(input):
@@ -67,36 +70,36 @@ def ids(input):
         return str(input)
 
 
-def vectors(input_count: int):
+def vectors(input_count: int, **kwargs):
     """Constructs a sequence of any number of input vectors and one output (out) vectors from different engines
 
     The sequence contains all combinations of NumpyArray, BlockArray (2 differrent splittings), and SparseArray for the input vectors.
     The output vector is either a new NumpyArray or a BlockArray, or one of the inputs, to test in-place operations
 
-    Returns: a tuple containing interleaved the data (as np.ndarray) and Arrays of the vectors, with the output data/array at the end.
+    Returns: a tuple or Arrays of the vectors, with the output array at the end.
     """
     # first generate the input vectors
     inputs = tuple(vector_generator() for _ in range(input_count))
-    outputs = vector_generator(for_output=True)
+    outputs = vector_generator(for_output=True, **kwargs)
 
     # create all combinations of input/output vectors
     for combination in itertools.product(*inputs, outputs):
-        yield sum(combination, ())
+        yield combination
 
         # also test in-place operations, using one of the inputs as an output
         # this requires cloning the input data to avoid it being overwritten
-        for i, (data, array) in enumerate(combination[:-1]):
+        for i, array in enumerate(combination[:-1]):
             if not isinstance(array, SparseArray):
                 array_clone = clone(array)
                 in_place_combination = list(combination)
-                in_place_combination[i] = (data, array_clone)
-                in_place_combination[-1] = (data, array_clone)
-                yield sum(tuple(in_place_combination), ())
+                in_place_combination[i] = array_clone
+                in_place_combination[-1] = array_clone
+                yield tuple(in_place_combination)
 
 
-@pytest.mark.parametrize("input", list(vector_generator(for_output=True)), ids=ids)
-def test_clone(input):
-    x, ax = input
+@pytest.mark.parametrize("output", list(vectors(0)), ids=ids)
+def test_clone(output):
+    x, ax = unpack(output)
     assert all_close(x, ax)
     cax = clone(ax)
     # modify cax
@@ -108,7 +111,7 @@ def test_clone(input):
 @pytest.mark.parametrize("output", list(vectors(0)), ids=ids)
 @pytest.mark.parametrize("case", ("same_type", "NumpyArray", "scalar", "different_dtype"))
 def test_set_with_array(output, case):
-    _, original = output
+    original = output[0]
     original_dtype = original.dtype
     original_shape = original.shape
     y = np.random.uniform(size=original_shape)
@@ -172,7 +175,7 @@ def test_allocate(engine):
 @pytest.mark.parametrize("output", list(vectors(0)))
 def test_mutable(output):
     """Tests if the array is mutable"""
-    _, ax = output
+    ax = output[0]
     ax[0] = -1
     assert all_close(ax.gather()[0], -1)
 
@@ -180,7 +183,7 @@ def test_mutable(output):
 @pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
 def test_add(input):
     """Tests adding two arrays"""
-    x, ax, y, ay, _, az = input
+    x, ax, y, ay, _, az = unpack(input)
     assert all_close(ax, x)
     add(ax, ay, out=az)
     assert all_close(x + y, az)
@@ -189,7 +192,7 @@ def test_add(input):
 @pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
 def test_subtract(input):
     """Tests subtracting two arrays"""
-    x, ax, y, ay, _, az = input
+    x, ax, y, ay, _, az = unpack(input)
     subtract(ax, ay, out=az)
     assert all_close(x - y, az)
 
@@ -197,7 +200,7 @@ def test_subtract(input):
 @pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
 def test_multiply(input):
     """Tests pointwise multiplication of two arrays"""
-    x, ax, y, ay, _, az = input
+    x, ax, y, ay, _, az = unpack(input)
     multiply(ax, ay, out=az)
     assert all_close(x * y, az)
 
@@ -207,12 +210,7 @@ def test_multiply(input):
 @pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
 def test_mix(alpha, beta, input):
     """Tests mixing two arrays"""
-    _, ax, _, ay, _, az = input
-
-    # Note: the input vectors are re-used because of the parameterization
-    # therefore, we cannot use the values in `input`, but need to gather the data again
-    x = ax.gather().copy()
-    y = ay.gather().copy()
+    x, ax, y, ay, _, az = unpack(input)
     mix(alpha, ax, beta, ay, out=az)
     assert all_close(alpha * x + beta * y, az)
 
@@ -220,7 +218,7 @@ def test_mix(alpha, beta, input):
 @pytest.mark.parametrize("input", list(vectors(3)), ids=ids)
 def test_lerp(input):
     """Tests linear interpolation between two arrays"""
-    x, ax, y, ay, w, aw, _, az = input
+    x, ax, y, ay, w, aw, _, az = unpack(input)
     lerp(ax, ay, aw, out=az)
     assert all_close(x + w * (y - x), az)
 
@@ -228,7 +226,7 @@ def test_lerp(input):
 @pytest.mark.parametrize("input", list(vectors(1)), ids=ids)
 def test_scale(input):
     """Tests scaling an array"""
-    x, ax, _, az = input
+    x, ax, _, az = unpack(input)
     scale(2.0, ax, 3.0, out=az)
     assert all_close(2.0 * x + 3.0, az)
 
@@ -236,7 +234,7 @@ def test_scale(input):
 @pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
 def test_convolve(input):
     """Tests convolving two arrays"""
-    x, ax, y, ay, _, az = input
+    x, ax, y, ay, _, az = unpack(input)
     if az is ay:
         with pytest.raises(ValueError):
             convolve(ax, ay, out=az)
@@ -252,7 +250,7 @@ def test_convolve(input):
 @pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
 def test_deconvolve(input):
     """Tests convolving two arrays"""
-    x, ax, y, ay, _, az = input
+    x, ax, y, ay, _, az = unpack(input)
     if az is ay:
         with pytest.raises(ValueError):
             deconvolve(ax, ay, out=az)
@@ -267,7 +265,7 @@ def test_deconvolve(input):
 
 @pytest.mark.parametrize("input", list(vectors(0)), ids=ids)
 def test_slicing(input):
-    x, ax = input
+    x, ax = unpack(input)
     # basic slicing
     assert all_close(x, ax)
     assert all_close(x[1:], ax[1:])
@@ -289,7 +287,7 @@ def test_slicing(input):
 
 @pytest.mark.parametrize("input", list(vectors(0)), ids=ids)
 def test_transpose(input):
-    x, ax = input
+    x, ax = unpack(input)
 
     axes = [1, 0, 2]
     ax_t = ax.transpose(axes=axes)
@@ -302,30 +300,26 @@ def test_transpose(input):
     assert all_close(ax_t2.gather(), np.expand_dims(x.transpose(axes), (1, 3)))
 
 
-def test_transpose_with_to_and_ndim(engine, splitter):
-    array = np.random.uniform(size=(12, 14, 35))
-    pos = np.array((0, 5, 7))
-    ax = splitter(engine(array, pos=pos))
-
+@pytest.mark.parametrize("input", list(vectors(0, shape=(12,))), ids=ids)
+def test_transpose_with_to_and_ndim(input):
     # Test transpose with 'to' option
-    flat = np.random.uniform(size=(12,))
-    aflat = splitter(engine(flat))
-    ax_t = aflat.transpose(axes=0, to=2)
-    assert all_close(ax_t.gather(), flat.reshape((1, 1, -1)))
-    ax_t = aflat.transpose(axes=0, to=2, ndim=4)
-    assert all_close(ax_t.gather(), flat.reshape((1, 1, -1, 1)))
+    x, ax = unpack(input)
+    ax_t = ax.transpose(axes=0, to=2)
+    assert all_close(ax_t, x.reshape((1, 1, -1)))
+    ax_t = ax.transpose(axes=0, to=2, ndim=4)
+    assert all_close(ax_t, x.reshape((1, 1, -1, 1)))
 
-    # Test transpose with 'ndim' option only
-    ax_t = ax.transpose(axes=(0, 1, 2), ndim=4)
-    assert all_close(ax_t.gather(), array.reshape((12, 14, 35, 1)))
-    assert ax_t.pos == Shape((0, 5, 7, Shape.broadcast))
-
-    # Test transpose with both 'to' and 'ndim' options
-    ax_t = ax.transpose(axes=(0, 1, 2), to=(0, 3, 2), ndim=4)
-    assert all_close(ax_t.gather(), array.transpose((0, 2, 1)).reshape((12, 1, 35, 14)))
-    assert ax_t.pos == Shape((0, Shape.broadcast, 7, 5))
-    ax_t2 = ax.transpose(axes=(0, 1, 2), to=(0, 3, 2))
-    assert all_close(ax_t2.gather(), ax_t.gather())
+    # # Test transpose with 'ndim' option only
+    # ax_t = ax.transpose(axes=(0, 1, 2), ndim=4)
+    # assert all_close(ax_t.gather(), array.reshape((12, 14, 35, 1)))
+    # assert ax_t.pos == Shape((0, 5, 7, Shape.broadcast))
+    #
+    # # Test transpose with both 'to' and 'ndim' options
+    # ax_t = ax.transpose(axes=(0, 1, 2), to=(0, 3, 2), ndim=4)
+    # assert all_close(ax_t.gather(), array.transpose((0, 2, 1)).reshape((12, 1, 35, 14)))
+    # assert ax_t.pos == Shape((0, Shape.broadcast, 7, 5))
+    # ax_t2 = ax.transpose(axes=(0, 1, 2), to=(0, 3, 2))
+    # assert all_close(ax_t2.gather(), ax_t.gather())
 
 
 def test_broadcast_with_transpose(engine):

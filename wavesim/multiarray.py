@@ -6,7 +6,7 @@ from typing import Sequence, Iterable
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import scalar, Array, dispatch, Factory, array_like
+from .array import scalar, Array, dispatch, array_like
 from .index_utils import Shape, box, shape_like, indexing_type
 from .numpyarray import NumpyArray
 
@@ -101,6 +101,7 @@ class BlockArray(_MultiArray):
             raise ValueError("Number of boundary lists must match the number of dimensions of the data array")
         if shape is not None and any(s != b[-1] - b[0] for s, b in zip(shape, boundaries)):
             raise ValueError("Shape does not match the boundaries")
+        boundaries = tuple(tuple(int(b) for b in boundary) for boundary in boundaries)
 
         if isinstance(x, Array):
             # determine dimensions of the blocks array
@@ -131,8 +132,13 @@ class BlockArray(_MultiArray):
             # adjust start and end points of the boundaries
             pos = x[first].pos
             shape = x[last].end_pos - pos
-            boundaries = [(p, *b[f + 1 : l + 1], p + s) for b, f, l, p, s in zip(boundaries, first, last, pos, shape)]
+            boundaries = [
+                (p, *b[f + 1 : l + 1], p + s) if not np.ma.is_masked(s) else (0, Shape.broadcast)
+                for b, f, l, p, s in zip(boundaries, first, last, pos, shape)
+            ]
 
+        if any(any(np.ma.is_masked(b) for b in boundary) for boundary in boundaries):
+            pass
         self.boundaries = boundaries
         self.engine = engine
         super().__init__(blocks, shape=shape, pos=pos)

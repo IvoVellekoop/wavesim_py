@@ -7,7 +7,7 @@ import numpy as np
 import numpy.random
 import pytest
 
-from wavesim.index_utils import Shape
+from wavesim.index_utils import Shape, shape_like
 from wavesim.multiarray import BlockArray, SparseArray
 from wavesim.array import scale, mix, multiply, copy, add, subtract, lerp, Array
 from wavesim.functions import convolve, deconvolve, partition, empty_like, new_like, clone
@@ -131,9 +131,9 @@ def test_set_with_array(output, case):
     assert original.shape == original_shape == odata.shape
 
 
-def block_engine(data, **kwargs):
-    shape = data.shape
-    return BlockArray(data, boundaries=[(s // 2,) for s in shape], **kwargs)
+def block_engine(data, shape: shape_like = None, **kwargs):
+    shape = data.shape if shape is None else shape
+    return BlockArray(data, boundaries=[(s // 2,) for s in shape], shape=shape, **kwargs)
 
 
 @pytest.mark.parametrize("engine", [NumpyArray, block_engine])

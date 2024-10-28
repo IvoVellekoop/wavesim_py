@@ -94,12 +94,6 @@ def slices_to_pos(slices: indexing_type, shape: Shape) -> tuple[Shape, Shape]:
     This function processes integer indices, slices with positive, negative and None entries, and ax_ objects.
     """
     ndim = len(shape)
-    if isinstance(slices, ax_):
-        slices = slices.generate(ndim)
-    elif not isinstance(slices, Iterable):
-        # convert single slice or index to tuple
-        slices = (slices,)
-
     slice_start = np.zeros(ndim, dtype=int)
     slice_stop = np.ones(ndim, dtype=int)
     for d, s in enumerate(slices):
@@ -113,6 +107,8 @@ def slices_to_pos(slices: indexing_type, shape: Shape) -> tuple[Shape, Shape]:
         else:  # int
             slice_start[d] = _process_index(s, shape=shape[d], default=shape[d])
             slice_stop[d] = slice_start[d] + 1
+        if slice_start[d] < 0 or slice_stop[d] > shape[d] + 1:
+            raise IndexError(f"Slice {s} out of bounds for shape {shape}")
 
     return Shape(slice_start), Shape(slice_stop)
 
@@ -123,8 +119,6 @@ def _process_index(index: SupportsIndex | None, shape: int, default: int) -> int
     ii = int(index)
     if ii < 0:
         ii += shape
-    if ii < 0 or ii >= shape:
-        raise IndexError(f"Index {ii} out of bounds for shape {shape}")
     return ii
 
 
@@ -137,6 +131,8 @@ def pos_to_slices(start: shape_like | int, stop: shape_like) -> tuple[slice, ...
     """
     if start is 0:
         start = (0,) * len(stop)
+    if len(start) != len(stop):
+        raise ValueError(f"Start and stop must have the same length, got {len(start)} and {len(stop)}")
     return tuple(
         slice(f, l) if not (np.ma.is_masked(f) or np.ma.is_masked(l)) else slice(0, 1) for f, l in zip(start, stop)
     )

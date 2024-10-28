@@ -84,16 +84,23 @@ class _MultiArray(Array, ABC):
     def _slice(self, slices: tuple[slice, ...]) -> Array:
         # create a shallow copy of this _MultiArray
         out = builtin_copy(self)
+        out.blocks = np.empty_like(self.blocks)
+        out.positions = np.empty_like(self.positions)
         start, end = slices_to_pos(slices, self.shape)
 
         # remove all blocks that are completely outside the bounds (replace by None)
         # keep all blocks that are completely inside the bounds and adjust position
         # slice all blocks that are partially inside the bounds and adjust position
-        for ndindex, block in np.ndenumerate(self.blocks):
-            block_start = self.positions[ndindex, :]  # start of the block relative to the current array
-            local_slices = pos_to_slices(start - block_start, end - block_start)  # slices in local space of the block
-            out.blocks[ndindex] = block.intersect(local_slices)  # keeps, slices, or removes block
-            out.positions[ndindex, :] = block_start - start  # start of the block relative to the sliced array
+        for block_index, block in np.ndenumerate(self.blocks):
+            block_start = self.positions[block_index]  # start of the block relative to the current array
+            local_start = np.maximum(start - block_start, 0)  # start of the block relative to the sliced array
+            local_end = np.minimum(end - block_start, block.shape)  # end of the block relative to the sliced array
+            if np.any(local_start >= local_end):
+                out.blocks[block_index] = None  # empty block
+            else:
+                local_slices = pos_to_slices(local_start, local_end)  # slices in local space of the block
+                out.blocks[block_index] = block[local_slices]  # keeps, slices, or removes block
+            out.positions[block_index, :] = block_start - start  # start of the block relative to the sliced array
 
         return out.simplify()
 
@@ -119,10 +126,9 @@ class BlockArray(_MultiArray):
         engine=NumpyArray,
         **kwargs,
     ):
+        shape = tuple(shape) if shape is not None else x.shape
         if not isinstance(x, Array):
             x = engine(x, shape=shape, **kwargs)
-        if shape is None:
-            shape = x.shape
         elif x.shape != shape:
             raise ValueError("Shape does not match the shape of the data array")
         if len(boundaries) != x.ndim:
@@ -169,11 +175,12 @@ class BlockArray(_MultiArray):
         last = np.unravel_index(indices[-1], self.blocks.shape)
         selection = pos_to_slices(first, np.add(last, 1))
         self.blocks = self.blocks[selection]
-        self.positions = self.positions[selection, :]
+        self.positions = self.positions[selection]
         if self.blocks.size == 1:
             return self.blocks.flat[0]  # noqa
         if self.blocks.size == 0:
             return None
+        return self
 
 
 class SparseArray(_MultiArray):

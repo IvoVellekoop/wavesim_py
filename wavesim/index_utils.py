@@ -132,10 +132,10 @@ def pos_to_slices(start: shape_like | int, stop: shape_like) -> tuple[slice, ...
     """Create a tuple of slices that selects a block of an array.
 
     Args:
-        start: The start position of the block, or size of the block if top is omitted
-        stop: The end position of the block. When none, 'start' is interpreted as the size of the block
+        start: The start position of the block, use '0' as shorthand for (0,) * len(stop
+        stop: The end position of the block.
     """
-    if start == 0:
+    if start is 0:
         start = (0,) * len(stop)
     return tuple(
         slice(f, l) if not (np.ma.is_masked(f) or np.ma.is_masked(l)) else slice(0, 1) for f, l in zip(start, stop)

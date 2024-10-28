@@ -133,7 +133,7 @@ def test_set_with_array(output, case):
 
 def block_engine(data, **kwargs):
     shape = data.shape
-    return BlockArray(data, boundaries=[shape // 2 for s in shape], **kwargs)
+    return BlockArray(data, boundaries=[(s // 2,) for s in shape], **kwargs)
 
 
 @pytest.mark.parametrize("engine", [NumpyArray, block_engine])
@@ -345,19 +345,20 @@ def test_broadcast(input):
     assert all_close(az, az2)
 
 
+@pytest.mark.parametrize("engine", [NumpyArray])
 def test_sparse(engine):
     # construct a sparse array
-    a1 = engine(((1, 2, 3), (4, 5, 6)), pos=(0, 5))
-    a2 = engine(((1, 2),), pos=(3, 5))
-    a3 = engine(6, shape=(1, 1), pos=(0, 0))
-    aout = engine(5, shape=(1, 1), pos=(4, 8))
-    sparse = SparseArray((a1, a2), shape=(4, 8))
+    a1 = engine(((1, 2, 3), (4, 5, 6)))
+    a2 = engine(((1, 2),))
+    a3 = engine(6, shape=(1, 1))
+    aout = engine(5, shape=(1, 1))
+    sparse = SparseArray((a1, a2), at=((0, 5), (3, 5)), shape=(4, 8))
     sg = sparse.gather()
     assert sg.shape == (4, 8)
     assert all_close(sg[0:2, 5:8], a1)
     assert all_close(sg[3, 5:7], a2[3, :])
 
-    s3 = SparseArray((a3,), shape=(4, 8))
+    s3 = SparseArray(a3, at=(0, 0), shape=(4, 8))
     add(sparse, s3, out=sparse)
     sg = sparse.gather()
     assert all_close(sg[0:2, 5:8], a1)

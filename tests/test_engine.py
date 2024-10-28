@@ -78,7 +78,7 @@ def vectors(input_count: int, **kwargs):
     Returns: a tuple or Arrays of the vectors, with the output array at the end.
     """
     # first generate the input vectors
-    inputs = tuple(vector_generator() for _ in range(input_count))
+    inputs = tuple(vector_generator(**kwargs) for _ in range(input_count))
     outputs = vector_generator(for_output=True, **kwargs)
 
     # create all combinations of input/output vectors
@@ -167,7 +167,7 @@ def test_mutable(output):
     assert all_close(ax.gather()[0], -1)
 
 
-@pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
+@pytest.mark.parametrize("input", vectors(2), ids=ids)
 def test_add(input):
     """Tests adding two arrays"""
     x, ax, y, ay, _, az = unpack(input)
@@ -176,7 +176,7 @@ def test_add(input):
     assert all_close(x + y, az)
 
 
-@pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
+@pytest.mark.parametrize("input", vectors(2), ids=ids)
 def test_subtract(input):
     """Tests subtracting two arrays"""
     x, ax, y, ay, _, az = unpack(input)
@@ -184,7 +184,7 @@ def test_subtract(input):
     assert all_close(x - y, az)
 
 
-@pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
+@pytest.mark.parametrize("input", vectors(2), ids=ids)
 def test_multiply(input):
     """Tests pointwise multiplication of two arrays"""
     x, ax, y, ay, _, az = unpack(input)
@@ -194,7 +194,7 @@ def test_multiply(input):
 
 @pytest.mark.parametrize("alpha", [1.0, 0.5, 0.0])
 @pytest.mark.parametrize("beta", [1.0, 0.2, -1.0, 0.0])
-@pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
+@pytest.mark.parametrize("input", vectors(2), ids=ids)
 def test_mix(alpha, beta, input):
     """Tests mixing two arrays"""
     x, ax, y, ay, _, az = unpack(input)
@@ -202,7 +202,7 @@ def test_mix(alpha, beta, input):
     assert all_close(alpha * x + beta * y, az)
 
 
-@pytest.mark.parametrize("input", list(vectors(3)), ids=ids)
+@pytest.mark.parametrize("input", vectors(3), ids=ids)
 def test_lerp(input):
     """Tests linear interpolation between two arrays"""
     x, ax, y, ay, w, aw, _, az = unpack(input)
@@ -218,7 +218,7 @@ def test_scale(input):
     assert all_close(2.0 * x + 3.0, az)
 
 
-@pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
+@pytest.mark.parametrize("input", vectors(2), ids=ids)
 def test_convolve(input):
     """Tests convolving two arrays"""
     x, ax, y, ay, _, az = unpack(input)
@@ -250,7 +250,7 @@ def test_deconvolve(input):
         assert all_close(correct, az)
 
 
-@pytest.mark.parametrize("input", list(vectors(0)), ids=ids)
+@pytest.mark.parametrize("input", vectors(0), ids=ids)
 def test_slicing(input):
     x, ax = unpack(input)
     # basic slicing
@@ -274,7 +274,7 @@ def test_slicing(input):
     assert all_close(ax[1:, 1:2], -2)
 
 
-@pytest.mark.parametrize("input", list(vectors(0)), ids=ids)
+@pytest.mark.parametrize("input", vectors(0), ids=ids)
 def test_transpose(input):
     x, ax = unpack(input)
 
@@ -288,7 +288,7 @@ def test_transpose(input):
     assert all_close(ax_t2.gather(), np.expand_dims(x.transpose(axes), (1, 3)))
 
 
-@pytest.mark.parametrize("input", list(vectors(0, shape=(12,))), ids=ids)
+@pytest.mark.parametrize("input", vectors(0, shape=(12,)), ids=ids)
 def test_transpose_with_to_and_ndim(input):
     # Test transpose with 'to' option
     x, ax = unpack(input)
@@ -308,29 +308,41 @@ def test_transpose_with_to_and_ndim(input):
     # assert all_close(ax_t2.gather(), ax_t.gather())
 
 
-def test_broadcast_with_transpose(engine):
-    array = np.random.uniform(size=(12, 15))
-    ax = engine(array)
+@pytest.mark.parametrize("input", vectors(0), ids=ids)
+def test_broadcast_with_transpose(input):
+    x, ax = unpack(input)
 
     # Broadcast along new axes
-    ax_b = ax.transpose(axes=(0, 1), to=(2, 3), ndim=4)
-    assert all_close(ax_b.gather(), np.expand_dims(array, (0, 1)))
+    ax_b = ax.transpose(axes=(0, 1, 2), to=(2, 3, 4), ndim=5)
+    assert all_close(ax_b.gather(), np.expand_dims(x, (0, 1)))
 
     # Broadcast along existing and new axes
-    ax_b = ax.transpose(axes=(0, 1, Shape.broadcast), to=(2, 3, 4), ndim=5)
-    assert all_close(ax_b.gather(), np.expand_dims(array, (0, 1, 4)))
+    ax_b = ax.transpose(axes=(0, 1, Shape.broadcast, 2), to=(2, 3, 5, 6))
+    assert all_close(ax_b.gather(), np.expand_dims(x, (0, 1, 4, 5)))
 
 
-def test_broadcast(engine):
+@pytest.mark.parametrize("input", vectors(1, shape=(30,)), ids=ids)
+def test_broadcast(input):
     """
     broadcast x along dim 1, and y along dim 3
     broadcast z along both dims
     then test if these arrays can be added, multiplied, etc.
     """
-    x = engine(np.random.uniform(size=100))
-    y = x.transpose(0, 1, ndim=3)
-    z = empty_like(x, shape=(100, 100))
-    add(x, y, out=z)
+    x, ax, y, ay = unpack(input)
+    ax_t = ax.transpose(axes=0, to=1, ndim=2)
+    ay_t = ay.transpose(axes=0, to=0, ndim=2)
+    az = empty_like(ax, shape=(30, 30))
+    add(ax_t, ay_t, out=az)
+    assert all_close(x.reshape(1, -1) + y.reshape(-1, 1), az)
+
+    ax_t2 = ax.transpose(axes=(Shape.broadcast, 0))
+    ay_t2 = ay.transpose(axes=(0, Shape.broadcast))
+    az2 = empty_like(ax, shape=(30, 30))
+    add(ax_t, ay_t, out=az)
+
+    assert all_close(ax_t, ax_t2)
+    assert all_close(ay_t, ay_t2)
+    assert all_close(az, az2)
 
 
 def test_sparse(engine):

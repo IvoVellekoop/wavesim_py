@@ -102,37 +102,25 @@ def _numba_lerp(a, b, weight, out):
 
 
 @dispatch
-def divide(a: NumpyArray, b: NumpyArray, /, *, out: NumpyArray):
-    np.divide(a.d, b.d, out=out.d)
+def divide(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
+    np.divide(_get_value(a), _get_value(b), out=out.d)
 
 
 @dispatch
-def mix(alpha: scalar, a: NumpyArray, beta: scalar, b: NumpyArray, /, *, out: NumpyArray):
+def mix(alpha: scalar, a: NumpyArray | scalar, beta: scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
     """Computes out->α·a + β·b."""
-    _numba_mix(alpha, a.d, beta, b.d, out.d)
+    _numba_mix(alpha, _get_value(a), beta, _get_value(b), out.d)
 
 
 @dispatch
-def lerp(a: NumpyArray, b: NumpyArray, weight: NumpyArray, /, *, out: NumpyArray):
+def lerp(a: NumpyArray | scalar, b: NumpyArray | scalar, weight: NumpyArray | scalar, /, *, out: NumpyArray):
     """Computes out->a + weight·(b-a)."""
-    _numba_lerp(a.d, b.d, weight.d, out.d)
+    _numba_lerp(_get_value(a), _get_value(b), _get_value(weight), out.d)
 
 
 @dispatch
-def lerp(a: Number, b: NumpyArray, weight: NumpyArray, /, *, out: NumpyArray):
-    """Computes out->a + weight·(b-a)."""
-    _numba_lerp(a, b.d, weight.d, out.d)
-
-
-@dispatch
-def lerp(a: NumpyArray, b: Number, weight: NumpyArray, /, *, out: NumpyArray):
-    """Computes out->a + weight·(b-a)."""
-    _numba_lerp(a.d, b, weight.d, out.d)
-
-
-@dispatch
-def multiply(a: NumpyArray, b: NumpyArray, /, *, out: NumpyArray):
-    np.multiply(a.d, b.d, out=out.d)
+def multiply(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
+    np.multiply(_get_value(a), _get_value(b), out=out.d)
 
 
 @dispatch
@@ -184,3 +172,7 @@ if __name__ == "__main__":
     print(f"Using inaccurate reciprocal:{'rcp' in asm}")
     print(f"Using inaccurate reciprocal square root:{'rsqrt' in asm}")
     pass
+
+
+def _get_value(x: NumpyArray | scalar) -> np.ndarray | scalar:
+    return x.d if isinstance(x, NumpyArray) else x

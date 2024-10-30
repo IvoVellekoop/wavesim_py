@@ -8,7 +8,8 @@ from copy import copy as builtin_copy
 from numpy.typing import NDArray
 
 from .array import scalar, Array, dispatch, array_like
-from .index_utils import Shape, pos_to_slices, shape_like, indexing_type, slices_to_pos
+from .constantarray import ConstantArray
+from .index_utils import Shape, pos_to_slices, shape_like, slices_to_pos
 from .numpyarray import NumpyArray
 
 
@@ -77,6 +78,7 @@ class _MultiArray(Array, ABC):
             ]
 
         out = builtin_copy(self)
+        out.shape = [out.shape[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
         out.blocks = transposed_blocks
         out.positions = transposed_positions
         return out
@@ -87,6 +89,7 @@ class _MultiArray(Array, ABC):
         out.blocks = np.empty_like(self.blocks)
         out.positions = np.empty_like(self.positions)
         start, end = slices_to_pos(slices, self.shape)
+        out.shape = tuple(end - start)
 
         # remove all blocks that are completely outside the bounds (replace by None)
         # keep all blocks that are completely inside the bounds and adjust position
@@ -186,7 +189,7 @@ class BlockArray(_MultiArray):
 class SparseArray(_MultiArray):
     """An array consisting of multiple sub-arrays that together only cover a fraction of the volume."""
 
-    def __init__(self, blocks: Sequence[Array] | Array, at: Sequence[shape_like] | shape_like, shape: shape_like):
+    def __init__(self, blocks: Sequence[Array] | Array, /, *, at: Sequence[shape_like] | shape_like, shape: shape_like):
         """
         Construct a SparseArray from one or more arrays.
         Args:
@@ -198,42 +201,23 @@ class SparseArray(_MultiArray):
             blocks = (blocks,)
             at = (at,)
 
-        super().__init__(blocks=np.array(blocks, dtype=object), at=np.array(at, dtype=int), shape=shape)
-
-    def __setitem__(self, slices: indexing_type, value):
-        raise NotImplementedError("SparseArray does not support setting values")
-
-    def _slice(self, slices: tuple[slice]) -> Array:
-        # convert relative slices back to absolute slices, then slice each of the blocks
-        slices = tuple(slice(s.start + p, s.stop + p) for s, p in zip(slices, self.pos))
-        parts = [sub[s] for sub in self.blocks if (s := sub.intersect(slices)) is not None]
-
-        # compute the shape of the output from the slices
-        sh = [(s.stop - s.start) // s.step for s in slices]
-        return SparseArray(parts, shape=sh)  # 0, 2 or more parts
+        super().__init__(np.array(blocks, dtype=object), at=np.array(at, dtype=int), shape=shape)
 
     def simplify(self) -> Array | None:
         # remove all blocks that are None
         mask = self.blocks != None  # noqa
         self.blocks = self.blocks[mask]
         self.positions = self.positions[mask, :]
-        if self.blocks.size == 1 and all(self.positions[0, :] == 0) and self.blocks.flat[0].shape == self.shape:
+        if self.blocks.size == 1 and np.all(self.positions == 0) and self.blocks.flat[0].shape == self.shape:
             return self.blocks.flat[0]  # noqa
         if self.blocks.size == 0:
-            return None
+            return ConstantArray(0, shape=self.shape, dtype=self.dtype)
+        return self
 
     @staticmethod
     def point(at: shape_like, shape: shape_like, value: scalar = 1.0, array_class=NumpyArray) -> Array:
         """Construct a SparseArray with a single point at the given position."""
         return SparseArray([array_class(value, shape=(1,) * len(shape), pos=at)], shape=shape)
-
-
-@dispatch
-def mix(alpha: scalar, a: SparseArray, beta: scalar, b: SparseArray, /, *, out: SparseArray):
-    """Computes out->α·a + β·b."""
-    if alpha != 1.0 or beta != 1.0:
-        raise ValueError("SparseArray cannot be used as output in this operation")
-    out.blocks = out._check_blocks(tuple(chain(a, b)))
 
 
 @dispatch

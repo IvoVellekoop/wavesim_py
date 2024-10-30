@@ -71,15 +71,15 @@ class Dispatcher:
             self.keywords = tuple(p.name for p in signature.parameters.values() if p.kind == p.KEYWORD_ONLY)
 
         arguments = list(signature.parameters.values())
-        self._register(arguments, func)
+        self._register(arguments, func, require_unique=True)
 
-    def _register(self, arguments: list, func):
+    def _register(self, arguments: list, func: Callable, require_unique: bool):
         # Recursively register union types
         for i, p in enumerate(arguments):
             if isinstance(p.annotation, UnionType):
                 for utype in p.annotation.__args__:
                     arguments[i] = p.replace(annotation=utype)
-                    self._register(arguments, func)
+                    self._register(arguments, func, require_unique=False)
                 arguments[i] = p
                 return  # only loop over the first non-UnionType parameter
 
@@ -98,7 +98,9 @@ class Dispatcher:
         if signature_key not in self.functions or func.__name__ != "func_swapped":
             self.functions[signature_key] = func
         elif self.functions[signature_key] is func:
-            pass  # ok, this is the same function that was already registered (todo: does this happen?)
+            return  # ok, this is the same function that was already registered (todo: does this happen?)
+        elif not require_unique:
+            return  # ok, we are parsing a function with union types. If for some combinations a function was already registered, keep the original one.
         else:
             def1 = self.functions[signature_key].__code__
             def2 = func.__code__  # noqa

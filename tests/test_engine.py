@@ -329,16 +329,22 @@ def test_broadcast(input):
     then test if these arrays can be added, multiplied, etc.
     """
     x, ax, y, ay = unpack(input)
+    assert ax.shape == (30,)
+    assert ay.shape == (30,)
     ax_t = ax.transpose(axes=0, to=1, ndim=2)
     ay_t = ay.transpose(axes=0, to=0, ndim=2)
+    assert ax_t.shape == (1, 30)
+    assert ay_t.shape == (30, 1)
     az = empty_like(ax, shape=(30, 30))
     add(ax_t, ay_t, out=az)
     assert all_close(x.reshape(1, -1) + y.reshape(-1, 1), az)
 
     ax_t2 = ax.transpose(axes=(Shape.broadcast, 0))
     ay_t2 = ay.transpose(axes=(0, Shape.broadcast))
+    assert ax_t2.shape == (1, 30)
+    assert ay_t2.shape == (30, 1)
     az2 = empty_like(ax, shape=(30, 30))
-    add(ax_t, ay_t, out=az)
+    add(ax_t2, ay_t2, out=az2)
 
     assert all_close(ax_t, ax_t2)
     assert all_close(ay_t, ay_t2)
@@ -350,14 +356,14 @@ def test_sparse(engine):
     # construct a sparse array
     a1 = engine(((1, 2, 3), (4, 5, 6)))
     a2 = engine(((1, 2),))
-    a3 = engine(6, shape=(1, 1))
     aout = engine(5, shape=(1, 1))
     sparse = SparseArray((a1, a2), at=((0, 5), (3, 5)), shape=(4, 8))
     sg = sparse.gather()
     assert sg.shape == (4, 8)
     assert all_close(sg[0:2, 5:8], a1)
-    assert all_close(sg[3, 5:7], a2[3, :])
+    assert all_close(sg[3, 5:7], a2)
 
+    a3 = engine(6, shape=(1, 1))
     s3 = SparseArray(a3, at=(0, 0), shape=(4, 8))
     add(sparse, s3, out=sparse)
     sg = sparse.gather()

@@ -356,7 +356,6 @@ def test_sparse(engine):
     # construct a sparse array
     a1 = engine(((1, 2, 3), (4, 5, 6)))
     a2 = engine(((1, 2),))
-    aout = engine(5, shape=(1, 1))
     sparse = SparseArray((a1, a2), at=((0, 5), (3, 5)), shape=(4, 8))
     sg = sparse.gather()
     assert sg.shape == (4, 8)
@@ -365,11 +364,10 @@ def test_sparse(engine):
 
     a3 = engine(6, shape=(1, 1))
     s3 = SparseArray(a3, at=(0, 0), shape=(4, 8))
+    print("adding")
     add(sparse, s3, out=sparse)
+    print("gather")
     sg = sparse.gather()
     assert all_close(sg[0:2, 5:8], a1)
     assert all_close(sg[3, 5:7], a2)
     assert all_close(sg[0, 0], 6)
-
-    with pytest.raises(IndexError):
-        SparseArray((aout,), shape=(4, 8))

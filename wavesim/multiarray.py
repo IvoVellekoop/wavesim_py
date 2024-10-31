@@ -7,7 +7,7 @@ import numpy as np
 from copy import copy as builtin_copy
 from numpy.typing import NDArray
 
-from .array import scalar, Array, dispatch, array_like
+from .array import scalar, Array, dispatch, array_like, add
 from .constantarray import ConstantArray
 from .index_utils import Shape, pos_to_slices, shape_like, slices_to_pos
 from .numpyarray import NumpyArray
@@ -58,7 +58,7 @@ class _MultiArray(Array, ABC):
         This is done by adding this array to a numpy zero array.
         """
         total = NumpyArray(0, shape=self.shape, dtype=self.dtype)
-        mix(1.0, self, 1.0, total, out=total)
+        add(self, total, out=total)
         return total.gather()
 
     def __iter__(self):
@@ -114,14 +114,14 @@ class _MultiArray(Array, ABC):
 
 
 class BlockArray(_MultiArray):
-    """An array consisting of multiple sub-arrays.
+    """An array consisting of a regular grid of sub-arrays (blocks).
 
-    The sub-arrays must be non-overlapping and cover the entire array.
+    The blocksmust be non-overlapping and cover the entire array.
     """
 
     def __init__(
         self,
-        x: Array | array_like | None,
+        data: Array | array_like | None,
         /,
         *,
         boundaries: Sequence[Sequence[int]],
@@ -129,23 +129,24 @@ class BlockArray(_MultiArray):
         engine=NumpyArray,
         **kwargs,
     ):
-        shape = tuple(shape) if shape is not None else x.shape
-        if not isinstance(x, Array):
-            x = engine(x, shape=shape, **kwargs)
-        elif x.shape != shape:
-            raise ValueError("Shape does not match the shape of the data array")
-        if len(boundaries) != x.ndim:
-            raise ValueError("Number of boundary lists must match the number of dimensions of the data array")
         """
         Args:
-            x: data to fill the BlockArray with. Can be another Array (which will be split into blocks, where each block is a view on the original array)
+            data: data to fill the BlockArray with. Can be another Array (which will be split into blocks, where each block is a view on the original array)
              or raw data in the form of an np.ndarray, scalar, or None (indicating the array will not be initialized)
             boundaries: list of tuples with the internal boundaries of the blocks along each dimension.
                 The boundaries do not include the start (0) and end (shape) of the array.
             engine: the class to use for the sub-arrays generated from the data. Not used if `x` is an Array.
         """
+        shape = tuple(shape) if shape is not None else data.shape
+        if not isinstance(data, Array):
+            data = engine(data, shape=shape, **kwargs)
+        elif data.shape != shape:
+            raise ValueError("Shape does not match the shape of the data array")
+        if len(boundaries) != data.ndim:
+            raise ValueError("Number of boundary lists must match the number of dimensions of the data array")
+
         boundaries = tuple(tuple(int(b) for b in boundary) for boundary in boundaries)
-        if any(np.clip(boundaries[d], 1, shape[d] - 1) != boundaries[d] for d in range(x.ndim)):
+        if any(np.clip(boundaries[d], 1, shape[d] - 1) != boundaries[d] for d in range(data.ndim)):
             raise ValueError("Boundaries should lie withing 0 and shape")
 
         # allocate an array for holding all blocks and positions
@@ -153,12 +154,12 @@ class BlockArray(_MultiArray):
         blocks = np.empty(blocks_shape, dtype=object)
 
         # fill block by block
-        positions = np.stack(np.meshgrid(*[(0, *boundaries[d], shape[d]) for d in range(x.ndim)]), axis=-1)
+        positions = np.stack(np.meshgrid(*[(0, *boundaries[d], shape[d]) for d in range(data.ndim)]), axis=-1)
         for block_index in np.ndindex(blocks.shape):
             slices = pos_to_slices(positions[block_index], positions[tuple(np.add(block_index, 1))])
-            blocks[block_index] = x[slices]
+            blocks[block_index] = data[slices]
 
-        positions = positions[(slice(None, -1),) * x.ndim]  # remove the last boundary
+        positions = positions[(slice(None, -1),) * data.ndim]  # remove the last boundary
         super().__init__(blocks, shape=shape, at=positions)
 
     def transpose(
@@ -223,14 +224,8 @@ class SparseArray(_MultiArray):
 @dispatch
 def mix(alpha: scalar, a: _MultiArray | Array, beta: scalar, b: _MultiArray | Array, /, *, out: _MultiArray | Array):
     """Computes out->α·a + β·b."""
-    for block in a.blocks.flat:
-        mix(alpha, block, beta, b[block.slices], out=out[block.slices])
-
-
-@dispatch
-def mix(alpha: scalar, a: _MultiArray | Array, beta: scalar, b: _MultiArray | Array, /, *, out: _MultiArray | Array):
-    """Computes out->α·a + β·b."""
     for slices in blocked((a, b, out)):
+        print(slices)
         mix(alpha, a[slices], beta, b[slices], out=out[slices])
 
 

@@ -3,10 +3,10 @@ from typing import Optional
 import numpy as np
 import pytest
 
-from wavesim.functions import partition, empty_like
+from wavesim.functions import partition
 from wavesim.helmholtzdomain import HelmholtzDomain, Domain
 from wavesim.numpyarray import NumpyArray
-from wavesim.array import copy
+from wavesim.array import copy, empty_like
 from wavesim.multiarray import BlockArray
 from . import all_close, random_vector, random_permittivity
 

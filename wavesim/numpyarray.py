@@ -50,6 +50,10 @@ class NumpyArray(Array):
     def gather(self):
         return self.d
 
+    @property
+    def is_full(self):
+        return True
+
     #    def move(self, by: shape_like) -> Array:
     #       return NumpyArray(self.d, copy=False)
 

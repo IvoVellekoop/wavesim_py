@@ -99,6 +99,15 @@ class Array(ABC):
         """Return the data as a numpy array"""
         ...
 
+    @property
+    @abstractmethod
+    def is_full(self):
+        """Returns True if the array is fully populated with data
+
+        True means that the array can be overwritten with full data. For sparse or constant arrays return False.
+        """
+        ...
+
     def enclosing_circle(self) -> tuple[complex, float]:
         """Computes a circle enclosing all complex values in the array
 
@@ -296,3 +305,34 @@ def scale(alpha: scalar, a: scalar, offset: scalar, /, *, out: Array):
 @dispatch
 def inner_product(a: scalar, b: scalar, /) -> complex:
     return np.conj(a) * b
+
+
+def new_like(x: Array, data, **kwargs) -> Array:
+    """Create an new array with the same parameters as the input, and initialize it with 'data'
+
+    Args:
+        x: Array to copy the parameters from
+        data: data to initialize the array with
+        kwargs: optional parameters to change in the new array, such as shape or pos
+    """
+    return x.factory().new(data, **kwargs)
+
+
+def empty_like(x: Array, **kwargs) -> Array:
+    """Create an empty (non-initialized) array with the same parameters as the input.
+
+    Args:
+        x: Array to copy the parameters from
+        kwargs: optional parameters to change in the new array, such as shape or pos
+    """
+    return new_like(x, None, **kwargs)
+
+
+def zero_like(x: Array, **kwargs) -> Array:
+    """Create a zero-filled array with the same shape and dtype as the input.
+
+    Args:
+        x: Array to copy the parameters from
+        kwargs: optional parameters to change in the new array, such as shape or pos
+    """
+    return new_like(x, 0, **kwargs)

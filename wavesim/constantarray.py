@@ -21,6 +21,10 @@ class ConstantArray(Array):
     def gather(self) -> np.ndarray:
         return np.full(self.shape, self.value, dtype=self.dtype)
 
+    @property
+    def is_full(self):
+        return False
+
     def transpose(
         self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
     ) -> Array:

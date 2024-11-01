@@ -8,9 +8,9 @@ import numpy.random
 import pytest
 
 from wavesim.index_utils import Shape, shape_like
-from wavesim.multiarray import BlockArray, SparseArray
-from wavesim.array import scale, mix, multiply, copy, add, subtract, lerp, Array
-from wavesim.functions import convolve, deconvolve, partition, empty_like, new_like, clone
+from wavesim.multiarray import BlockArray
+from wavesim.array import scale, mix, multiply, copy, add, subtract, lerp, Array, new_like, empty_like
+from wavesim.functions import convolve, deconvolve, partition, clone, sparse
 from wavesim.numpyarray import NumpyArray
 from . import all_close
 
@@ -88,7 +88,7 @@ def vectors(input_count: int, **kwargs):
         # also test in-place operations, using one of the inputs as an output
         # this requires cloning the input data to avoid it being overwritten
         for i, array in enumerate(combination[:-1]):
-            if not isinstance(array, SparseArray):
+            if array.is_full:
                 array_clone = clone(array)
                 in_place_combination = list(combination)
                 in_place_combination[i] = array_clone
@@ -356,14 +356,14 @@ def test_sparse(engine):
     # construct a sparse array
     a1 = engine(((1, 2, 3), (4, 5, 6)))
     a2 = engine(((1, 2),))
-    sparse = SparseArray((a1, a2), at=((0, 5), (3, 5)), shape=(4, 8))
+    sparse = sparse((a1, a2), at=((0, 5), (3, 5)), shape=(4, 8))
     sg = sparse.gather()
     assert sg.shape == (4, 8)
     assert all_close(sg[0:2, 5:8], a1)
     assert all_close(sg[3, 5:7], a2)
 
     a3 = engine(6, shape=(1, 1))
-    s3 = SparseArray(a3, at=(0, 0), shape=(4, 8))
+    s3 = sparse(a3, at=(0, 0), shape=(4, 8))
     print("adding")
     add(sparse, s3, out=sparse)
     print("gather")

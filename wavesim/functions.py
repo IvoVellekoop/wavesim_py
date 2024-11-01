@@ -1,13 +1,12 @@
-from itertools import chain
-from typing import Iterable, Sequence, SupportsIndex
+from typing import Sequence, SupportsIndex
 
 import numpy as np
 from numpy.typing import NDArray
 
-from wavesim.array import Array, multiply, divide, copy, mix
+from wavesim.array import Array, multiply, divide, copy, empty_like, zero_like
 from wavesim.index_utils import ax_, shape_like
-from wavesim.multiarray import BlockArray
 from wavesim.numpyarray import NumpyArray
+from wavesim.multiarray import BlockArray
 
 boundary_spec = SupportsIndex, Sequence[tuple[SupportsIndex | SupportsIndex]]
 
@@ -190,32 +189,13 @@ def clone(x: Array) -> Array:
     return out
 
 
-def new_like(x: Array, data, **kwargs) -> Array:
-    """Create an new array with the same parameters as the input, and initialize it with 'data'
-
-    Args:
-        x: Array to copy the parameters from
-        data: data to initialize the array with
-        kwargs: optional parameters to change in the new array, such as shape or pos
-    """
-    return x.factory().new(data, **kwargs)
-
-
-def empty_like(x: Array, **kwargs) -> Array:
-    """Create an empty (non-initialized) array with the same parameters as the input.
-
-    Args:
-        x: Array to copy the parameters from
-        kwargs: optional parameters to change in the new array, such as shape or pos
-    """
-    return new_like(x, None, **kwargs)
-
-
-def zero_like(x: Array, **kwargs) -> Array:
-    """Create a zero-filled array with the same shape and dtype as the input.
-
-    Args:
-        x: Array to copy the parameters from
-        kwargs: optional parameters to change in the new array, such as shape or pos
-    """
-    return new_like(x, 0, **kwargs)
+def sparse(arrays, positions):
+    if isinstance(arrays, Array):
+        arrays = (arrays,)
+        positions = (positions,)
+    lpad = positions[0]
+    rpad = np.asarray(arrays[0].shape) - positions[0] - arrays[0].shape
+    s1 = pad(arrays[0], zip(lpad, rpad))
+    s2 = sparse(arrays[1:], positions[1:])
+    add(s1, s2, out=s2)
+    return s2

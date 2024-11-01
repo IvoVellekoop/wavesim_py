@@ -125,14 +125,27 @@ class BlockArray(Array):
             b = [0, *self.boundaries[d], self.shape[d]]
             deleted = 0
             for i in range(self.blocks.shape[d]):
-                if slices[d].start >= b[i + 1] or slices[d].stop <= b[i]:
-                    blocks = np.delete(blocks, i - deleted, axis=d)
-                    deleted += 1
-                elif slices[d].start > b[i] or slices[d].stop < b[i + 1]:
-                    block_selection = (slice(None),) * d + (i - deleted,)
-                    slice_selection = (slice(None),) * d + (slice(slices[d].start - b[i], slices[d].stop - b[i]),)
-                    for block in np.nditer(blocks[block_selection], op_flags=["readwrite"]):
-                        block[...] = block[slice_selection]
+                if isinstance(slices[d], slice):
+                    start = slices[d].start
+                    stop = slices[d].stop
+                    if start >= b[i + 1] or stop <= b[i]:
+                        blocks = np.delete(blocks, i - deleted, axis=d)
+                        deleted += 1
+                    elif start > b[i] or stop < b[i + 1]:
+                        slice_selection = (slice(None),) * d + (slice(start - b[i], stop - b[i]),)
+                        block_slice = blocks[(slice(None),) * d + (i - deleted,)]
+                        for idx in np.ndindex(block_slice.shape):
+                            block_slice[idx] = block_slice[idx][slice_selection]
+                else:  # int index
+                    s = slices[d]
+                    if s >= b[i + 1] or s < b[i]:
+                        blocks = np.delete(blocks, i - deleted, axis=d)
+                        deleted += 1
+                    else:
+                        slice_selection = (slice(None),) * d + (s - b[i],)
+                        block_slice = blocks[(slice(None),) * d + (i - deleted,)]
+                        for idx in np.ndindex(block_slice.shape):
+                            block_slice[idx] = block_slice[idx][slice_selection]
 
         if blocks.size == 1:
             return blocks.flat[0]

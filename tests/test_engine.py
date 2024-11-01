@@ -30,10 +30,10 @@ def vector_generator(
     data = np.random.normal(scale=np.sqrt(0.5), size=shape) + 1.0j * np.random.normal(scale=np.sqrt(0.5), size=shape)
     data.setflags(write=False)
     a1 = engine(data)
-    # a2 = partition(engine(data), (1, 2, 3, 1, 2, 3, 1, 2)[: len(shape)])
+    a2 = partition(engine(data), (1, 2, 3, 1, 2, 3, 1, 2)[: len(shape)])
     # a3 = partition(engine(data), (3, 1, 3, 2, 1, 2, 1, 2)[: len(shape)])  # different partitioning
 
-    return (a1,)  # a2  # , a3
+    return a1, a2  # , a3
 
     # if for_output:  # don't return the sparse array since it cannot be used for output operations
     #     return (data, a1), (data, a2)  # , (data, a3)

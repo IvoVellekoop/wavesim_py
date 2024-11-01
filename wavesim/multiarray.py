@@ -83,12 +83,10 @@ class BlockArray(Array):
         from_axes, new_axes, all_axes = self._parse_transpose(axes, to, ndim)
 
         blocks = np.expand_dims(self.blocks.transpose(from_axes), new_axes)
-        s = [self.shape[a] if a != Shape.broadcast else 1 for a in all_axes]
-        b = [self.boundaries[a] if a != Shape.broadcast else () for a in all_axes]
         for block_index in np.ndindex(blocks.shape):
             blocks[block_index] = blocks[block_index].transpose(axes, to, ndim)
 
-        return new_like(self, data=blocks, boundaries=b, shape=s)
+        return new_like(self, data=blocks, boundaries=None, shape=None)
 
     def _slice(self, slices: tuple[slice, ...]) -> Array:
         # remove all blocks that are completely outside the bounds
@@ -156,7 +154,7 @@ class BlockArray(Array):
             shape_along_dim = shapes[*((0,) * d + (slice(None),) + (0,) * (ndim - d - 1)), d]
             boundaries.append(np.cumsum(shape_along_dim))
 
-        return tuple(b[:-1] for b in boundaries), tuple(b[-1] for b in boundaries), dtype
+        return tuple(tuple(b[:-1]) for b in boundaries), tuple(b[-1] for b in boundaries), dtype
 
     @staticmethod
     def _partition(data: Array, boundaries: Sequence[Sequence[int]], shape: shape_like) -> np.ndarray:
@@ -179,7 +177,6 @@ class BlockArray(Array):
 def mix(alpha: scalar, a: BlockArray | Array, beta: scalar, b: BlockArray | Array, /, *, out: BlockArray | Array):
     """Computes out->α·a + β·b."""
     for slices in blocked((a, b, out)):
-        print(slices)
         mix(alpha, a[slices], beta, b[slices], out=out[slices])
 
 

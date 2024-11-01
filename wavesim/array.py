@@ -55,6 +55,7 @@ class Array(ABC):
             slices = slices.generate(self.ndim)
         elif not isinstance(slices, Iterable):
             slices = (slices,)
+        slices = pos_to_slices(*slices_to_pos(slices, self.shape))  # convert to absolute positions. todo: optimize
         return self._slice(slices)
 
     # def intersect(self, slices: indexing_type) -> Optional["Array"]:

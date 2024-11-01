@@ -162,7 +162,7 @@ def copy(value: np.ndarray, /, *, out: NumpyArray):
 @dispatch
 def copy(value: scalar, /, *, out: NumpyArray):
     """Sets all elements in the array to the specified scalar value."""
-    out.d[:] = value
+    out.d.fill(value)
 
 
 if __name__ == "__main__":

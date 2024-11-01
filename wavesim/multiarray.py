@@ -9,7 +9,7 @@ from numpy.typing import NDArray
 
 from .array import scalar, Array, dispatch, array_like, add, new_like
 from .constantarray import ConstantArray
-from .index_utils import Shape, pos_to_slices, shape_like, slices_to_pos
+from .index_utils import Shape, pos_to_slices, shape_like, slices_to_pos, ax_
 from .numpyarray import NumpyArray
 
 
@@ -123,33 +123,31 @@ class BlockArray(Array):
         blocks = self.blocks.copy()
         for d in range(self.ndim):
             b = [0, *self.boundaries[d], self.shape[d]]
-            deleted = 0
-            for i in range(self.blocks.shape[d]):
-                if isinstance(slices[d], slice):
-                    start = slices[d].start
-                    stop = slices[d].stop
-                    if start >= b[i + 1] or stop <= b[i]:
-                        blocks = np.delete(blocks, i - deleted, axis=d)
-                        deleted += 1
-                    elif start > b[i] or stop < b[i + 1]:
-                        slice_selection = (slice(None),) * d + (slice(start - b[i], stop - b[i]),)
-                        block_slice = blocks[(slice(None),) * d + (i - deleted,)]
-                        for idx in np.ndindex(block_slice.shape):
-                            block_slice[idx] = block_slice[idx][slice_selection]
-                else:  # int index
-                    s = slices[d]
-                    if s >= b[i + 1] or s < b[i]:
-                        blocks = np.delete(blocks, i - deleted, axis=d)
-                        deleted += 1
-                    else:
-                        slice_selection = (slice(None),) * d + (s - b[i],)
-                        block_slice = blocks[(slice(None),) * d + (i - deleted,)]
-                        for idx in np.ndindex(block_slice.shape):
-                            block_slice[idx] = block_slice[idx][slice_selection]
+            s = slices[d]
+
+            # remove blocks that are completely outside the bounds
+            keep = np.nonzero(np.logical_and(s.start < b[1:], s.stop > b[:-1]))[0]
+            blocks = blocks[keep[0] : keep[-1] + 1, ...]
+            b = b[keep[0] : keep[-1] + 2]
+
+            # clip blocks that are partially inside the bounds
+            if s.start > b[0] or s.stop < b[1]:  # clip first block
+                part_start = s.start - b[0]
+                part_end = np.minimum(s.stop, b[1]) - b[0]
+                for i in np.ndindex(blocks.shape[1:]):
+                    blocks[0, *i] = blocks[0, *i][ax_(d)[part_start:part_end]]
+            if len(b) > 2 and s.stop < b[-1]:  # clip last block (should not be first)
+                part_start = 0
+                part_end = s.stop - b[-2]
+                for i in np.ndindex(blocks.shape[1:]):
+                    blocks[-1, *i] = blocks[-1, *i][ax_(d)[part_start:part_end]]
+
+            # proceed to the next dimension
+            blocks = np.moveaxis(blocks, 0, -1)
 
         if blocks.size == 1:
             return blocks.flat[0]
-        return new_like(self, blocks=blocks, boundaries=None)
+        return new_like(self, blocks, boundaries=None)
 
     @staticmethod
     def _verify_pre_split_data(blocks: np.ndarray) -> tuple[Sequence[Sequence[int]], shape_like, np.dtype]:
@@ -173,16 +171,16 @@ class BlockArray(Array):
                     f"Blocks must all have the same number of dimensions {ndim}, found block at {block_index} with {block.ndim} dimensions"
                 )
 
-        # verifty that along dimension 'd', the blocks are aligned with the boundaries
-        boundaries = list(((0,),) * ndim)
+        # verify that along dimension 'd', the blocks are aligned with the boundaries
+        boundaries = []
         for d in range(ndim):
             std = np.std(shapes, axis=d)
             std[..., d] = 0.0
             if np.any(std):
                 raise ValueError("Block shapes are not aligned with the boundaries")
 
-            shape_along_dim = shapes[(0,) * d + (slice(None),) + (0,) * (ndim - d - 1), d]
-            boundaries[d] = np.cumsum(shape_along_dim)
+            shape_along_dim = shapes[*((0,) * d + (slice(None),) + (0,) * (ndim - d - 1)), d]
+            boundaries.append(np.cumsum(shape_along_dim))
 
         return tuple(b[:-1] for b in boundaries), tuple(b[-1] for b in boundaries), dtype
 

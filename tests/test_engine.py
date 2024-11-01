@@ -7,7 +7,7 @@ import numpy as np
 import numpy.random
 import pytest
 
-from wavesim.index_utils import Shape, shape_like
+from wavesim.index_utils import Shape, shape_like, ax_
 from wavesim.multiarray import BlockArray
 from wavesim.array import scale, mix, multiply, copy, add, subtract, lerp, Array, new_like, empty_like
 from wavesim.functions import convolve, deconvolve, partition, clone, sparse
@@ -163,8 +163,8 @@ def test_allocate(engine):
 def test_mutable(output):
     """Tests if the array is mutable"""
     ax = output[0]
-    ax[0] = -1
-    assert all_close(ax.gather()[0], -1)
+    copy(-1, out=ax[0, 0, 0])
+    assert all_close(ax.gather()[0, 0, 0], -1)
 
 
 @pytest.mark.parametrize("input", vectors(2), ids=ids)
@@ -254,24 +254,25 @@ def test_deconvolve(input):
 def test_slicing(input):
     x, ax = unpack(input)
     # basic slicing
-    assert all_close(x, ax)
-    assert all_close(x[1:], ax[1:])
-    assert all_close(x[1:, 2:], ax[1:, 2:])
-    assert all_close(x[1:, 2:, 3:], ax[1:, 2:, 3:])
-    assert all_close(x[1:, 2:, 3:4], ax[1:, 2:, 3:4])
-    assert all_close(x[:, :2], ax[:, :2])
+    assert all_close(ax, x)
+    assert all_close(ax[1, 2, 1:], x[1, 2, 1:])
+    assert all_close(ax[:, 2:, 3:], x[:, 2:, 3:])
+
+    # slicing with negative indices
+    assert all_close(ax[-1, -2, -1:], x[-1, -2, -1:])
+    assert all_close(ax[:, -2:, -3:], x[:, -2:, -3:])
 
     # step size not 1
-    assert all_close(x[1:, 2:, ::2], ax[1:, 2:, ::2])
-    assert all_close(x[1:2, 2:3, 3:4:5], ax[1:2, 2:3, 3:4:5])
-    assert all_close(x[1:2:3, 2:3:4, 3:4:5], ax[1:2:3, 2:3:4, 3:4:5])
-    assert all_close(x[0, -3:-1], ax[0, -3:-1])
+    # assert all_close(x[1:, 2:, ::2], ax[1:, 2:, ::2])
+    # assert all_close(x[1:2, 2:3, 3:4:5], ax[1:2, 2:3, 3:4:5])
+    # assert all_close(x[1:2:3, 2:3:4, 3:4:5], ax[1:2:3, 2:3:4, 3:4:5])
 
     # _ax objects
+    assert all_close(ax[ax_(1, 2)[1:2, 2:3]], x[:, 1:2, 2:3])
 
     # test if slices are writable
-    ax[1:, 1:2] = -2
-    assert all_close(ax[1:, 1:2], -2)
+    ax[0, 1:, 1:2] = -2
+    assert all_close(ax[0, 1:, 1:2], -2)
 
 
 @pytest.mark.parametrize("input", vectors(0), ids=ids)

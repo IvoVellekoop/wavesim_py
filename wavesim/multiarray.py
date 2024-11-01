@@ -1,38 +1,12 @@
-from abc import ABC, abstractmethod
-from itertools import chain
 from numbers import Number
 from typing import Sequence, Iterable
 
 import numpy as np
-from copy import copy as builtin_copy
 from numpy.typing import NDArray
 
 from .array import scalar, Array, dispatch, array_like, add, new_like
-from .constantarray import ConstantArray
-from .index_utils import Shape, pos_to_slices, shape_like, slices_to_pos, ax_
+from .index_utils import Shape, pos_to_slices, shape_like, ax_
 from .numpyarray import NumpyArray
-
-
-# class _MultiArray(Array, ABC):
-#     def __init__(self, blocks: NDArray[Array], /, *, at: NDArray[int], shape: shape_like):
-#         """Construct a MultiArray from a sequence of sub-arrays.
-#
-#         This constructor checks if all sub-arrays are of the same dtype
-#         and have the same number of dimensions.
-#
-#         Args:
-#             blocks: An array of sub-arrays that together form the MultiArray.
-#             at: Array of positions for the sub-arrays. The last axis holds the coordinates.
-#             shape: Shape of the total array. None of the blocks may extend beyond this shape.
-#         """
-#         if blocks.shape != at.shape[:-1]:
-#             raise ValueError("The shape of the blocks and the position arrays must match")
-#         if at.shape[-1] != len(shape):
-#             raise ValueError("The number of dimensions in the position array must match the shape of the blocks")
-#
-#         super().__init__(shape=shape, dtype=dtype)
-#         self.blocks = blocks
-#         self.positions = at
 
 
 class BlockArray(Array):
@@ -43,7 +17,7 @@ class BlockArray(Array):
 
     @property
     def is_full(self):
-        return np.all(b.is_full for b in self)
+        return all(b.is_full for b in self)
 
     def __init__(
         self,
@@ -114,10 +88,10 @@ class BlockArray(Array):
         for block_index in np.ndindex(blocks.shape):
             blocks[block_index] = blocks[block_index].transpose(axes, to, ndim)
 
-        return new_like(self, blocks=blocks, boundaries=b, shape=s)
+        return new_like(self, data=blocks, boundaries=b, shape=s)
 
     def _slice(self, slices: tuple[slice, ...]) -> Array:
-        # remove all blocks that are completely outside the bounds (replace by None)
+        # remove all blocks that are completely outside the bounds
         # keep all blocks that are completely inside the bounds and adjust position
         # slice all blocks that are partially inside the bounds and adjust position
         blocks = self.blocks.copy()
@@ -199,30 +173,6 @@ class BlockArray(Array):
             blocks[block_index] = data[slices]
 
         return blocks
-
-    def transpose(
-        self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
-    ) -> Array:
-        out = super().transpose(axes, to, ndim)
-
-        from_axes, new_axes, all_axes = self._parse_transpose(axes, to, ndim)
-        out.blocks = np.expand_dims(out.blocks.transpose(from_axes), new_axes)
-        out.positions = np.expand_dims(out.positions.transpose(from_axes), new_axes)  # need to handle last axis
-        return out
-
-    def simplify(self) -> Array | None:
-        # remove all blocks that are None
-        indices = np.flatnonzero(self.blocks != None)  # noqa
-        first = np.unravel_index(indices[0], self.blocks.shape)
-        last = np.unravel_index(indices[-1], self.blocks.shape)
-        selection = pos_to_slices(first, np.add(last, 1))
-        self.blocks = self.blocks[selection]
-        self.positions = self.positions[selection]
-        if self.blocks.size == 1:
-            return self.blocks.flat[0]  # noqa
-        if self.blocks.size == 0:
-            return None
-        return self
 
 
 @dispatch

@@ -6,7 +6,7 @@ import numpy as np
 from scipy import fft
 
 from .array import array_like, scalar, Array, dispatch
-from wavesim.index_utils import shape_like, Shape
+from wavesim.index_utils import shape_like
 
 
 class NumpyArray(Array):
@@ -39,7 +39,7 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype, copy=copy)
             if shape is None:
                 shape = self.d.shape
-            elif not Shape(shape).writable_from_np(self.d.shape):
+            elif tuple(shape) != self.d.shape:
                 raise ValueError(f"Expected shape {shape}, got {data.shape}")
         super().__init__(shape=shape, dtype=self.d.dtype)
 
@@ -58,15 +58,13 @@ class NumpyArray(Array):
     #       return NumpyArray(self.d, copy=False)
 
     def transpose(
-        self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
+        self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> Array:
 
-        from_axes, new_axes, all_axes = self._parse_transpose(axes, to, ndim)
-
+        from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
         d = np.expand_dims(self.d.transpose(from_axes), new_axes)
-        s = [self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
 
-        return NumpyArray(d, shape=s, copy=False)
+        return NumpyArray(d, shape=shape, copy=False)
 
     def fft(self, axes: Sequence[int] | None = None):
         """Perform an in-place FFT along the specified axis"""
@@ -153,9 +151,6 @@ def inner_product(a: NumpyArray, b: NumpyArray, /) -> complex:
 @dispatch
 def copy(value: np.ndarray, /, *, out: NumpyArray):
     """Copies data from a numpy array into this Array."""
-    if not out.shape.writable_from_np(value.shape):
-        raise ValueError(f"Input has invalid shape {value.shape} for output with shape {out.shape}")
-    assert out.dtype == value.dtype
     out.d[:] = value
 
 

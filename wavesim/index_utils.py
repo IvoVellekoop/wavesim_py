@@ -7,49 +7,6 @@ slice_entry = slice | SupportsIndex
 indexing_type = "ax_", slice_entry | Iterable[slice_entry]
 
 
-class Shape(np.ma.MaskedArray):
-    """A type for array shapes
-
-    This type is used to represent the shape of an array. It is a subclass of np.ndarray, so it can be used in the same way as a numpy array.
-    """
-
-    broadcast = np.iinfo(np.int64).max  # special value to indicate broadcasting along this axis
-
-    def __new__(cls, data: shape_like):
-        """Create a shape object from a sequence of integers"""
-        data = [int(d) if not np.ma.is_masked(d) else Shape.broadcast for d in data]
-        obj = np.ma.masked_values(data, value=Shape.broadcast)
-        obj.set_fill_value(1)
-        obj.setflags(write=False)
-        return obj.view(cls)
-
-    #
-    def __eq__(self, other):
-        """Returns True is all elements match, including the broadcast elements"""
-        return np.all(super().__eq__(other))
-
-    def __repr__(self):
-        return str(self)
-
-    def writable_from_np(self, other: shape_like) -> bool:
-        """Check if an Array of shape `self` can be written to from a np.ndarray of shape `other`
-
-        Returns true if all elements:
-         - are equal or
-         - are 1 in `other`
-        """
-        return all(s == o or o == 1 for s, o in zip(self, other))
-
-    def writable_to(self, other: shape_like) -> bool:
-        """Check if an Array or np.ndarray of shape `other` can be written to an Array of shape `self`
-
-        Returns true if all elements:
-         - are equal or
-         - are masked (broadcast) in `self`
-        """
-        return all(super().__eq__(other) | np.ma.getmask(self))
-
-
 class ax_:  # noqa. A special class name is ok for this special class
     """A placeholder for the axis argument in functions that operate along an axis.
 
@@ -88,7 +45,7 @@ class ax_:  # noqa. A special class name is ok for this special class
         return all_slices
 
 
-def slices_to_pos(slices: indexing_type, shape: Shape) -> tuple[Shape, Shape]:
+def slices_to_pos(slices: indexing_type, shape: shape_like) -> tuple[tuple[int, ...], tuple[int, ...]]:
     """Convert a tuple of slices to start and end position
 
     This function processes integer indices, slices with positive, negative and None entries, and ax_ objects.
@@ -110,7 +67,7 @@ def slices_to_pos(slices: indexing_type, shape: Shape) -> tuple[Shape, Shape]:
         if slice_start[d] < 0 or slice_stop[d] > shape[d] + 1:
             raise IndexError(f"Slice {s} out of bounds for shape {shape}")
 
-    return Shape(slice_start), Shape(slice_stop)
+    return tuple(slice_start), tuple(slice_stop)
 
 
 def _process_index(index: SupportsIndex | None, shape: int, default: int) -> int:

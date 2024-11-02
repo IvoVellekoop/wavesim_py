@@ -7,7 +7,7 @@ import numpy as np
 import numpy.random
 import pytest
 
-from wavesim.index_utils import Shape, shape_like, ax_
+from wavesim.index_utils import shape_like, ax_
 from wavesim.multiarray import BlockArray
 from wavesim.array import scale, mix, multiply, copy, add, subtract, lerp, Array, new_like, empty_like
 from wavesim.functions import convolve, deconvolve, partition, clone, sparse
@@ -284,7 +284,7 @@ def test_transpose(input):
     assert all_close(ax_t, x.transpose(axes))
 
     # test adding broadcast axes during the transpose
-    axes2 = [1, Shape.broadcast, 0, Shape.broadcast, 2]
+    axes2 = [1, np.newaxis, 0, np.newaxis, 2]
     ax_t2 = ax.transpose(axes=axes2)
     assert all_close(ax_t2.gather(), np.expand_dims(x.transpose(axes), (1, 3)))
 
@@ -318,7 +318,7 @@ def test_broadcast_with_transpose(input):
     assert all_close(ax_b.gather(), np.expand_dims(x, (0, 1)))
 
     # Broadcast along existing and new axes
-    ax_b = ax.transpose(axes=(0, 1, Shape.broadcast, 2), to=(2, 3, 5, 6))
+    ax_b = ax.transpose(axes=(0, 1, np.newaxis, 2), to=(2, 3, 5, 6))
     assert all_close(ax_b.gather(), np.expand_dims(x, (0, 1, 4, 5)))
 
 
@@ -340,8 +340,8 @@ def test_broadcast(input):
     add(ax_t, ay_t, out=az)
     assert all_close(x.reshape(1, -1) + y.reshape(-1, 1), az)
 
-    ax_t2 = ax.transpose(axes=(Shape.broadcast, 0))
-    ay_t2 = ay.transpose(axes=(0, Shape.broadcast))
+    ax_t2 = ax.transpose(axes=(np.newaxis, 0))
+    ay_t2 = ay.transpose(axes=(0, np.newaxis))
     assert ax_t2.shape == (1, 30)
     assert ay_t2.shape == (30, 1)
     az2 = empty_like(ax, shape=(30, 30))

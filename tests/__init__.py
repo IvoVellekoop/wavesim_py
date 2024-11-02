@@ -32,7 +32,11 @@ def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, 
     """
     a = a.gather() if isinstance(a, Array) else np.asarray(a)
     b = b.gather() if isinstance(b, Array) else np.asarray(b)
-    np.broadcast_shapes(a.shape, b.shape)
+    try:
+        np.broadcast_shapes(a.shape, b.shape)
+    except ValueError:
+        print(f"Shapes do not match: {a.shape} != {b.shape}")
+        return False
 
     # compute the size of a single ULP
     ab_max = np.maximum(np.abs(a), np.abs(b))  # max |a|, |b| for each element

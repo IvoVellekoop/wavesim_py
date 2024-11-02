@@ -5,7 +5,7 @@ from typing import Sequence, Iterable
 import numpy as np
 
 from wavesim.dispatcher import Dispatcher, dispatch
-from wavesim.index_utils import Shape, pos_to_slices, slices_to_pos, shape_like, indexing_type, ax_
+from wavesim.index_utils import pos_to_slices, slices_to_pos, shape_like, indexing_type, ax_
 
 # Define type aliases for better readability
 scalar = Number
@@ -30,8 +30,7 @@ class Array(ABC):
 
     def __init__(self, /, *, shape: shape_like, dtype: np.dtype):
         self.dtype = dtype
-        self.shape = Shape(shape)
-        self.slices = pos_to_slices(0, self.shape)
+        self.shape = tuple(shape)
 
     def __new__(cls, data: array_like | None = None, /, **kwargs):
         """Store the keyword arguments for later use in 'empty_like', etc."""
@@ -131,28 +130,28 @@ class Array(ABC):
 
     @abstractmethod
     def transpose(
-        self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
+        self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> "Array":
         """Returns a view of the data with the axes transposed
 
         Args:
             axes: selection of the axes from the source (self). When an integer, this is equivalent to (axes,).
-                Each of the old axes must be present exactly once, except for broadcast axes, which can be removed
-                The axes sequence can include 'Shape.broadcast' entries to indicate newly added broadcast axes.
+                Each of the old axes must be present exactly once, except for axes of size 1, which can be removed
+                The axes sequence can include 'np.newaxis' entries to indicate newly added broadcast axes (of size 1).
             to: the new axes of the target array. When absent, this is equivalent to 0, 1, 2, 3, ndim-1
             ndim: the total number of axes in the target array. The 'to' array is extended with broadcast axes if necessary.
                 When absent, equals the number of elements in ``axes`` or the maximum value in ``to`` + 1, whichever is higher
 
         Example:
                 # transpose a 1-D array to an array with shape (∞, ∞, N, ∞) in three equivalent ways
-                xb1 = x.transpose((Shape.broadcast, Shape.broadcast, 0, Shape.broadcast))
+                xb1 = x.transpose((np.newaxis, np.newaxis, 0, np.newaxis))
                 xb2 = x.transpose(0, to=2, ndim=4)
-                xb3 = x.transpose((0, Shape.broadcast), to=(2,3))
+                xb3 = x.transpose((0, np.newaxis), to=(2,3))
         """
         ...
 
     def _parse_transpose(
-        self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
+        self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
         """Helper function to parse the arguments of the transpose function.
 
@@ -160,27 +159,28 @@ class Array(ABC):
             tuple of:
                 from_axes: list of axes to select from the source array in order
                 new_axes: positions where to insert new broadcast axes (compatible with np.expand_dims)
-                all_axes: same list as from_axis, interleaved with Shape.broadcast at the new axes
+                all_axes: same list as from_axis, interleaved with np.newaxis at the new axes
         """
         # 'axes' contains a list of all axes in the source array
-        axes = np.atleast_1d(np.asarray(axes, dtype=int))
-
         # 'ndim' of the output array can be specified, or is inferred from the axes and 'to' arguments
+        if not isinstance(axes, Sequence):
+            axes = (axes,)
         ndim = ndim if ndim is not None else (np.max(to) + 1 if to is not None else len(axes))
         if ndim < self.ndim:
             raise ValueError("ndim cannot be lower than the dimensionality of the source array (length of 'axes')")
 
         # now place each of the axes in the correct order, and add broadcast axes if needed
-        full_from = np.full(ndim, Shape.broadcast)
+        full_from = np.full(ndim, np.newaxis)
         if to is not None:
             to = np.atleast_1d(np.asarray(to))
             full_from[to] = axes
         else:
             full_from[: len(axes)] = axes
 
-        from_axes = tuple(a for a in full_from if a != Shape.broadcast)
-        new_axes = tuple(i for i, a in enumerate(full_from) if a == Shape.broadcast)
-        return tuple(from_axes), tuple(new_axes), tuple(full_from)
+        from_axes = tuple(a for a in full_from if a is not None)
+        new_axes = tuple(i for i, a in enumerate(full_from) if a is None)
+        shape = tuple(self.shape[a] if a is not None else 1 for a in full_from)
+        return tuple(from_axes), tuple(new_axes), shape
 
     def factory(self) -> "Factory":
         """Returns a factory object that can be used to create new arrays with properties equal to the current array."""

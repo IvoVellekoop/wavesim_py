@@ -1,10 +1,10 @@
-from typing import Iterable
+from typing import Iterable, Sequence
 
 import numpy as np
 
 from wavesim.array import Array, scalar, array_like
 from wavesim.dispatcher import dispatch
-from wavesim.index_utils import shape_like, Shape
+from wavesim.index_utils import shape_like
 
 
 class ConstantArray(Array):
@@ -26,12 +26,10 @@ class ConstantArray(Array):
         return False
 
     def transpose(
-        self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
+        self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> Array:
-        from_axes, new_axes, all_axes = self._parse_transpose(axes, to, ndim)
-        return ConstantArray(
-            self.value, shape=[self.shape[a] if a != Shape.broadcast else Shape.broadcast for a in all_axes]
-        )
+        from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
+        return ConstantArray(self.value, shape=shape)
 
     def _slice(self, slices: tuple[slice, ...]) -> Array:
         return ConstantArray(self.value, shape=[s.stop - s.start for s in slices])

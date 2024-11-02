@@ -5,7 +5,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .array import scalar, Array, dispatch, array_like, add, new_like
-from .index_utils import Shape, pos_to_slices, shape_like, ax_
+from .index_utils import pos_to_slices, shape_like, ax_
 from .numpyarray import NumpyArray
 
 
@@ -77,12 +77,12 @@ class BlockArray(Array):
         return self.blocks.flat
 
     def transpose(
-        self, axes: int | Iterable[int], to: int | Iterable[int] | None = None, ndim: int | None = None
+        self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> Array:
         # return a new array with each contained block transposed. The block and position array themselves are not transposed
-        from_axes, new_axes, all_axes = self._parse_transpose(axes, to, ndim)
+        from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
 
-        blocks = np.expand_dims(self.blocks.transpose(from_axes), new_axes)
+        blocks = np.expand_dims(self.blocks.copy().transpose(from_axes), new_axes)
         for block_index in np.ndindex(blocks.shape):
             blocks[block_index] = blocks[block_index].transpose(axes, to, ndim)
 

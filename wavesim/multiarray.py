@@ -236,14 +236,20 @@ def blocked(args: tuple[Array, ...]) -> tuple[slice, ...]:
     """
     arrays = [a for a in args if isinstance(a, BlockArray)]
     ndim = len(arrays[0].boundaries)
-    positions = [set(b) for b in arrays[0].boundaries]
-    for d in range(ndim):
-        positions[d].add(0)
-        positions[d].add(arrays[0].shape[d])
-        for a in arrays[1:]:
-            positions[d].update(a.boundaries[d])
 
-    positions = [tuple(sorted(p)) for p in positions]
+    # determine the split points along all axes
+    positions = []
+    for d in range(ndim):
+        p = {0}  # 0 is always a split point
+        for a in arrays:
+            p.update(a.boundaries[d])  # all internal boundaries are split points
+            if a.shape[d] != 1:  # the end of the array is a split point if the axis is not of length 1 (broadcast)
+                p.add(a.shape[d])
+        if len(p) == 1:  # no split points or end points found, this means all axes are broadcast (all length 1)
+            p.add(np.max([a.shape[d] for a in args]))
+        positions.append(tuple(sorted(p)))
+
+    # iterate over all subblocks, return a slice for each subblock
     subblock_count = tuple(len(p) - 1 for p in positions)
     for subblock_index in np.ndindex(subblock_count):
         slices = pos_to_slices(

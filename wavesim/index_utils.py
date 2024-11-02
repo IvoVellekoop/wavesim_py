@@ -54,6 +54,10 @@ def slices_to_pos(slices: indexing_type, shape: shape_like) -> tuple[tuple[int, 
     slice_start = np.zeros(ndim, dtype=int)
     slice_stop = np.ones(ndim, dtype=int)
     for d, s in enumerate(slices):
+        if shape[d] == 1:  # special case for broadcasting. Regardless of the slice, always return a 1-element slice
+            slice_start[d] = 0
+            slice_stop[d] = 1
+            continue
         if isinstance(s, slice):
             if s.step is not None and s.step != 1:
                 raise NotImplementedError("Slices with step != 1 are not supported")

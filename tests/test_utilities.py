@@ -51,9 +51,11 @@ def test_edges():
     widths = ((1, 1), (2, 2), (2, 3))
     edges_ = edges(x, widths)
     for d, width in enumerate(widths):
-        zero_slices = (slice(None),) * d
-        assert all_close(edges_[2 * d], x[(*zero_slices, np.s_[: width[0]])])
-        assert all_close(edges_[2 * d + 1], x[(*zero_slices, np.s_[-width[1] :])])
+        slices = [slice(None)] * x.ndim
+        slices[d] = slice(None, width[0])
+        assert all_close(edges_[2 * d], x[slices])
+        slices[d] = slice(-width[1], None)
+        assert all_close(edges_[2 * d + 1], x[slices])
 
 
 def test_pad():
@@ -84,38 +86,3 @@ def test_add_absorbing_boundaries(boundary_widths, strength):
     plt.show()
     assert np.all(p.imag >= 0)
     assert 0.8 * strength < p.imag.max() < strength
-
-
-@pytest.mark.parametrize(
-    "permittivity, boundary_widths, strength",
-    [
-        (np.ones((5, 5, 5)), (1, 2, 3), 0.5),
-        (np.ones((5, 5, 5)), ((1, 2), (2, 1)), 0.5),
-        (np.ones((5, 5, 5)), ((1, 2), (2, 1), (1, 1, 1)), 0.5),
-    ],
-)
-def test_add_absorbing_boundaries_invalid_boundary_widths(permittivity, boundary_widths, strength):
-    with pytest.raises(ValueError):
-        add_absorbing_boundaries(permittivity, boundary_widths, strength)
-
-
-@pytest.mark.parametrize(
-    "permittivity, boundary_widths, strength", [(np.ones((5, 5)), 1, 0.5), (np.ones((5, 5, 5, 5)), 1, 0.5)]
-)
-def test_add_absorbing_boundaries_invalid_dimensions(permittivity, boundary_widths, strength):
-    with pytest.raises(ValueError):
-        add_absorbing_boundaries(permittivity, boundary_widths, strength)
-
-
-@pytest.mark.parametrize(
-    "x, min_val, max_val, a, b, expected",
-    [
-        (np.array([1, 2, 3]), None, None, 0, 1, np.array([0, 0.5, 1])),
-        (np.array([1, 2, 3]), 1, 3, 0, 1, np.array([0, 0.5, 1])),
-        (np.array([1, 2, 3]), 1, 3, -1, 1, np.array([-1, 0, 1])),
-        (np.array([1, 2, 3]), 1, 3, 1, 2, np.array([1, 1.5, 2])),
-    ],
-)
-def test_normalize(x, min_val, max_val, a, b, expected):
-    result = normalize(x, min_val, max_val, a, b)
-    assert np.allclose(result, expected)

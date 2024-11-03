@@ -45,12 +45,14 @@ class ax_:  # noqa. A special class name is ok for this special class
         return all_slices
 
 
-def slices_to_pos(slices: indexing_type, shape: shape_like) -> tuple[tuple[int, ...], tuple[int, ...]]:
+def slices_to_pos(slices: Sequence[slice_entry], shape: shape_like) -> tuple[tuple[int, ...], tuple[int, ...]]:
     """Convert a tuple of slices to start and end position
 
     This function processes integer indices, slices with positive, negative and None entries, and ax_ objects.
     """
     ndim = len(shape)
+    if len(slices) != ndim:
+        raise ValueError(f"The number of slices should match the dimensionality of the array {ndim}")
     slice_start = np.zeros(ndim, dtype=int)
     slice_stop = np.ones(ndim, dtype=int)
     for d, s in enumerate(slices):

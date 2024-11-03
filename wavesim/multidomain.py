@@ -3,7 +3,7 @@ from typing import Sequence, Optional
 import numpy as np
 from .domain import Domain
 from .helmholtzdomain import HelmholtzDomain
-from .multiarray import Array, BlockArray
+from .blockarray import Array, BlockArray
 from .array import array_like, scalar
 from wavesim.functions import combine, partition
 

@@ -4,7 +4,7 @@ import numpy as np
 
 from wavesim.functions import add
 from wavesim.helmholtzdomain import HelmholtzDomain
-from wavesim.multiarray import SparseArray
+from wavesim.blockarray import SparseArray
 from wavesim.iteration import preconditioned_iteration, preconditioner, run_algorithm
 from wavesim.array import Array, scale, inner_product, copy
 from tests import domain_operator, relative_error, analytical_solution

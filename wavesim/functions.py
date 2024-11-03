@@ -6,7 +6,7 @@ from numpy.typing import NDArray
 from wavesim.array import Array, multiply, divide, copy, empty_like, zeros_like
 from wavesim.index_utils import ax_, shape_like
 from wavesim.numpyarray import NumpyArray
-from wavesim.multiarray import BlockArray
+from wavesim.blockarray import BlockArray
 
 boundary_spec = SupportsIndex, Sequence[tuple[SupportsIndex | SupportsIndex]]
 

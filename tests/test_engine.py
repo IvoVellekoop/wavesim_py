@@ -8,10 +8,11 @@ import numpy.random
 import pytest
 
 from wavesim.index_utils import shape_like, ax_
-from wavesim.multiarray import BlockArray
+from wavesim.blockarray import BlockArray
 from wavesim.array import scale, mix, multiply, copy, add, subtract, lerp, Array, new_like, empty_like, zeros_like
 from wavesim.functions import convolve, deconvolve, partition, clone, sparse
 from wavesim.numpyarray import NumpyArray
+from wavesim.sparsearray import SparseArray
 from . import all_close
 
 
@@ -420,18 +421,21 @@ def test_sparse(engine):
     # construct a sparse array
     a1 = engine(((1, 2, 3), (4, 5, 6)))
     a2 = engine(((1, 2),))
-    sparse = sparse((a1, a2), at=((0, 5), (3, 5)), shape=(4, 8))
-    sg = sparse.gather()
+    s = SparseArray((a1, a2), at=((0, 5), (3, 5)), shape=(4, 8))
+    assert len(s.data) == 2
+    sg = s.gather()
     assert sg.shape == (4, 8)
     assert all_close(sg[0:2, 5:8], a1)
     assert all_close(sg[3, 5:7], a2)
 
     a3 = engine(6, shape=(1, 1))
-    s3 = sparse(a3, at=(0, 0), shape=(4, 8))
+    s3 = SparseArray(a3, at=(0, 0), shape=(4, 8))
+    assert len(s3.data) == 1
     print("adding")
-    add(sparse, s3, out=sparse)
+    s = s + s3
+    assert len(s.data) == 3
     print("gather")
-    sg = sparse.gather()
+    sg = s.gather()
     assert all_close(sg[0:2, 5:8], a1)
     assert all_close(sg[3, 5:7], a2)
     assert all_close(sg[0, 0], 6)

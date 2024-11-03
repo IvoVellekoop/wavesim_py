@@ -20,27 +20,24 @@ class NumpyArray(Array):
         data: array_like | None,
         *,
         shape: shape_like | None = None,
-        pos: shape_like | None = None,
         copy=True,
-        dtype=np.complex64,
+        dtype=None,
     ):
         """Constructs a new NumpyArray.
         Args:
             data: numpy array to copy into the new array
-            pos: position of the array in the global array
+            shape: shape of the array, only used when data is a scalar, ignored otherwise.
             copy: if True, the data is copied into the new array. If False and the data is in the correct format, the data array is stored directly
         """
         if data is None or np.isscalar(data):
+            if data is None and dtype is None:
+                dtype = np.complex64  # default for new empty arrays
             if shape is None:
-                raise ValueError("Shape must be specified for scalar data")
-            np_shape = np.ma.filled(shape, 1)  # treat broadcast dimensions as 1
-            self.d = np.empty(np_shape, dtype=dtype) if data is None else np.full(np_shape, data, dtype=dtype)
+                raise ValueError("shape must be specified when data is a scalar")
+            self.d = np.empty(shape, dtype=dtype) if data is None else np.full(shape, data, dtype=dtype)
         else:
             self.d = np.array(data, dtype=dtype, copy=copy)
-            if shape is None:
-                shape = self.d.shape
-            elif tuple(shape) != self.d.shape:
-                raise ValueError(f"Expected shape {shape}, got {data.shape}")
+            shape = self.d.shape
         super().__init__(shape=shape, dtype=self.d.dtype)
 
     def _slice(self, slices: tuple[slice, ...]) -> "NumpyArray":

@@ -3,7 +3,7 @@ from typing import Sequence, SupportsIndex
 import numpy as np
 from numpy.typing import NDArray
 
-from wavesim.array import Array, multiply, divide, copy, empty_like, zero_like
+from wavesim.array import Array, multiply, divide, copy, empty_like, zeros_like
 from wavesim.index_utils import ax_, shape_like
 from wavesim.numpyarray import NumpyArray
 from wavesim.multiarray import BlockArray
@@ -153,14 +153,14 @@ def _pad_axis(blocks: NDArray[Array], axis: int, widths: tuple[int, int], mode: 
     if widths[0] > 0:
         shape[axis] = widths[0]
         if mode == "zero":
-            blocks[0] = zero_like(x, shape=shape)
+            blocks[0] = zeros_like(x, shape=shape)
         else:
             blocks[0] = empty_like(x, shape=shape)
             copy(x[ax_(axis)[0]], out=blocks[0])
     if widths[1] > 0:
         shape[axis] = widths[1]
         if mode == "zero":
-            blocks[2] = zero_like(x, shape=shape)
+            blocks[2] = zeros_like(x, shape=shape)
         else:
             blocks[2] = empty_like(x, shape=shape)
             copy(x[ax_(axis)[-1]], out=blocks[2])

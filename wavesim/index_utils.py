@@ -94,6 +94,4 @@ def pos_to_slices(start: shape_like | int, stop: shape_like) -> tuple[slice, ...
         start = (0,) * len(stop)
     if len(start) != len(stop):
         raise ValueError(f"Start and stop must have the same length, got {len(start)} and {len(stop)}")
-    return tuple(
-        slice(f, l) if not (np.ma.is_masked(f) or np.ma.is_masked(l)) else slice(0, 1) for f, l in zip(start, stop)
-    )
+    return tuple(slice(f, l) for f, l in zip(start, stop))

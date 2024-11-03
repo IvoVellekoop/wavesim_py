@@ -9,7 +9,7 @@ import pytest
 
 from wavesim.index_utils import shape_like, ax_
 from wavesim.multiarray import BlockArray
-from wavesim.array import scale, mix, multiply, copy, add, subtract, lerp, Array, new_like, empty_like
+from wavesim.array import scale, mix, multiply, copy, add, subtract, lerp, Array, new_like, empty_like, zeros_like
 from wavesim.functions import convolve, deconvolve, partition, clone, sparse
 from wavesim.numpyarray import NumpyArray
 from . import all_close
@@ -157,6 +157,63 @@ def test_allocate(engine):
     # allocate non-initialized
     ax = engine(None, shape=x.shape)
     assert ax.shape == x.shape
+
+
+@pytest.mark.parametrize("engine", [NumpyArray, block_engine])
+def test_like(engine):
+    """Tests new_like, empty_like zeros_like"""
+
+    # assign with array value
+    x = numpy.random.uniform(size=(2, 3, 4)).astype(np.float32)
+    ax = engine(x)
+    assert ax.shape == x.shape
+    assert ax.dtype == np.float32
+    assert all_close(ax, x)
+
+    ax2 = new_like(ax, (x + 1).astype(np.complex128))
+    assert ax2.shape == x.shape
+    assert ax2.dtype == np.float32
+    assert all_close(ax2, x + 1)
+
+    ax3 = empty_like(ax)
+    assert ax3.shape == ax.shape
+    assert ax3.dtype == np.float32
+
+    ax4 = empty_like(ax, dtype=np.complex128)
+    assert ax4.shape == ax.shape
+    assert ax4.dtype == np.complex128
+
+    ax0 = zeros_like(ax)
+    assert ax0.shape == ax.shape
+    assert ax0.dtype == np.float32
+    assert all_close(ax0, 0)
+
+    # change shape.
+    if isinstance(ax, NumpyArray):
+        ax5 = new_like(ax, x.flatten())
+        assert ax5.shape == x.flatten().shape
+        assert ax5.dtype == np.float32
+        assert all_close(ax5, x.flatten())
+
+        ax6 = zeros_like(ax, shape=(1, 2))
+        assert ax6.shape == (1, 2)
+        assert ax6.dtype == np.float32
+        assert all_close(ax6, 0)
+    else:
+        # with a block array, you cannot change the dimensionality without specifying a new set of boundaries
+        with pytest.raises(ValueError):
+            new_like(ax, x.flatten())
+        # with a block array, you can change the shape, but the boundaries are not updated
+        # if the shape is larger, this is fine. If it is smaller than the internal boundaries, it will raise an error
+        ax6 = new_like(ax, 3.0, shape=(5, 6, 7))  # this is fine. The boundaries are compatible with the new shape
+        assert ax6.shape == (5, 6, 7)
+        with pytest.raises(ValueError):
+            # this is not fine. The boundaries are not compatible with the new shape (too small)
+            ax7 = new_like(ax, 3.0, shape=(1, 1, 1))
+        with pytest.raises(ValueError):
+            # this is not fine. The boundaries are not compatible with the new shape
+            ax8 = new_like(ax, 3.0, shape=(5, 6))
+        ax9 = new_like(ax, 3.0, shape=(5, 6), boundaries=((2,), (2, 4)))
 
 
 @pytest.mark.parametrize("output", list(vectors(0)))

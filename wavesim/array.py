@@ -28,15 +28,10 @@ class Array(ABC):
     Where one or more of the Array classes is replaced by the specific backend class.
     """
 
-    def __init__(self, /, *, shape: shape_like, dtype: np.dtype):
+    def __init__(self, /, *, shape: shape_like, dtype: np.dtype, **kwargs):
         self.dtype = dtype
         self.shape = tuple(shape)
-
-    def __new__(cls, data: array_like | None = None, /, **kwargs):
-        """Store the keyword arguments for later use in 'empty_like', etc."""
-        obj = super().__new__(cls)
-        obj._kwargs = kwargs
-        return obj
+        self._kwargs = kwargs
 
     def __getitem__(self, slices: indexing_type) -> "Array":
         """Return a view of the array with the specified slices.
@@ -184,25 +179,20 @@ class Array(ABC):
 
     def factory(self) -> "Factory":
         """Returns a factory object that can be used to create new arrays with properties equal to the current array."""
-        # todo: the shape attribute is a bit of a hack
-        self._kwargs["shape"] = self.shape
-        return Factory(self.__class__, self._kwargs)
+        return Factory(self.__class__, self.shape, self.dtype, self._kwargs)
 
 
 class Factory:
-    def __init__(self, constructor: callable, kwargs: dict):
+    def __init__(self, constructor: callable, shape: shape_like, dtype, kwargs: dict):
         self.constructor = constructor
-        self.arguments = kwargs
+        self.arguments = kwargs.copy()
+        self.arguments["shape"] = shape
+        self.arguments["dtype"] = dtype
 
     def new(self, data: array_like | None = None, **kwargs):
         """Return an empty array with the same shape, position, and data type as this array, unless overridden."""
         # use defaults for missing arguments
         arguments = {**self.arguments, **kwargs}
-
-        # remove the 'shape' argument if data has a shape, to allow creating arrays with a different shape than the original
-        if data is not None and not np.isscalar(data):
-            if "shape" in arguments and not "shape" in kwargs:
-                del arguments["shape"]
         return self.constructor(data, **arguments)
 
 
@@ -329,7 +319,7 @@ def empty_like(x: Array, **kwargs) -> Array:
     return new_like(x, None, **kwargs)
 
 
-def zero_like(x: Array, **kwargs) -> Array:
+def zeros_like(x: Array, **kwargs) -> Array:
     """Create a zero-filled array with the same shape and dtype as the input.
 
     Args:

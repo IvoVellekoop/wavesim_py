@@ -44,25 +44,24 @@ class BlockArray(Array):
              or raw data in the form of an np.ndarray, scalar, or None (indicating the array will not be initialized)
             boundaries: list of tuples with the internal boundaries of the blocks along each dimension.
                 The boundaries do not include the start (0) and end (shape) of the array.
+                If `data` is a pre-split array, the boundaries are ignored.
+            shape: the shape of the array. If `data` is a pre-split array, or an Array, shape is ignored.
             engine: the class to use for the sub-arrays generated from the data. Not used if `x` is an Array.
         """
         if isinstance(data, np.ndarray) and isinstance(data.flat[0], Array):
-            boundaries_, shape_, dtype = BlockArray._verify_pre_split_data(data)
-            if boundaries is not None and boundaries != boundaries_:
-                raise ValueError("The provided boundaries do not match the block structure of the data")
-            if shape is not None and shape != shape_:
-                raise ValueError("The provided shape does not match the block structure of the data")
-            shape = shape_
+            # data is already split. Ignore shape and boundaries (derive from the data)
+            self.boundaries, shape, dtype = BlockArray._verify_pre_split_data(data)
             self.blocks = data
-            self.boundaries = boundaries_
         else:
+            # data is not split. Make sure it is an Array (this will use 'shape' if data is a scalar)
+            # then partition the data according to the boundaries
             if not isinstance(data, Array):
                 data = engine(data, shape=shape, **kwargs)
             dtype = data.dtype
             shape = data.shape
-            self.blocks = BlockArray._partition(data, boundaries, shape)
+            self.blocks = BlockArray._partition(data, boundaries)
             self.boundaries = boundaries
-        super().__init__(shape=shape, dtype=dtype)
+        super().__init__(shape=shape, dtype=dtype, boundaries=boundaries)
 
     def gather(self) -> np.ndarray:
         """Combine the sub-arrays into a single array
@@ -157,16 +156,20 @@ class BlockArray(Array):
         return tuple(tuple(b[:-1]) for b in boundaries), tuple(b[-1] for b in boundaries), dtype
 
     @staticmethod
-    def _partition(data: Array, boundaries: Sequence[Sequence[int]], shape: shape_like) -> np.ndarray:
+    def _partition(data: Array, boundaries: Sequence[Sequence[int]]) -> np.ndarray:
         """Partition the data into blocks according to the boundaries."""
+        if data.ndim != len(boundaries):
+            raise ValueError("Number of boundaries must match the number of dimensions of the data")
         blocks_shape = [len(b) + 1 for b in boundaries]
         blocks = np.empty(blocks_shape, dtype=object)
 
         # fill block by block
-        boundaries = [(0, *b, s) for b, s in zip(boundaries, shape)]
+        boundaries = [(0, *b, s) for b, s in zip(boundaries, data.shape)]
         for block_index in np.ndindex(blocks.shape):
             lpos = [b[i] for b, i in zip(boundaries, block_index)]
             rpos = [b[i + 1] for b, i in zip(boundaries, block_index)]
+            if rpos <= lpos:
+                raise ValueError(f"Invalid block boundaries {lpos} -> {rpos} for shape {data.shape}")
             slices = pos_to_slices(lpos, rpos)
             blocks[block_index] = data[slices]
 

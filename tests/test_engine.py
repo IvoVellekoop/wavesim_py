@@ -393,7 +393,14 @@ def test_broadcast(input):
     ay_t = ay.transpose(axes=0, to=0, ndim=2)
     assert ax_t.shape == (1, 30)
     assert ay_t.shape == (30, 1)
-    az = empty_like(ax, shape=(30, 30))
+    if isinstance(ax, BlockArray):
+        x_boundaries = ax.boundaries[0]
+        y_boundaries = ay.boundaries[0] if isinstance(ay, BlockArray) else ()
+        az = empty_like(ax, shape=(30, 30), boundaries=(x_boundaries, y_boundaries))
+        az2 = empty_like(ax, shape=(30, 30), boundaries=(x_boundaries, y_boundaries))
+    else:
+        az = empty_like(ax, shape=(30, 30))
+        az2 = empty_like(ax, shape=(30, 30))
     add(ax_t, ay_t, out=az)
     assert all_close(x.reshape(1, -1) + y.reshape(-1, 1), az)
 
@@ -401,7 +408,6 @@ def test_broadcast(input):
     ay_t2 = ay.transpose(axes=(0, np.newaxis))
     assert ax_t2.shape == (1, 30)
     assert ay_t2.shape == (30, 1)
-    az2 = empty_like(ax, shape=(30, 30))
     add(ax_t2, ay_t2, out=az2)
 
     assert all_close(ax_t, ax_t2)

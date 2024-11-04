@@ -327,3 +327,18 @@ def zeros_like(x: Array, **kwargs) -> Array:
         kwargs: optional parameters to change in the new array, such as shape or pos
     """
     return new_like(x, 0, **kwargs)
+
+
+def as_complex(x: Array) -> Array:
+    """Converts the array to a complex array, by adding a zero imaginary part"""
+    if x.dtype.kind == "c":
+        return x
+    if x.dtype == np.float32:
+        dtype = np.complex64
+    elif x.dtype == np.float64:
+        dtype = np.complex128
+    else:
+        raise ValueError(f"Cannot convert array of dtype {x.dtype} to complex")
+    retval = empty_like(x, dtype=dtype)
+    copy(x, out=retval)
+    return retval

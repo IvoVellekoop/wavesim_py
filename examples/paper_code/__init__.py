@@ -8,7 +8,7 @@ from matplotlib.gridspec import GridSpec
 from matplotlib.ticker import LogLocator
 from matplotlib import rc, rcParams, colors
 
-import wavesim.functions
+import wavesim.engine.functions
 
 sys.path.append(".")
 sys.path.append("..")
@@ -44,7 +44,7 @@ def smooth_n(n, n_size):
     """Low pass filter to remove sharp edges"""
     n_fft = fftn(n)
     w = (window(n_size[1]).T @ window(n_size[0])).T[:, :, None] * (window(n_size[2])).view(1, 1, n_size[2])
-    n = ifftn(wavesim.functions.multiply(n_fft, fftshift(w)))
+    n = ifftn(wavesim.engine.functions.multiply(n_fft, fftshift(w)))
     n = torch.clamp(n.real, min=1.0) + 1.0j * torch.clamp(n.imag, min=0.0)
 
     assert (n**2).imag.min() >= 0, "Imaginary part of n² is negative"

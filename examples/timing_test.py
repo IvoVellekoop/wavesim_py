@@ -1,6 +1,6 @@
 import time
 
-import wavesim.functions
+import wavesim.engine.functions
 
 ## Tests for the fastest way to calculate the Euclidean norm of a complex vector
 # It seems that on the CPU, 'norm' is consistently slower than 'vdot', but gives a slightly different, perhaps more accurate value.
@@ -18,7 +18,7 @@ def norm_using_vdot(vector):
 def norm_using_matmul(vector):
     x = torch.unsqueeze(vector, 0)
     y = torch.unsqueeze(vector, 0)
-    squared_magnitude = wavesim.functions.matmul(x, y.H).item()
+    squared_magnitude = wavesim.engine.functions.matmul(x, y.H).item()
     return squared_magnitude.sqrt().real
 
 

@@ -7,12 +7,28 @@ import numpy as np
 import numpy.random
 import pytest
 
-from wavesim.index_utils import shape_like, ax_
-from wavesim.blockarray import BlockArray
-from wavesim.array import scale, mix, multiply, copy, add, subtract, lerp, Array, new_like, empty_like, zeros_like
-from wavesim.functions import convolve, deconvolve, partition, clone, sparse
-from wavesim.numpyarray import NumpyArray
-from wavesim.sparsearray import SparseArray
+from wavesim.engine import (
+    BlockArray,
+    NumpyArray,
+    SparseArray,
+    scale,
+    shape_like,
+    ax_,
+    mix,
+    multiply,
+    copy,
+    add,
+    subtract,
+    lerp,
+    Array,
+    new_like,
+    empty_like,
+    zeros_like,
+    convolve,
+    deconvolve,
+    partition,
+    clone,
+)
 from . import all_close
 
 

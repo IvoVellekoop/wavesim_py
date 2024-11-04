@@ -11,7 +11,7 @@ from pathlib import Path
 
 from sphinx_markdown_builder import MarkdownBuilder
 
-import wavesim.functions
+import wavesim.engine.functions
 
 # path setup (relevant for both local and read-the-docs builds)
 docs_source_dir = os.path.dirname(__file__)
@@ -117,7 +117,7 @@ sphinx_gallery_conf = {
 def visit_citation(self, node):
     """Patch-in function for markdown builder to support citations."""
     id = node["ids"][0]
-    wavesim.functions.add(f'<a name="{id}"></a>')
+    wavesim.engine.functions.add(f'<a name="{id}"></a>')
 
 
 def visit_label(self, node):

@@ -2,16 +2,12 @@ import pytest
 
 import numpy as np
 
-from wavesim.functions import add
+from wavesim.engine import Array, scale, inner_product, copy, add, SparseArray, NumpyArray
 from wavesim.helmholtzdomain import HelmholtzDomain
-from wavesim.blockarray import SparseArray
-from wavesim.iteration import preconditioned_iteration, preconditioner, run_algorithm
-from wavesim.array import Array, scale, inner_product, copy
-from tests import domain_operator, relative_error, analytical_solution
-from wavesim.numpyarray import NumpyArray
 from wavesim.utilities import add_absorbing_boundaries
+from wavesim.iteration import preconditioned_iteration, preconditioner, run_algorithm
+from tests import domain_operator, relative_error, analytical_solution
 from . import random_vector, all_close, random_permittivity
-from matplotlib import pyplot as plt
 
 """Tests to compare the result of Wavesim to analytical results"""
 

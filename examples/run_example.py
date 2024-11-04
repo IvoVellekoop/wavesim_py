@@ -9,15 +9,13 @@ import sys
 
 import numpy as np
 from time import time
-from scipy.signal.windows import gaussian
 from torch.fft import fftn, ifftn, fftshift
 import matplotlib.pyplot as plt
 from matplotlib import colors
 
-import wavesim.functions
+import wavesim.engine.functions
 
 sys.path.append(".")
-from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multidomain import MultiDomain
 from wavesim.iteration import run_algorithm
 from wavesim.utilities import add_absorbing_boundaries, normalize
@@ -59,7 +57,7 @@ def W(x):
 
 
 window = (W(n_size[1]).T @ W(n_size[0])).T[:, :, None] * (W(n_size[2])).view(1, 1, n_size[2])
-n = ifftn(wavesim.functions.multiply(n_fft, fftshift(window)))
+n = ifftn(wavesim.engine.functions.multiply(n_fft, fftshift(window)))
 n = torch.clamp(n.real, min=1.0) + 1.0j * torch.clamp(n.imag, min=0.0)
 
 print(f"Size of n: {n_size}")

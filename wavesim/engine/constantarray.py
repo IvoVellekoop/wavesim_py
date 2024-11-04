@@ -1,10 +1,10 @@
-from typing import Iterable, Sequence
+from typing import Sequence
 
 import numpy as np
 
-from wavesim.array import Array, scalar, array_like
-from wavesim.dispatcher import dispatch
-from wavesim.index_utils import shape_like
+from wavesim.engine.array import Array, scalar, array_like
+from wavesim.engine.dispatcher import dispatch
+from wavesim.engine.index_utils import shape_like
 
 
 class ConstantArray(Array):

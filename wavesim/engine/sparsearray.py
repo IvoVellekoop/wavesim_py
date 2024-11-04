@@ -2,11 +2,11 @@ from typing import Sequence
 
 import numpy as np
 
-from wavesim.array import Array, copy, scalar
-from wavesim.constantarray import ConstantArray
-from wavesim.dispatcher import dispatch
-from wavesim.index_utils import shape_like, slices_to_pos, pos_to_slices
-from wavesim.numpyarray import NumpyArray
+from wavesim.engine.array import Array, copy, scalar
+from wavesim.engine.constantarray import ConstantArray
+from wavesim.engine.dispatcher import dispatch
+from wavesim.engine.index_utils import shape_like, slices_to_pos, pos_to_slices
+from wavesim.engine.numpyarray import NumpyArray
 
 
 class SparseArray(Array):

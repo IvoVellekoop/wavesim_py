@@ -3,10 +3,10 @@ from typing import Sequence, SupportsIndex
 import numpy as np
 from numpy.typing import NDArray
 
-from wavesim.array import Array, multiply, divide, copy, empty_like, zeros_like
-from wavesim.index_utils import ax_, shape_like
-from wavesim.numpyarray import NumpyArray
-from wavesim.blockarray import BlockArray
+from wavesim.engine.array import Array, multiply, divide, copy, empty_like, zeros_like
+from wavesim.engine.index_utils import ax_, shape_like
+from wavesim.engine.numpyarray import NumpyArray
+from wavesim.engine.blockarray import BlockArray
 
 boundary_spec = SupportsIndex, Sequence[tuple[SupportsIndex | SupportsIndex]]
 

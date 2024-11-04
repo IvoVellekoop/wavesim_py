@@ -1,13 +1,9 @@
 import numpy as np
 import pytest
 
-from wavesim.functions import partition, combine, edges, pad
-from wavesim.numpyarray import NumpyArray
+from wavesim.engine import partition, combine, edges, pad, NumpyArray, shape_like
 from wavesim.utilities import add_absorbing_boundaries
-from . import all_close, random_permittivity
-from . import random_vector
-import matplotlib.pyplot as plt
-from wavesim.index_utils import shape_like
+from . import all_close, random_vector
 
 """Test of the utility functions."""
 

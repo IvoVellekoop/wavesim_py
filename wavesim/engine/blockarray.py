@@ -5,7 +5,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .array import scalar, Array, dispatch, array_like, add, new_like
-from .index_utils import pos_to_slices, shape_like, ax_
+from wavesim.engine.index_utils import pos_to_slices, shape_like, ax_
 from .numpyarray import NumpyArray
 
 

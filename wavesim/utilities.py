@@ -1,7 +1,7 @@
 import numpy as np
-from .array import Array, multiply, lerp, as_complex
-from .functions import pad, edges, boundary_spec
-from .numpyarray import NumpyArray, mix
+from wavesim.engine.array import Array, lerp, as_complex
+from wavesim.engine.functions import pad, edges, boundary_spec
+from wavesim.engine.numpyarray import NumpyArray
 
 
 def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec, strength: float) -> Array:

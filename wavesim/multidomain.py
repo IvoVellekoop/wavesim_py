@@ -1,11 +1,9 @@
-from typing import Sequence, Optional
-
 import numpy as np
 from .domain import Domain
 from .helmholtzdomain import HelmholtzDomain
-from .blockarray import Array, BlockArray
-from .array import array_like, scalar
-from wavesim.functions import combine, partition
+from wavesim.engine.blockarray import BlockArray
+from wavesim.engine.array import array_like
+from wavesim.engine.functions import partition
 
 
 class MultiDomain(Domain):

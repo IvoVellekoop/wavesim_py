@@ -2,8 +2,8 @@ from abc import ABCMeta, abstractmethod
 
 import numpy as np
 
-from .array import Array, Factory, array_like
-from .index_utils import shape_like
+from wavesim.engine.array import Array, Factory, array_like
+from wavesim.engine.index_utils import shape_like
 
 
 class Domain(metaclass=ABCMeta):

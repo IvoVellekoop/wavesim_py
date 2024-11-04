@@ -4,8 +4,8 @@ from typing import Sequence, Iterable
 
 import numpy as np
 
-from wavesim.dispatcher import Dispatcher, dispatch
-from wavesim.index_utils import pos_to_slices, slices_to_pos, shape_like, indexing_type, ax_
+from wavesim.engine.dispatcher import Dispatcher, dispatch
+from wavesim.engine.index_utils import pos_to_slices, slices_to_pos, shape_like, indexing_type, ax_
 
 # Define type aliases for better readability
 scalar = Number

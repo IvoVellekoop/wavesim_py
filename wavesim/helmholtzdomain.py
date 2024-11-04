@@ -1,10 +1,10 @@
-from typing import Sequence, Union
+from typing import Sequence
 
 import numpy as np
 from scipy import fft
 from .domain import Domain
-from .functions import convolve, deconvolve, multiply
-from .array import Array, scalar, Factory, scale
+from wavesim.engine.functions import convolve, deconvolve, multiply
+from wavesim.engine.array import Array, Factory, scale
 
 
 # array has methods:

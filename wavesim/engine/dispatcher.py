@@ -1,34 +1,25 @@
 import inspect
-from itertools import chain
-from typing import Callable, get_type_hints, Union
+from typing import Callable
 from types import UnionType
 
 
-class Dispatcher:
+class _Dispatcher:
     """
     Helpere class to define a series of multiple dispatch functions (``_mix``, ``_multiply``, etc.)
     on the Array object.
 
     Attributes:
         functions (dict): A dictionary to store functions with their type signatures.
-        symmetry (tuple): A tuple to store symmetrical permutations of arguments
     """
 
-    def __init__(self, function_name: str, symmetry=()):
+    def __init__(self, function_name: str):
         """
-        Initialize the Dispatcher with optional symmetry.
+        Initialize a Dispatcher for a new function. Don't call directly, use the @dispatch decorator instead.
 
         Args:
             function_name (str): The name of the function to dispatch.
-            symmetry (tuple): Optional symmetrical permutations of arguments.
-                When present, this indicates that the function will have the same results when the arguments are swapped.
-                This argument holds a tuple of tuples that represent permutations of the arguments.
-                These permutations give the 0-based indices of the arguments, in their new order.
-                For example, ((1,0)) indicates that f(a,b) = f(b,a), and
-                ((2,3,0,1)) indicates that f(alpha,a,b,beta,out=out) = f(alpha,beta,a,b,out=out).
         """
         self.functions = {}
-        self.symmetry = symmetry
         self.signature = None
         self.keywords = ()
         self.name = function_name
@@ -62,6 +53,8 @@ class Dispatcher:
         """
 
         signature = inspect.signature(func)
+        arguments = list(signature.parameters.values())
+
         # Check if all arguments are either positional or keyword only
         if any(p.kind != p.POSITIONAL_ONLY and p.kind != p.KEYWORD_ONLY for p in signature.parameters.values()):
             raise ValueError(f"All arguments must either be position only or keyword only\n{_line(func)}")
@@ -69,66 +62,51 @@ class Dispatcher:
         if self.signature is None:
             self.signature = signature
             self.keywords = tuple(p.name for p in signature.parameters.values() if p.kind == p.KEYWORD_ONLY)
-
-        arguments = list(signature.parameters.values())
-        self._register(arguments, func, require_unique=True)
-
-    def _register(self, arguments: list, func: Callable, require_unique: bool):
-        # Recursively register union types
-        for i, p in enumerate(arguments):
-            if isinstance(p.annotation, UnionType):
-                for utype in p.annotation.__args__:
-                    arguments[i] = p.replace(annotation=utype)
-                    self._register(arguments, func, require_unique=False)
-                arguments[i] = p
-                return  # only loop over the first non-UnionType parameter
-
-        # If a signature was already registered, check if the new signature is compatible
-        if len(arguments) != len(self.signature.parameters) or any(
-            p1.kind != p2.kind or p1.name != p2.name for p1, p2 in zip(self.signature.parameters.values(), arguments)
-        ):
-            raise ValueError(
-                f"Function signature does not match previously registered function.\n"
-                f"First definition {_line(func)}\n"
-                f"Previous definition {_line(next(iter(self.functions.values())))}"
-            )
-
-        # Construct a hashable signature object from the types of the arguments
-        signature_key = tuple(p.annotation for p in arguments)
-        if signature_key not in self.functions or func.__name__ != "func_swapped":
-            self.functions[signature_key] = func
-        elif self.functions[signature_key] is func:
-            return  # ok, this is the same function that was already registered (todo: does this happen?)
-        elif not require_unique:
-            return  # ok, we are parsing a function with union types. If for some combinations a function was already registered, keep the original one.
         else:
-            def1 = self.functions[signature_key].__code__
+            # If a signature was already registered, check if the new signature is compatible
+            if len(arguments) != len(self.signature.parameters) or any(
+                p1.kind != p2.kind or p1.name != p2.name
+                for p1, p2 in zip(self.signature.parameters.values(), arguments)
+            ):
+                raise ValueError(
+                    f"Function signature does not match previously registered function.\n"
+                    f"First definition {_line(func)}\n"
+                    f"Previous definition {_line(next(iter(self.functions.values())))}"
+                )
+        previous = self._register(arguments, func)
+
+        if previous is not None:
+            def1 = previous.__code__  # noqa
             def2 = func.__code__  # noqa
             raise ValueError(
                 f"""
-                Function with signature {signature_key} already registered.
+                Function with signature {arguments} already registered.
                 First definition {def1.co_filename}:{def1.co_firstlineno}
                 Second definition {def2.co_filename}:{def2.co_firstlineno}."""
             )
 
-        # also register the versions with the arguments swapped
-        # only register if not already present (which is the case if the signature is symmetric)
-        for perm in self.symmetry:
-            s = tuple(signature_key[p] for p in perm)
-            if len(s) != len(signature_key):
-                raise ValueError(
-                    "Symmetry permutation must have the same length as the signature, including keyword-only arguments"
-                )
-            if s not in self.functions:
-                f = func  # capture 'func' in closure
-                sk = signature_key  # capture 'signature_key' in closure
-                pe = perm  # capture 'perm' in closure
+    def _register(self, arguments: list, func: Callable) -> Callable | None:
+        """Recursively register a function taking into account union types
+        If at least one variant of the function was newly registered, return None
+        Otherwise, return (one of) the function(s) that was already registered
+        """
+        previous = True  # placeholder to store the first function that was already registered
+        for i, p in enumerate(arguments):
+            if isinstance(p.annotation, UnionType):
+                for utype in p.annotation.__args__:
+                    arguments[i] = p.replace(annotation=utype)
+                    prev = self._register(arguments, func)
+                    if previous is not None:
+                        previous = prev  # overwrite previous with None or the function that was already registered
+                arguments[i] = p
+                return previous if previous is not True else None  # only loop over the first non-UnionType parameter
 
-                def func_swapped(*args, **kwargs):
-                    args = [args[p] for p in pe]
-                    return f(*args, **kwargs)
-
-                self.functions[s] = func_swapped
+        # Construct a hashable signature object from the types of the arguments
+        signature_key = tuple(p.annotation for p in arguments)
+        if signature_key not in self.functions:
+            self.functions[signature_key] = func
+        else:
+            return self.functions[signature_key]  # return already registered function
 
     def __call__(self, *args, **kwargs):
         """Look up the matching function for this set of argument types and call it.
@@ -156,6 +134,14 @@ class Dispatcher:
         except KeyError:
             func = self.lookup(*args, **kwargs)
         return func(*args, **kwargs)
+
+    def print(self):
+        """Print the function signatures."""
+        print(f"Function {self.name}")
+        for sig, func in self.functions.items():
+            print(
+                f"{self.name}({', '.join(arg.__name__ for arg in sig)}) -> {func.__code__.co_filename}:{func.__code__.co_firstlineno}"
+            )
 
     def lookup(self, *args, **kwargs) -> Callable:
         """
@@ -198,7 +184,7 @@ class Dispatcher:
         return candidate[1]
 
 
-def dispatch(func: Callable) -> Dispatcher:
+def dispatch(func: Callable) -> _Dispatcher:
     """Decorator to register a function with the dispatcher.
 
     The decorated function can be called normally, and the dispatcher
@@ -207,7 +193,7 @@ def dispatch(func: Callable) -> Dispatcher:
     try:
         dispatcher = _dispatchers[func.__name__]
     except KeyError:
-        dispatcher = Dispatcher(func.__name__)
+        dispatcher = _Dispatcher(func.__name__)
     dispatcher.register(func)
     return dispatcher
 

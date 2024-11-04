@@ -77,12 +77,7 @@ def test_add_absorbing_boundaries(boundary_widths, strength):
     result = add_absorbing_boundaries(permittivity, boundary_widths, strength)
     if isinstance(boundary_widths, int):
         boundary_widths = ((boundary_widths, boundary_widths),) * 3
-    assert result.shape == permittivity.shape + np.sum(boundary_widths, axis=1)
+    assert result.shape == tuple(permittivity.shape + np.sum(boundary_widths, axis=1))
     p = result.gather()
-    plt.subplot(1, 2, 1)
-    plt.imshow(p.real[:, :, p.shape[2] // 2])
-    plt.subplot(1, 2, 2)
-    plt.imshow(p.imag[:, :, p.shape[2] // 2])
-    plt.show()
     assert np.all(p.imag >= 0)
     assert 0.8 * strength < p.imag.max() < strength

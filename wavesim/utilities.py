@@ -1,5 +1,5 @@
 import numpy as np
-from .array import Array, multiply, lerp
+from .array import Array, multiply, lerp, as_complex
 from .functions import pad, edges, boundary_spec
 from .numpyarray import NumpyArray, mix
 
@@ -14,6 +14,7 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
 
     """
     ndim = permittivity.ndim
+    permittivity = as_complex(permittivity)  # ensure permittivity has a complex data type
     if ndim != 3:
         raise ValueError("The permittivity must be a 3-dimensional array")
     if np.isscalar(boundary_widths):

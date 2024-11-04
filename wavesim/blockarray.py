@@ -24,7 +24,7 @@ class BlockArray(Array):
         data: array_like | Array | NDArray[Array] | None,
         /,
         *,
-        boundaries: Sequence[Sequence[int]],
+        boundaries: Sequence[Sequence[int]] | None = None,
         shape: shape_like | None = None,
         engine=NumpyArray,
         **kwargs,

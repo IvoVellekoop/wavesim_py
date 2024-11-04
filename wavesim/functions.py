@@ -126,45 +126,41 @@ def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool =
         raise ValueError("Number of widths must match the number of dimensions of the data array")
 
     # create a numpy array holding all the blocks, and add padding to the boundary coordinates
-    widths = np.full(shape=(x.ndim, 2), fill_value=widths) if np.isscalar(widths) else np.asarray(widths)
-    blocks = np.empty((3,) * x.ndim, dtype=object)
-    x_moved = x.move(widths[:, 0])
-    blocks[(1,) * x.ndim] = x_moved
-    boundaries = tuple((w[0], w[0] + s) for s, w in zip(x.shape, widths))
-    shape = tuple(s + w[0] + w[1] for s, w in zip(x.shape, widths))
+    blocks = np.array(x, dtype=object).reshape((1,) * x.ndim)
+    for d, w in enumerate(widths):
+        original_blocks = blocks
+        if w[0] > 0:
+            padding = _pad_1d(original_blocks, width=w[0], axis=d, left=True, mode=mode)
+            blocks = np.append(padding, blocks, axis=d)
+        if w[1] > 0:
+            padding = _pad_1d(original_blocks, width=w[1], axis=d, left=False, mode=mode)
+            blocks = np.append(blocks, padding, axis=d)
 
-    for axis in range(x.ndim):
-        blocks = np.apply_along_axis(_pad_axis, axis, blocks, axis, widths[axis], mode)
+    if blocks.size == 1:
+        return x
 
-    retval = BlockArray.simplified(blocks, shape=shape, boundaries=boundaries)
-    if not block_array and isinstance(retval, BlockArray):
-        # todo: let the BlockArray determine the backend to collapse to
-        return NumpyArray(retval.gather(), copy=False)
+    padded = BlockArray(blocks)
+    if block_array:
+        return padded
     else:
-        return retval
+        return NumpyArray(padded.gather(), copy=False)
 
 
-def _pad_axis(blocks: NDArray[Array], axis: int, widths: tuple[int, int], mode: str) -> Sequence[Array]:
-    """Pad the side of the blocks along the specified axis"""
-    x: Array = blocks[1]  # noqa. Type checker cannot recognize that this is an Array and not a slice
-    if x is None:
-        return blocks
-    shape = np.array(x.shape)
-    if widths[0] > 0:
-        shape[axis] = widths[0]
+def _pad_1d(blocks: NDArray[Array], width: int, axis: int, left: bool, mode: str) -> NDArray[Array]:
+    padding = np.empty_like(blocks)
+    for block_index, block in np.ndenumerate(blocks):
+        shape = list(block.shape)
+        shape[axis] = width
         if mode == "zero":
-            blocks[0] = zeros_like(x, shape=shape)
+            p = zeros_like(block, shape=shape)
         else:
-            blocks[0] = empty_like(x, shape=shape)
-            copy(x[ax_(axis)[0]], out=blocks[0])
-    if widths[1] > 0:
-        shape[axis] = widths[1]
-        if mode == "zero":
-            blocks[2] = zeros_like(x, shape=shape)
-        else:
-            blocks[2] = empty_like(x, shape=shape)
-            copy(x[ax_(axis)[-1]], out=blocks[2])
-    return blocks
+            p = empty_like(block, shape=shape)
+            if left:
+                copy(block[ax_(axis)[0]], out=p)
+            else:
+                copy(block[ax_(axis)[-1]], out=p)
+        padding[block_index] = p
+    return padding
 
 
 def edges(x: Array, widths: boundary_spec) -> tuple[Array, ...]:

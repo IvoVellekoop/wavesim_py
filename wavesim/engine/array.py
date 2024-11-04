@@ -1,14 +1,13 @@
 from abc import ABC, abstractmethod
-from numbers import Number
 from typing import Sequence, Iterable
 
 import numpy as np
 
-from wavesim.engine.dispatcher import Dispatcher, dispatch
-from wavesim.engine.index_utils import pos_to_slices, slices_to_pos, shape_like, indexing_type, ax_
+from .dispatcher import dispatch
+from .index_utils import pos_to_slices, slices_to_pos, shape_like, indexing_type, ax_
 
 # Define type aliases for better readability
-scalar = Number
+scalar = complex | float
 array_like = np.ndarray | scalar
 
 
@@ -51,15 +50,6 @@ class Array(ABC):
             slices = (slices,)
         slices = pos_to_slices(*slices_to_pos(slices, self.shape))  # convert to absolute positions. todo: optimize
         return self._slice(slices)
-
-    # def intersect(self, slices: indexing_type) -> Optional["Array"]:
-    #     """Returns the part of the array that is inside the slices, or None if the slices are completely out of bounds."""
-    #     start, stop = slices_to_pos(slices, self.shape)
-    #     start = np.clip(start, 0, self.shape)
-    #     stop = np.clip(stop, 0, self.shape)
-    #     if any(np.less_equal(stop, start)):
-    #         return None
-    #     return self._slice(box(start, stop))
 
     def __setitem__(self, slices: indexing_type, value):
         """Set the data of the array with the specified slices.
@@ -153,7 +143,8 @@ class Array(ABC):
         Returns:
             tuple of:
                 from_axes: list of axes to select from the source array in order
-                new_axes: positions where to insert new broadcast axes (compatible with np.expand_dims)
+                new_axes: positions where to insert new broadcast axes (compatible with np.expand_dims).
+                    These are the positions in the array _after_ inserting the new axes, so it is not compatible with np.insert
                 all_axes: same list as from_axis, interleaved with np.newaxis at the new axes
         """
         # 'axes' contains a list of all axes in the source array
@@ -196,19 +187,20 @@ class Factory:
         return self.constructor(data, **arguments)
 
 
-# Declare dispatchers for the different functions
-# Some functions have a symmetry that allows them to be called with the arguments swapped
-# For these functions, we specify a list of permuted arguments that should be tried as well.
-mix = Dispatcher("mix", symmetry=((2, 3, 0, 1, 4),))  # (α: scalar, a: Array, β: scalar, b: Array, out: Array):
-multiply = Dispatcher("multiply", symmetry=((1, 0, 2),))  # (a: Array, b: Array, out: Array):
-divide = Dispatcher("divide")  # def _divide(a: Array, b: Array, out: Array):
-matmul = Dispatcher("matmul")  # (matrix: Array, x: Array, axis: int, out: Array):
-scale = Dispatcher("scale")  # (alpha: scalar, a: Array, offset: scalar, out: Array):
-inner_product = Dispatcher("inner_product")  # (a: NumpyArray, b: NumpyArray) -> complex:
-copy = Dispatcher("copy")
-lerp = Dispatcher("lerp")
-add = Dispatcher("add", symmetry=((1, 0, 2),))
-subtract = Dispatcher("subtract")
+# # Declare dispatchers for the different functions
+# # Some functions have a symmetry that allows them to be called with the arguments swapped
+# # For these functions, we specify a list of permuted arguments that should be tried as well.
+# mix = Dispatcher("mix", symmetry=((2, 3, 0, 1),))  # (α: scalar, a: Array, β: scalar, b: Array, out: Array):
+# multiply = Dispatcher("multiply", symmetry=((1, 0, 2),))  # (a: Array, b: Array, out: Array):
+# divide = Dispatcher("divide")  # def _divide(a: Array, b: Array, out: Array):
+# matmul = Dispatcher("matmul")  # (matrix: Array, x: Array, axis: int, out: Array):
+# scale = Dispatcher("scale")  # (alpha: scalar, a: Array, offset: scalar, out: Array):
+# inner_product = Dispatcher("inner_product")  # (a: NumpyArray, b: NumpyArray) -> complex:
+# copy = Dispatcher("copy")
+# lerp = Dispatcher("lerp")
+# add = Dispatcher("add", symmetry=((1, 0, 2),))
+# subtract = Dispatcher("subtract")
+#
 
 
 ## Functions that have a default implementation in terms of other functions
@@ -247,19 +239,15 @@ def subtract(a: Array, b: Array, /, *, out: Array):
 
 
 @dispatch
-def lerp(a: Array, b: Array, weight: scalar, /, *, out: Array):
-    """Computes a * weight + b * (1-weight) = a + weight * (b-a)
-
-    Default implementation just calls mix(weight, a, 1.0-weight, b, out=out)
-    There probably is no need to override this ever.
-    """
-    mix(weight, a, 1.0 - weight, b, out=out)
-
-
-@dispatch
 def mix(alpha: scalar, a: scalar, beta: scalar, b: scalar, /, *, out: Array):
     """Computes out = α·a + β·b"""
     copy(alpha * a + beta * b, out=out)
+
+
+@dispatch
+def mix(alpha: scalar, a: Array, beta: scalar, b: Array, /, *, out: Array):
+    """Computes out = α·a + β·b"""
+    raise NotImplementedError(f"mix not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
 
 
 @dispatch
@@ -276,9 +264,38 @@ def lerp(
 
 
 @dispatch
+def lerp(
+    a: Array,
+    b: Array,
+    weight: Array,
+    /,
+    *,
+    out: Array,
+):
+    """Computes out = a*weight + b * (1-weight)"""
+    raise NotImplementedError(f"lerp not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
+
+
+@dispatch
+def lerp(a: Array | scalar, b: Array | scalar, weight: scalar, /, *, out: Array):
+    """Computes a * weight + b * (1-weight) = a + weight * (b-a)
+
+    Default implementation just calls mix(weight, a, 1.0-weight, b, out=out)
+    There probably is no need to override this ever.
+    """
+    mix(weight, a, 1.0 - weight, b, out=out)
+
+
+@dispatch
 def multiply(a: scalar, b: scalar, /, *, out: Array):
     """Computes out = a*b"""
     copy(a * b, out=out)
+
+
+@dispatch
+def multiply(a: Array, b: Array, /, *, out: Array):
+    """Computes out = a*b"""
+    raise NotImplementedError(f"multiply not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
 
 
 @dispatch
@@ -288,14 +305,36 @@ def divide(a: scalar, b: scalar, /, *, out: Array):
 
 
 @dispatch
+def divide(a: Array, b: Array, /, *, out: Array):
+    """Computes out = a/b"""
+    raise NotImplementedError(f"divide not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
+
+
+@dispatch
 def scale(alpha: scalar, a: scalar, offset: scalar, /, *, out: Array):
     """Computes out = α·a + offset"""
     copy(alpha * a + offset, out=out)
 
 
 @dispatch
+def scale(alpha: scalar, a: Array, offset: scalar, /, *, out: Array):
+    """Computes out = α·a + offset"""
+    raise NotImplementedError(f"scale not implemented for arrays of type {type(a)}, {type(out)}")
+
+
+@dispatch
 def inner_product(a: scalar, b: scalar, /) -> complex:
     return np.conj(a) * b
+
+
+@dispatch
+def inner_product(a: Array, b: Array, /) -> complex:
+    raise NotImplementedError(f"inner_product not implemented for arrays of type {type(a)}, {type(b)}")
+
+
+@dispatch
+def matmul(matrix: Array, x: Array, axis: int, /, *, out: Array):
+    raise NotImplementedError(f"matmul not implemented for arrays of type {type(matrix)}, {type(x)}, {type(out)}")
 
 
 def new_like(x: Array, data, **kwargs) -> Array:

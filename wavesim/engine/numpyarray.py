@@ -5,7 +5,7 @@ import numpy as np
 from scipy import fft
 
 from .array import array_like, scalar, Array, dispatch
-from wavesim.engine.index_utils import shape_like
+from .index_utils import shape_like
 
 
 class NumpyArray(Array):

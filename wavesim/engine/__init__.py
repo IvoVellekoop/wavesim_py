@@ -15,6 +15,7 @@ from .array import (
     empty_like,
     zeros_like,
     as_complex,
+    dispatch,
 )
 from .functions import convolve, deconvolve, partition, pad, clone, combine, edges
 from .blockarray import BlockArray

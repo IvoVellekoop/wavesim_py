@@ -1,12 +1,11 @@
 from typing import Sequence
-
 import numpy as np
 
-from wavesim.engine.array import Array, copy, scalar
-from wavesim.engine.constantarray import ConstantArray
-from wavesim.engine.dispatcher import dispatch
-from wavesim.engine.index_utils import shape_like, slices_to_pos, pos_to_slices
-from wavesim.engine.numpyarray import NumpyArray
+from .array import Array, copy, scalar, scale, Factory
+from .constantarray import ConstantArray
+from .dispatcher import dispatch
+from .index_utils import shape_like, slices_to_pos, pos_to_slices
+from .numpyarray import NumpyArray
 
 
 class SparseArray(Array):
@@ -39,7 +38,7 @@ class SparseArray(Array):
             if a.dtype != dtype:
                 raise ValueError("All arrays must have the same data type")
 
-        super().__init__(shape=shape, dtype=dtype)
+        super().__init__(shape=shape, dtype=dtype, at=at)
 
     def gather(self) -> np.ndarray:
         result = NumpyArray(None, shape=self.shape, dtype=self.dtype)
@@ -56,7 +55,7 @@ class SparseArray(Array):
             relative_stop = np.minimum(np.subtract(stop, pos), a.shape)
             if all(np.less(relative_start, relative_stop)):
                 data.append(a[pos_to_slices(relative_start, relative_stop)])
-                at.append(tuple(relative_start + pos))
+                at.append(tuple(np.maximum(np.subtract(pos, start), 0)))
 
         shape = [s.stop - s.start for s in slices]
         if len(data) == 0:
@@ -91,26 +90,70 @@ class SparseArray(Array):
         positions = self.positions + other.positions
         return SparseArray(data, at=positions, shape=self.shape)
 
+    @property
     def is_full(self):
         return False
 
+    def factory(self) -> Factory:
+        raise NotImplementedError("SparseArray does not support cloning")
+
+    @staticmethod
+    def point(*, value: scalar = 1.0, at: shape_like, shape: shape_like, dtype=None):
+        """Creates a sparse array containing a single point."""
+        return SparseArray(ConstantArray(value, shape=shape, dtype=dtype), at=at, shape=shape)
+
 
 @dispatch
-def mix(alpha: scalar, a: SparseArray, beta: scalar, b: Array | scalar, /, *, out: Array):
+def mix(
+    alpha: scalar, a: SparseArray | Array | scalar, beta: scalar, b: SparseArray | Array | scalar, /, *, out: Array
+):
     """Computes out->α·a + β·b."""
-    for slices, block in a.blocked():
-        mix(alpha, block, beta, b[slices], out=out[slices])
+
+    # first scale the non-sparse part and store in out
+    if not isinstance(b, SparseArray):
+        scale(beta, b, 0.0, out=out)
+    elif not isinstance(a, SparseArray):
+        scale(alpha, a, 0.0, out=out)
+    else:
+        copy(0.0, out=out)
+
+    # then add the sparse parts
+    if isinstance(a, SparseArray):
+        for slices, a_ in a.blocked():
+            mix(alpha, a_, 1.0, out[slices], out=out[slices])
+    if isinstance(b, SparseArray):
+        for slices, b_ in b.blocked():
+            mix(1.0, out[slices], beta, b_, out=out[slices])
+
+
+@dispatch
+def multiply(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /, *, out: Array):
+    """Computes out = a*b"""
+    if out is a or out is b:
+        raise NotImplementedError("The output array must be different from the input arrays")
+
+    copy(0.0, out=out)
+    if isinstance(a, SparseArray):
+        for slices, a_ in a.blocked():
+            b_ = b[slices] if isinstance(b, Array) else b  # todo include in 'blocked'
+            multiply(a_, b_, out=out[slices])
+    else:
+        for slices, b_ in b.blocked():
+            a_ = a[slices] if isinstance(a, Array) else a
+            multiply(a_, b_, out=out[slices])
 
 
 @dispatch
 def inner_product(a: SparseArray | Array, b: SparseArray | Array, /) -> complex:
     inner = 0.0
     if isinstance(a, SparseArray):
-        for slices, block in a.blocked():
-            inner += inner_product(block, b[slices])
+        for slices, a_ in a.blocked():
+            b_ = b[slices] if isinstance(b, Array) else b
+            inner += inner_product(a_, b_)
     elif isinstance(b, SparseArray):
-        for slices, block in b.blocked():
-            inner += inner_product(a[slices], block)
+        for slices, b_ in b.blocked():
+            a_ = a[slices] if isinstance(a, Array) else a
+            inner += inner_product(a_, b_)
 
     # todo: optimize for a==b
     return inner.real if a is b else inner  # remove small imaginary part if present
@@ -128,3 +171,11 @@ def copy(value: SparseArray, /, *, out: Array):
     copy(0.0, out=out)
     for slices, block in value.blocked():
         copy(block, out=out[slices])
+
+
+@dispatch
+def scale(alpha: scalar, a: SparseArray, offset: scalar, /, *, out: Array):
+    """Computes out = α·a + offset"""
+    copy(offset, out=out)
+    for slices, a_ in a.blocked():
+        scale(alpha, a_, offset, out=out[slices])

@@ -2,20 +2,23 @@ from typing import Sequence
 
 import numpy as np
 
-from wavesim.engine.array import Array, scalar, array_like
-from wavesim.engine.dispatcher import dispatch
-from wavesim.engine.index_utils import shape_like
+from .array import Array, scalar
+from .dispatcher import dispatch
+from .index_utils import shape_like
 
 
 class ConstantArray(Array):
     """Array that contains a constant value, not writable"""
 
-    def __init__(self, value: array_like, shape: shape_like, dtype=None):
-        self.value = np.asarray(value, dtype=dtype)
-        if self.value.shape != ():
-            raise ValueError("Constant value must be a scalar")
-        if dtype is None:
-            dtype = self.value.dtype
+    def __init__(self, data: scalar, /, *, shape: shape_like, dtype=None):
+        if isinstance(data, float):
+            dtype = dtype or np.float32
+        elif isinstance(data, complex):
+            dtype = dtype or np.complex64
+        else:
+            raise ValueError(f"Unsupported value type {type(data)}")
+
+        self.value = data
         super().__init__(shape=shape, dtype=dtype)
 
     def gather(self) -> np.ndarray:
@@ -82,17 +85,17 @@ def inner_product(a: ConstantArray | Array | scalar, b: ConstantArray | Array | 
 @dispatch
 def copy(value: ConstantArray, /, *, out: Array):
     """Copies constant data into the out array."""
-    copy(value.value.item(), out=out)
+    copy(value.value, out=out)
 
 
 @dispatch
 def copy(value: scalar, /, *, out: ConstantArray):
     """Copies constant data into the out array."""
-    out.value[...] = value
+    out.value = value
 
 
 def _get_value(x: Array) -> scalar | Array:
     """Converts a ConstantArray to a scalar"""
     if isinstance(x, ConstantArray):
-        return x.value.item()
+        return x.value
     return x

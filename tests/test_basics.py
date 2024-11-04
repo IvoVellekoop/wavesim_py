@@ -88,7 +88,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
     # assert that (L+1) (L+1)^-1 x = x
     x_orig = random_vector(n_size)
     x = empty_like(x_orig)
-    copy(x_orig, x)
+    copy(x_orig, out=x)
     domain.propagator(x, out=x)
     domain.inverse_propagator(x, out=x)
     assert all_close(x, x_orig)

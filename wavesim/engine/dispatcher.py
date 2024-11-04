@@ -27,15 +27,6 @@ class _Dispatcher:
             raise KeyError(f"A dispatcher for  '{function_name}' already exists.")
         _dispatchers[function_name] = self
 
-    def list_signatures(self) -> str:
-        """List the signatures of the registered functions."""
-        sigs = ""
-        for sig, fun in self.functions.items():
-            sigs += f"{self.name}("
-            sigs += ", ".join(arg.__name__ for arg in sig)
-            sigs += ")\n"
-        return sigs
-
     def register(self, func: Callable):
         """
         Register a function with the dispatcher.
@@ -174,7 +165,7 @@ class _Dispatcher:
                     candidate = (sig_key, func)
 
         if candidate is None:
-            print(self.list_signatures())
+            self.print()
             raise NotImplementedError(
                 f"No function {self.name} found for signature {[type(arg) for arg in args]}, /, *, {[name + ':' + str (type(value)) for name, value in kwargs.items()]}"
             )

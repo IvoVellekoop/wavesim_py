@@ -3,8 +3,22 @@ from typing import Sequence
 import numpy as np
 from scipy import fft
 from .domain import Domain
-from wavesim.engine.functions import convolve, deconvolve, multiply
-from wavesim.engine.array import Array, Factory, scale
+from wavesim.engine import (
+    Array,
+    scale,
+    dispatch,
+    convolve,
+    deconvolve,
+    multiply,
+    ConstantArray,
+    BlockArray,
+    empty_like,
+    mix,
+    new_like,
+    zeros_like,
+    add,
+    divide,
+)
 
 
 # array has methods:
@@ -36,7 +50,6 @@ class HelmholtzDomain(Domain):
         wavelength: float,
         periodic: tuple[bool, bool, bool] = (False, False, False),
         boundary_width: int = 8,
-        engine: Factory = None,
     ):
         """Construct a domain object with the given permittivity and allocate memory.
 
@@ -55,16 +68,14 @@ class HelmholtzDomain(Domain):
             periodic: tuple of 3 booleans indicating whether the domain is periodic in each dimension.
             boundary_width: Number of pixels used for the boundary correction.
         """
-        boundary_width = np.full(3, boundary_width, dtype=np.int32)
-        boundary_width[np.array(periodic)] = 0
 
         if permittivity.ndim != 3:
             raise ValueError(f"Permittivity must be 3-dimensional.")
-        if any(boundary_width > 0.5 * np.array(permittivity.shape)):
+        if any(boundary_width > 0.5 * permittivity.shape[d] for d, p in enumerate(periodic) if p is False):
             raise ValueError(
                 f"Domain boundary of {boundary_width} is too large for the given domain size {permittivity.shape}"
             )
-        if any(boundary_width < 0):
+        if boundary_width < 0:
             raise ValueError("boundary_width must be non-negative")
 
         # todo: change to something more efficient
@@ -75,49 +86,44 @@ class HelmholtzDomain(Domain):
             shape=permittivity.shape,
             dtype=permittivity.dtype,
             periodic=periodic,
-            engine=engine if engine is not None else permittivity.factory(),
+            engine=permittivity.factory(),
         )
 
-        self._boundary_width = boundary_width
+        self.boundary_width = int(boundary_width)
+        self.periodic = tuple(periodic)
         self.wavelength = wavelength
 
-        # compute the un-scaled laplacian kernel and the un-scaled wrapping correction matrices
-        mpx2, kernel_x = self._laplace_kernel(0)  # -px², will be modified to scale · (-px² + shift) + 1
-        mpy2, kernel_y = self._laplace_kernel(1)  # -py², will be modified to scale · (-py²)
-        mpz2, kernel_z = self._laplace_kernel(2)  # -pz², will be modified to scale · (-pz²)
+        # compute the un-scaled laplacian kernel
+        # in the multi-domain case, distribute the kernel over the different domains
+        # convert to Fourier kernel (block-wise in-place fft)
+        self.propagator_kernel = _laplace_kernel(pixel_size, permittivity).fft()  # -px²
 
         # Compute wrapping correction matrices
         # Note, these are all the same if the pixels are isotropic, possibly simplify later
-        Vwrap = (
-            _make_wrap_matrix(kernel_x, boundary_width[0]),
-            _make_wrap_matrix(kernel_y, boundary_width[1]),
-            _make_wrap_matrix(kernel_z, boundary_width[2]),
-        )
+        # Vwrap = _make_wrap_matrix(pixel_size, self.boundary_width)
 
         # Optimize the splitting to minimize the scattering potential
         k02 = (2.0 * np.pi / self.wavelength) ** 2
-        self.shift, v_scat_norm = permittivity.enclosing_circle()
-        self.shift *= k02
-        v_scat_norm *= k02
+        scale(k02, permittivity, 0.0, out=permittivity)
+        self.shift, v_scat_norm = _center(permittivity)
 
         # Include the norm of the wrapping matrices
-        v_wrap_norm = sum([np.linalg.norm(W, ord=2).item() for W in Vwrap if W.size != 0])
+        v_wrap_norm = 0  # sum([np.linalg.norm(W, ord=2).item() for W in Vwrap if W.size != 0])
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm)
 
         # apply shift and scale to both B and L
-        # B = 1 - scale·(k0² · permittivity-shift) = (1+scale·shift) -scale·k0²·permittivity
-        offset = 1.0 + self.scale * self.shift
-        self._Bscat = self._engine.new()
-        scale(-self.scale * k02, permittivity, offset, out=self._Bscat)
-        self._mpx2 = self.scale * mpx2 + offset
-        self._mpy2 = self.scale * mpy2
-        self._mpz2 = self.scale * mpz2
+        # B = 1 - scale · (k0²·permittivity-shift)
+        # L = 1 + scale · (laplace_kernel+shift)
+        scale(self.scale, self.shift, 1.0, out=self.shift)  # shift = scale * shift + 1
+        mix(1.0, self.shift, self.scale, self.propagator_kernel, out=self.propagator_kernel)
+        mix(1.0, self.shift, -self.scale, permittivity, out=permittivity)
 
         # compute propagator kernel
-        self._propagator_kernel = self._engine.new(1.0 / (self._mpx2 + self._mpy2 + self._mpz2))
+        divide(1.0, self.propagator_kernel, out=self.propagator_kernel)
+        self._Bscat = permittivity
 
         # scale wrapping corrections and convert them to Arrays
-        self._Vwrap = [self._engine.new(self.scale * W) for W in Vwrap]
+        # self._Vwrap = [self._engine.new(self.scale * W) for W in Vwrap]
 
     def medium(self, x: Array, out: Array):
         """Applies the operator 1-Vscat.
@@ -131,7 +137,7 @@ class HelmholtzDomain(Domain):
 
     def propagator(self, x: Array, out: Array):
         """Applies the operator (L+1)^-1 x."""
-        convolve(x, self._propagator_kernel, out=out)
+        convolve(x, self.propagator_kernel, out=out)
 
     def inverse_propagator(self, x: Array, out: Array):
         """Applies the operator (L+1) x .
@@ -140,7 +146,7 @@ class HelmholtzDomain(Domain):
         and can be used to evaluate the residue of the solution.
         It is not optimized (using div, which may be slow)
         """
-        deconvolve(x, self._propagator_kernel, out=out)
+        deconvolve(x, self.propagator_kernel, out=out)
 
     def compute_corrections(self, x: Array, out: tuple[Array, ...]):
         """Computes the edge corrections by multiplying the first and last pixels of each line with
@@ -175,26 +181,6 @@ class HelmholtzDomain(Domain):
             elif transfer_corrections[dd] is not None:
                 self._engine.subtract(edges[dd], transfer_corrections[dd], out=edges[dd])
 
-    def _laplace_kernel(self, dim):
-        """Compute the Fourier-domain kernel for the Laplace operator in the given dimension"""
-
-        # original way (introduces wrapping artifacts in the kernel)
-        # return -self.coordinates_f(dim) ** 2
-
-        # new way: uses exact Laplace kernel in real space, and returns Fourier transform of that
-        x = self.coordinates(dim, "periodic")
-        if x.size == 1:
-            return np.array(0.0, dtype=np.float64), np.zeros((1, 1, 1))
-
-        x = x * np.pi / self.pixel_size
-        c = np.cos(x)
-        s = np.sin(x)
-        x_kernel = 2.0 * c / x**2 - 2.0 * s / x**3 + s / x
-        x_kernel[0, 0, 0] = 1.0 / 3.0  # remove singularity at x=0
-        x_kernel *= -np.pi**2 / self.pixel_size**2
-        f_kernel = fft.fftn(x_kernel)
-        return -f_kernel.real, -x_kernel
-
 
 def _make_wrap_matrix(laplace_kernel, n_boundary):
     """Make the matrices for the wrapping correction
@@ -217,3 +203,80 @@ def _make_wrap_matrix(laplace_kernel, n_boundary):
         size = r + 1
         wrap_matrix[r, :] = kernel_section[n_boundary - size : 2 * n_boundary - size]
     return wrap_matrix
+
+
+@dispatch
+def _center(x: Array, /) -> tuple[Array, float]:
+    """Computes the shift to minimize the norm of x
+
+    Returns an Array that represents the shift, and the norm of the shifted
+    potential. When ``x`` is an ordinary Array, the returned shift array is just a ConstantArray.
+    When ``x`` is a block Array, the returned shift array is a block Array with the same structure as ``x``,
+    holding a ConstantArray that represents the shift for each block.
+    """
+    c, r = x.enclosing_circle()
+    return ConstantArray(c, dtype=x.dtype, shape=x.shape), r
+
+
+@dispatch
+def _center(x: BlockArray, /) -> tuple[Array, float]:
+    """Version of _center for block arrays, computes a shift for each block independently."""
+    shifted_blocks = np.empty_like(x.blocks)
+    r_max = 0.0
+    for block_index, block in np.ndenumerate(x.blocks):
+        shifted_blocks[block_index], r = _center(block)
+        r_max = max(r_max, r)
+
+    return BlockArray(shifted_blocks), r_max
+
+
+def _laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
+    """Compute the kernel for the Laplace operator
+
+    Returns:
+        The kernel for the Laplace operator in real space, the elements at negative positions are wrapped to the end of the array.
+    """
+
+    # original way (introduces wrapping artifacts in the kernel)
+    # return -self.coordinates_f(dim) ** 2
+
+    # new way: uses exact Laplace kernel in real space, and returns Fourier transform of that
+    # todo: step at array boundary may cause artifacts
+    # todo: or fftshift?
+    x = np.fft.ifftshift(np.arange(-np.floor(length / 2), np.ceil(length / 2), dtype=np.float64)) * np.pi
+    if x.size == 1:
+        return x  # = [0.0]
+
+    # todo: simplify code below
+    c = np.cos(x)
+    s = np.sin(x)
+    x_kernel = 2.0 * c / x**2 - 2.0 * s / x**3 + s / x
+    x_kernel[0] = 1.0 / 3.0  # remove singularity at x=0
+    x_kernel *= -np.pi**2 / pixel_size**2
+    return x_kernel
+
+
+@dispatch
+def _laplace_kernel(pixel_size: float, permittivity: Array, /) -> Array:
+    """Compute the kernel for the Laplace operator
+
+    Returns:
+        The kernel for the Laplace operator in real space, the elements at negative positions are wrapped to the end of the array.
+    """
+    # todo: implement separable array
+    ndim = permittivity.ndim
+    kernel_3d = zeros_like(permittivity)
+    for d, s in enumerate(permittivity.shape):
+        kernel_1d = _laplace_kernel_1d(pixel_size, s)
+        kernel_1dt = new_like(permittivity, kernel_1d).transpose(0, to=d, ndim=ndim)
+        add(kernel_3d, kernel_1dt, out=kernel_3d)
+    return kernel_3d
+
+
+@dispatch
+def _laplace_kernel(pixel_size: float, permittivity: BlockArray, /) -> BlockArray:
+    """Version of _laplace_kernel for block arrays, computes the kernel for each block independently."""
+    kernel_blocks = np.empty_like(permittivity.blocks)
+    for block_index, block in np.ndenumerate(permittivity.blocks):
+        kernel_blocks[block_index] = _laplace_kernel(pixel_size, block)
+    return BlockArray(kernel_blocks)

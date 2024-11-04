@@ -105,12 +105,16 @@ class Array(ABC):
         """
         raise NotImplementedError(f"enclosing_circle not implemented for {self}")
 
-    def fft(self, axes: Sequence[int] | None = None):
-        """Perform an in-place FFT along the specified axis"""
+    def fft(self, axes: Sequence[int] | None = None) -> "Array":
+        """Perform an in-place FFT along the specified axis
+
+        Returns self, modified in place"""
         raise NotImplementedError(f"fft not implemented for {self}")
 
-    def ifft(self, axes: Sequence[int] | None = None):
-        """Perform an in-place inverse FFT along the specified axis"""
+    def ifft(self, axes: Sequence[int] | None = None) -> "Array":
+        """Perform an in-place inverse FFT along the specified axis
+
+        Returns self, modified in place"""
         raise NotImplementedError(f"ifft not implemented for {self}")
 
     @abstractmethod

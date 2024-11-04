@@ -62,13 +62,15 @@ class NumpyArray(Array):
 
         return NumpyArray(d, shape=shape, copy=False)
 
-    def fft(self, axes: Sequence[int] | None = None):
+    def fft(self, axes: Sequence[int] | None = None) -> Array:
         """Perform an in-place FFT along the specified axis"""
         fft.fftn(self.d, axes=axes, overwrite_x=True)
+        return self
 
-    def ifft(self, axes: Sequence[int] | None = None):
+    def ifft(self, axes: Sequence[int] | None = None) -> Array:
         """Perform an in-place inverse FFT along the specified axis"""
         fft.ifftn(self.d, axes=axes, overwrite_x=True)
+        return self
 
     def enclosing_circle(self) -> tuple[complex, float]:
         r_min = np.min(self.d.real)

@@ -208,6 +208,12 @@ def copy(value: Array, /, *, out: Array):
 
 
 @dispatch
+def copy(value: int, /, *, out: Array):
+    """Implementation for setting a value to an integer. This typically happens when setting an array to 0 (instead of 0.0)"""
+    copy(float(value), out=out)
+
+
+@dispatch
 def add(a: Array, b: Array, /, *, out: Array):
     """Computes a + b
 

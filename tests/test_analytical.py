@@ -20,13 +20,19 @@ def test_no_propagation():
     # construct a domain with a random permittivity
     shape = (2, 3, 4)
     x = random_vector(shape)
+    wavelength = 0.7
     xg = x.gather()
     permittivity = random_permittivity(shape)
+    k2 = (2 * np.pi / wavelength) ** 2 * permittivity.gather()  # -(2 π n / λ)²
     domain = HelmholtzDomain(
-        permittivity=permittivity, pixel_size=0.25, wavelength=1.0, periodic=(False, False, True), boundary_width=0
+        permittivity=permittivity,
+        pixel_size=0.25,
+        wavelength=wavelength,
+        periodic=(False, False, True),
+        boundary_width=0,
     )
     # manually disable the propagator
-    L1 = domain.shift * domain.scale + 1.0
+    L1 = domain.shift.value
 
     def propagator_replacement(data: Array, *, out: Array):
         """Applies the operator (L+1)^-1 x, with L only containing shift."""
@@ -39,11 +45,10 @@ def test_no_propagation():
     domain.propagator = propagator_replacement
     domain.inverse_propagator = inverse_propagator_replacement
 
-    # When running the algoirthm, we are now solving the system (2 π n / λ)² x = y
+    # When running the algorithm, we are now solving the system (2 π n / λ)² x = y
 
     # first check if all operators are correct
-    k2 = (2 * np.pi / domain.wavelength) ** 2 * permittivity.gather()  # -(2 π n / λ)²
-    B = 1.0 - (k2 - domain.shift) * domain.scale
+    B = domain.shift.value - k2 * domain.scale
     alpha = 0.75
     assert all_close(domain_operator(domain, "inverse_propagator")(x), xg * L1)
     assert all_close(domain_operator(domain, "propagator")(x), xg / L1)

@@ -100,7 +100,7 @@ class SparseArray(Array):
     @staticmethod
     def point(*, value: scalar = 1.0, at: shape_like, shape: shape_like, dtype=None):
         """Creates a sparse array containing a single point."""
-        return SparseArray(ConstantArray(value, shape=shape, dtype=dtype), at=at, shape=shape)
+        return SparseArray(ConstantArray(value, shape=(1,) * len(shape), dtype=dtype), at=at, shape=shape)
 
 
 @dispatch

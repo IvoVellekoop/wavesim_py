@@ -18,6 +18,8 @@ from wavesim.engine import (
     zeros_like,
     add,
     divide,
+    as_complex,
+    as_type,
 )
 
 
@@ -93,34 +95,31 @@ class HelmholtzDomain(Domain):
         self.periodic = tuple(periodic)
         self.wavelength = wavelength
 
-        # compute the un-scaled laplacian kernel
-        # in the multi-domain case, distribute the kernel over the different domains
-        # convert to Fourier kernel (block-wise in-place fft)
-        self.propagator_kernel = _laplace_kernel(pixel_size, permittivity).fft()  # -px²
-
+        # Optimize the splitting to minimize the scattering potential
+        k02 = (2.0 * np.pi / self.wavelength) ** 2
+        scale(k02, permittivity, 0.0, out=permittivity)  # permittivity = k0² * permittivity
         # Compute wrapping correction matrices
         # Note, these are all the same if the pixels are isotropic, possibly simplify later
         # Vwrap = _make_wrap_matrix(pixel_size, self.boundary_width)
 
-        # Optimize the splitting to minimize the scattering potential
-        k02 = (2.0 * np.pi / self.wavelength) ** 2
-        scale(k02, permittivity, 0.0, out=permittivity)
-        self.shift, v_scat_norm = _center(permittivity)
-
         # Include the norm of the wrapping matrices
         v_wrap_norm = 0  # sum([np.linalg.norm(W, ord=2).item() for W in Vwrap if W.size != 0])
+        self.shift, v_scat_norm = _center(permittivity)
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm)
+        scale(self.scale, self.shift, 1.0, out=self.shift)  # shift' = scale * shift + 1
 
         # apply shift and scale to both B and L
-        # B = 1 - scale · (k0²·permittivity-shift)
-        # L = 1 + scale · (laplace_kernel+shift)
-        scale(self.scale, self.shift, 1.0, out=self.shift)  # shift = scale * shift + 1
-        mix(1.0, self.shift, self.scale, self.propagator_kernel, out=self.propagator_kernel)
-        mix(1.0, self.shift, -self.scale, permittivity, out=permittivity)
-
-        # compute propagator kernel
-        divide(1.0, self.propagator_kernel, out=self.propagator_kernel)
+        # B = 1 - scale · (k0²·permittivity-shift) = -scale · (k0²·permittivity) + shift'
+        # L + 1 = 1 + scale · (laplace_kernel+shift) = scale · laplace_kernel + shift'
+        # compute propagator kernel (L+1)⁻¹
+        #
+        mix(-self.scale, permittivity, 1.0, self.shift, out=permittivity)
         self._Bscat = permittivity
+
+        kernel = _laplace_fourier_kernel(pixel_size, permittivity)  # ≈ -px² -py² -pz²
+        mix(self.scale, kernel, 1.0, self.shift, out=kernel)
+        divide(1.0, kernel, out=kernel)
+        self.propagator_kernel = as_type(kernel, dtype=permittivity.dtype)
 
         # scale wrapping corrections and convert them to Arrays
         # self._Vwrap = [self._engine.new(self.scale * W) for W in Vwrap]
@@ -242,7 +241,6 @@ def _laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
 
     # new way: uses exact Laplace kernel in real space, and returns Fourier transform of that
     # todo: step at array boundary may cause artifacts
-    # todo: or fftshift?
     x = np.fft.ifftshift(np.arange(-np.floor(length / 2), np.ceil(length / 2), dtype=np.float64)) * np.pi
     if x.size == 1:
         return x  # = [0.0]
@@ -253,11 +251,14 @@ def _laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
     x_kernel = 2.0 * c / x**2 - 2.0 * s / x**3 + s / x
     x_kernel[0] = 1.0 / 3.0  # remove singularity at x=0
     x_kernel *= -np.pi**2 / pixel_size**2
+
+    # subtract mean, so that we force laplacian of a constant to be 0
+    x_kernel -= np.mean(x_kernel)
     return x_kernel
 
 
 @dispatch
-def _laplace_kernel(pixel_size: float, permittivity: Array, /) -> Array:
+def _laplace_fourier_kernel(pixel_size: float, permittivity: Array, /) -> Array:
     """Compute the kernel for the Laplace operator
 
     Returns:
@@ -268,15 +269,15 @@ def _laplace_kernel(pixel_size: float, permittivity: Array, /) -> Array:
     kernel_3d = zeros_like(permittivity)
     for d, s in enumerate(permittivity.shape):
         kernel_1d = _laplace_kernel_1d(pixel_size, s)
-        kernel_1dt = new_like(permittivity, kernel_1d).transpose(0, to=d, ndim=ndim)
+        kernel_1dt = new_like(permittivity, kernel_1d).fft().transpose(0, to=d, ndim=ndim)
         add(kernel_3d, kernel_1dt, out=kernel_3d)
     return kernel_3d
 
 
 @dispatch
-def _laplace_kernel(pixel_size: float, permittivity: BlockArray, /) -> BlockArray:
+def _laplace_fourier_kernel(pixel_size: float, permittivity: BlockArray, /) -> BlockArray:
     """Version of _laplace_kernel for block arrays, computes the kernel for each block independently."""
     kernel_blocks = np.empty_like(permittivity.blocks)
     for block_index, block in np.ndenumerate(permittivity.blocks):
-        kernel_blocks[block_index] = _laplace_kernel(pixel_size, block)
+        kernel_blocks[block_index] = _laplace_fourier_kernel(pixel_size, block)
     return BlockArray(kernel_blocks)

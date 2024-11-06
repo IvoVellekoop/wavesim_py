@@ -20,7 +20,9 @@ def random_vector(shape: shape_like) -> Array:
 def random_permittivity(shape: shape_like) -> Array:
     """Construct a random permittivity (n^2) between 1 and 4 with a small positive imaginary part"""
     return NumpyArray(
-        np.random.uniform(low=1.0, high=4.0, size=shape) + 1.0j * np.random.uniform(low=0.0, high=0.4, size=shape)
+        (
+            np.random.uniform(low=1.0, high=4.0, size=shape) + 1.0j * np.random.uniform(low=0.0, high=0.4, size=shape)
+        ).astype(np.complex64)
     )
 
 

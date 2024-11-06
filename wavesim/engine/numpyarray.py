@@ -64,12 +64,12 @@ class NumpyArray(Array):
 
     def fft(self, axes: Sequence[int] | None = None) -> Array:
         """Perform an in-place FFT along the specified axis"""
-        fft.fftn(self.d, axes=axes, overwrite_x=True)
+        self.d = fft.fftn(self.d, axes=axes, overwrite_x=True)
         return self
 
     def ifft(self, axes: Sequence[int] | None = None) -> Array:
         """Perform an in-place inverse FFT along the specified axis"""
-        fft.ifftn(self.d, axes=axes, overwrite_x=True)
+        self.d = fft.ifftn(self.d, axes=axes, overwrite_x=True)
         return self
 
     def enclosing_circle(self) -> tuple[complex, float]:
@@ -79,7 +79,7 @@ class NumpyArray(Array):
         i_max = np.max(self.d.imag)
         c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
         r = np.max(np.abs(self.d - c))
-        return c, r
+        return complex(c), float(r)
 
 
 # Kernels for the numpy engine. These are optimized with numba

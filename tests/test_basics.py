@@ -1,8 +1,9 @@
 import numpy as np
 import pytest
+from matplotlib import pyplot as plt
 
 from wavesim.engine import partition, NumpyArray, copy, empty_like
-from wavesim.helmholtzdomain import HelmholtzDomain, Domain
+from wavesim.helmholtzdomain import HelmholtzDomain, Domain, _laplace_kernel_1d
 from . import all_close, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
@@ -67,6 +68,15 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
     assert all_close(x, ax)
 
 
+@pytest.mark.parametrize("pixel_size", [1.0, 0.25])
+def test_laplace_kernel(pixel_size):
+    size = 1024
+    kernel = _laplace_kernel_1d(pixel_size, size)
+    kernel_f = NumpyArray(kernel).fft()
+    correct_kernel = -((2 * np.pi * np.fft.fftfreq(size, pixel_size)) ** 2)
+    assert all_close(kernel_f, correct_kernel, rtol=0.01)
+
+
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])
 @pytest.mark.parametrize("n_domains", [None, (1, 1, 1), (3, 2, 1)])
 def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int] | None):
@@ -88,42 +98,45 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
     # assert that (L+1) (L+1)^-1 x = x
     x_orig = random_vector(n_size)
     x = empty_like(x_orig)
+    ulptol = np.sqrt(x.size)  # tolerance for fft
     copy(x_orig, out=x)
     domain.propagator(x, out=x)
     domain.inverse_propagator(x, out=x)
-    assert all_close(x, x_orig)
+    assert all_close(x, x_orig, ulptol=ulptol)
 
     # also assert that (L+1)^-1 (L+1) x = x, use different slots for input and output
     y = domain.allocate()
-    domain.inverse_propagator(x, out=y)
+    domain.inverse_propagator(x_orig, out=y)
     domain.propagator(y, out=y)
-    assert all_close(y, x_orig)
+    assert all_close(y, x_orig, ulptol=ulptol)
 
     # for the non-decomposed case, test if the propagator gives the correct value
     if n_domains is None:
-        n_size = np.array(n_size, dtype=np.float64)
+        n_size = np.asarray(n_size)
         # choose |k| <  Nyquist, make sure k is at exact grid point in Fourier space
-        k_relative = np.array((0.2, -0.15, 0.4), dtype=np.float64)
-        k = 2 * np.pi * np.round(k_relative * n_size) / n_size  # in 1/pixels
-        k[n_size == 1] = 0.0
-        plane_wave = np.exp(
-            1j
-            * (
-                k[0] * np.arange(n_size[0]).reshape(-1, 1, 1)
-                + k[1] * np.arange(n_size[1]).reshape(1, -1, 1)
-                + k[2] * np.arange(n_size[2]).reshape(1, 1, -1)
+        for k_relative in ((0, 0, 0), (0.2, -0.15, 0.4), (0, 0, 0.5)):
+            k = 2 * np.pi * np.round(n_size * k_relative) / n_size  # in 1/pixels
+            k[n_size == 1] = 0.0
+            plane_wave = np.exp(
+                1j
+                * (
+                    k[0] * np.arange(n_size[0]).reshape(-1, 1, 1)
+                    + k[1] * np.arange(n_size[1]).reshape(1, -1, 1)
+                    + k[2] * np.arange(n_size[2]).reshape(1, 1, -1)
+                )
             )
-        )
-        x = domain.allocate(plane_wave)
-        domain.inverse_propagator(x, out=x)
-        result = x.gather()
-        laplace_kernel = (k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size**2  # -∇² [negative of laplace kernel]
-        correct_result = (
-            1.0 + domain.scale * (laplace_kernel + domain.shift.value)
-        ) * plane_wave  # L+1 =  scale·(-∇²) + 1.
-        # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
-        # the Fourier-space kernel
-        assert all_close(result, correct_result, rtol=0.01)
+            x = domain.allocate(plane_wave)
+            domain.inverse_propagator(x, out=x)
+            result = x
+            laplace_kernel = (
+                -(k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size**2
+            )  # -∇² [negative of laplace kernel]
+            correct_result = (
+                domain.scale * laplace_kernel + domain.shift.value
+            ) * plane_wave  # L+1 =  scale·(-∇²) + 1.
+            # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
+            # the Fourier-space kernel
+            assert all_close(result, correct_result, rtol=0.01)
 
 
 def test_basic_wrapping():

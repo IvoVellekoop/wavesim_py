@@ -385,3 +385,12 @@ def as_complex(x: Array) -> Array:
     retval = empty_like(x, dtype=dtype)
     copy(x, out=retval)
     return retval
+
+
+def as_type(x: Array, dtype: np.dtype) -> Array:
+    """Converts the array to the specified datatype"""
+    if x.dtype == dtype:
+        return x
+    retval = empty_like(x, dtype=dtype)
+    copy(x, out=retval)
+    return retval

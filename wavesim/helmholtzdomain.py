@@ -1,10 +1,11 @@
 from typing import Sequence
 
 import numpy as np
-from scipy import fft
 from .domain import Domain
 from wavesim.engine import (
     Array,
+    fft,
+    ifft,
     scale,
     dispatch,
     convolve,
@@ -20,6 +21,7 @@ from wavesim.engine import (
     divide,
     as_complex,
     as_type,
+    NumpyArray,
 )
 
 
@@ -268,9 +270,9 @@ def _laplace_fourier_kernel(pixel_size: float, permittivity: Array, /) -> Array:
     ndim = permittivity.ndim
     kernel_3d = zeros_like(permittivity)
     for d, s in enumerate(permittivity.shape):
-        kernel_1d = _laplace_kernel_1d(pixel_size, s)
-        kernel_1dt = new_like(permittivity, kernel_1d).fft().transpose(0, to=d, ndim=ndim)
-        add(kernel_3d, kernel_1dt, out=kernel_3d)
+        kernel_1d = new_like(permittivity, _laplace_kernel_1d(pixel_size, s))
+        fft(kernel_1d, axes=(0,), out=kernel_1d)
+        add(kernel_3d, kernel_1d.transpose(0, to=d, ndim=ndim), out=kernel_3d)
     return kernel_3d
 
 

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from matplotlib import pyplot as plt
 
-from wavesim.engine import partition, NumpyArray, copy, empty_like
+from wavesim.engine import partition, NumpyArray, copy, empty_like, fft, as_complex
 from wavesim.helmholtzdomain import HelmholtzDomain, Domain, _laplace_kernel_1d
 from . import all_close, random_vector, random_permittivity
 
@@ -71,10 +71,10 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
 @pytest.mark.parametrize("pixel_size", [1.0, 0.25])
 def test_laplace_kernel(pixel_size):
     size = 1024
-    kernel = _laplace_kernel_1d(pixel_size, size)
-    kernel_f = NumpyArray(kernel).fft()
+    kernel = as_complex(NumpyArray(_laplace_kernel_1d(pixel_size, size)))
+    fft(kernel, axes=(0,), out=kernel)
     correct_kernel = -((2 * np.pi * np.fft.fftfreq(size, pixel_size)) ** 2)
-    assert all_close(kernel_f, correct_kernel, rtol=0.01)
+    assert all_close(kernel, correct_kernel, rtol=0.01)
 
 
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])
@@ -98,7 +98,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
     # assert that (L+1) (L+1)^-1 x = x
     x_orig = random_vector(n_size)
     x = empty_like(x_orig)
-    ulptol = np.sqrt(x.size)  # tolerance for fft
+    ulptol = 3 * np.sqrt(np.log2(x.size))  # tolerance for fft
     copy(x_orig, out=x)
     domain.propagator(x, out=x)
     domain.inverse_propagator(x, out=x)

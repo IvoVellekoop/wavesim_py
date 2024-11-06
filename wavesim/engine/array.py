@@ -105,18 +105,6 @@ class Array(ABC):
         """
         raise NotImplementedError(f"enclosing_circle not implemented for {self}")
 
-    def fft(self, axes: Sequence[int] | None = None) -> "Array":
-        """Perform an in-place FFT along the specified axis
-
-        Returns self, modified in place"""
-        raise NotImplementedError(f"fft not implemented for {self}")
-
-    def ifft(self, axes: Sequence[int] | None = None) -> "Array":
-        """Perform an in-place inverse FFT along the specified axis
-
-        Returns self, modified in place"""
-        raise NotImplementedError(f"ifft not implemented for {self}")
-
     @abstractmethod
     def transpose(
         self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
@@ -339,6 +327,18 @@ def inner_product(a: Array, b: Array, /) -> complex:
 @dispatch
 def matmul(matrix: Array, x: Array, axis: int, /, *, out: Array):
     raise NotImplementedError(f"matmul not implemented for arrays of type {type(matrix)}, {type(x)}, {type(out)}")
+
+
+@dispatch
+def fft(x: Array, /, *, axes: tuple[int, ...], out: Array):
+    """Perform an FFT along the specified axis"""
+    raise NotImplementedError(f"fft not implemented for {type(x)}")
+
+
+@dispatch
+def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):
+    """Perform an in-place inverse FFT along the specified axis"""
+    raise NotImplementedError(f"ifft not implemented for {type(x)}")
 
 
 def new_like(x: Array, data, **kwargs) -> Array:

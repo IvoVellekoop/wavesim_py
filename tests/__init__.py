@@ -13,7 +13,9 @@ def random_vector(shape: shape_like) -> Array:
     """Construct a random vector for testing operators"""
     scale = np.sqrt(0.5)
     return NumpyArray(
-        np.random.normal(loc=0.0, scale=scale, size=shape) + 1.0j * np.random.normal(loc=0, scale=scale, size=shape)
+        (np.random.normal(scale=scale, size=shape) + 1.0j * np.random.normal(scale=scale, size=shape)).astype(
+            np.complex64
+        )
     )
 
 

@@ -11,6 +11,8 @@ from .array import (
     inner_product,
     copy,
     matmul,
+    fft,
+    ifft,
     new_like,
     empty_like,
     zeros_like,

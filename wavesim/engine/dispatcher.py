@@ -93,7 +93,10 @@ class _Dispatcher:
                 return previous if previous is not True else None  # only loop over the first non-UnionType parameter
 
         # Construct a hashable signature object from the types of the arguments
+        # Supports generic types using the __origin__ attribute
         signature_key = tuple(p.annotation for p in arguments)
+        signature_key = tuple(getattr(t, "__origin__", t) for t in signature_key)
+
         if signature_key not in self.functions:
             self.functions[signature_key] = func
         else:

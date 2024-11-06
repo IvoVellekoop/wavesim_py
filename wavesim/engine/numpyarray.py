@@ -2,7 +2,7 @@ from typing import Sequence
 from numba import njit
 
 import numpy as np
-from scipy import fft
+import scipy
 
 from .array import array_like, scalar, Array, dispatch
 from .index_utils import shape_like
@@ -61,16 +61,6 @@ class NumpyArray(Array):
         d = np.expand_dims(self.d.transpose(from_axes), new_axes)
 
         return NumpyArray(d, shape=shape, copy=False)
-
-    def fft(self, axes: Sequence[int] | None = None) -> Array:
-        """Perform an in-place FFT along the specified axis"""
-        self.d = fft.fftn(self.d, axes=axes, overwrite_x=True)
-        return self
-
-    def ifft(self, axes: Sequence[int] | None = None) -> Array:
-        """Perform an in-place inverse FFT along the specified axis"""
-        self.d = fft.ifftn(self.d, axes=axes, overwrite_x=True)
-        return self
 
     def enclosing_circle(self) -> tuple[complex, float]:
         r_min = np.min(self.d.real)
@@ -156,6 +146,27 @@ def copy(value: np.ndarray, /, *, out: NumpyArray):
 def copy(value: scalar, /, *, out: NumpyArray):
     """Sets all elements in the array to the specified scalar value."""
     out.d.fill(value)
+
+
+@dispatch
+def fft(x: NumpyArray, /, *, axes: tuple[int, ...], out: NumpyArray):
+    """Perform an FFT along the specified axis"""
+    # todo: prevent new memory allocation
+    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
+        raise ValueError(
+            f"Output array {x.shape, x.dtype} must have the same shape"
+            f" and dtype as the input array {out.shape, out.dtype}, and both dtypes must be complex."
+        )
+    out.d = scipy.fft.fftn(x.d, axes=axes, overwrite_x=(x is out))
+
+
+@dispatch
+def ifft(x: NumpyArray, /, *, axes: tuple[int, ...], out: NumpyArray):
+    """Perform an inverse FFT along the specified axis"""
+    # todo: prevent new memory allocation
+    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
+        raise ValueError("Output array must have the same shape and dtype as the input array")
+    out.d = scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out))
 
 
 if __name__ == "__main__":

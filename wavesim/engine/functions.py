@@ -2,7 +2,7 @@ from typing import Sequence, SupportsIndex
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import Array, multiply, divide, copy, empty_like, zeros_like
+from .array import Array, multiply, divide, copy, empty_like, zeros_like, fft, ifft
 from .index_utils import ax_, shape_like
 from .numpyarray import NumpyArray
 from .blockarray import BlockArray
@@ -32,21 +32,19 @@ def convolve(x: Array, kernel: Array, *, out: Array):
     """
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
-    if x is not out:
-        copy(x, out=out)
-    out.fft()
+    axes = tuple(range(x.ndim))
+    fft(x, axes=axes, out=out)
     multiply(out, kernel, out=out)
-    out.ifft()
+    ifft(out, axes=axes, out=out)
 
 
 def deconvolve(x: Array, kernel: Array, *, out: Array):
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
-    if x is not out:
-        copy(x, out=out)
-    out.fft()
+    axes = tuple(range(x.ndim))
+    fft(x, axes=axes, out=out)
     divide(out, kernel, out=out)
-    out.ifft()
+    ifft(out, axes=axes, out=out)
 
 
 #

@@ -14,7 +14,7 @@ from paper_code.__init__ import random_refractive_index, construct_source
 sys.path.append(".")
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multidomain import MultiDomain
-from wavesim.iteration import run_algorithm
+from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities import add_absorbing_boundaries
 
 os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
@@ -85,7 +85,7 @@ domain = MultiDomain(
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u, iterations, residual_norm = run_algorithm(domain, source, max_iterations=5)
+u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=5)
 end = time() - start
 print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
 

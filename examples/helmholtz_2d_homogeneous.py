@@ -11,7 +11,7 @@ import sys
 sys.path.append(".")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
-from wavesim.iteration import run_algorithm  # to run the wavesim iteration
+from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
 from wavesim.utilities import add_absorbing_boundaries
 
 # Parameters
@@ -45,7 +45,7 @@ domain = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelengt
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u_computed, iterations, residual_norm = run_algorithm(domain, source, max_iterations=2000)
+u_computed, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=2000)
 end = time() - start
 print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
 u_computed = u_computed.squeeze()[*([slice(boundary_widths, -boundary_widths)] * 2)]

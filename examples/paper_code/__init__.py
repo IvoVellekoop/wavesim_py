@@ -14,7 +14,7 @@ sys.path.append(".")
 sys.path.append("..")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
-from wavesim.iteration import run_algorithm  # to run the wavesim iteration
+from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
 from wavesim.utilities import add_absorbing_boundaries, normalize
 from tests import relative_error
 
@@ -147,7 +147,7 @@ def sim_3d_random(filename, sim_size, n_domains, n_boundary=8, full_residuals=Fa
 
         start = time()
         # Field u and state object with information about the run
-        u, iterations, residual_norm = run_algorithm(
+        u, iterations, residual_norm = preconditioned_richardson(
             domain, source, max_iterations=10000, full_residuals=full_residuals
         )
         sim_time = time() - start

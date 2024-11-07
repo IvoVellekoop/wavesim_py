@@ -9,7 +9,7 @@ import sys
 sys.path.append("..")
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.multidomain import MultiDomain
-from wavesim.iteration import run_algorithm
+from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities import pad_boundaries, add_absorbing_boundaries
 from tests import relative_error
 
@@ -48,7 +48,7 @@ def test_1d_glass_plate(n_domains, periodic):
     else:  # OR. Domain decomposition
         domain = MultiDomain(permittivity=n, periodic=periodic, wavelength=wavelength, n_domains=n_domains)
 
-    u_computed = run_algorithm(domain, source, max_iterations=2000)[0]
+    u_computed = preconditioned_richardson(domain, source, max_iterations=2000)[0]
     u_computed = u_computed.squeeze()[boundary_widths:-boundary_widths]
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
     u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u"])
@@ -104,7 +104,7 @@ def test_2d_low_contrast(n_domains):
             permittivity=n, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size, n_domains=n_domains
         )
 
-    u_computed = run_algorithm(domain, source, max_iterations=10000)[0]
+    u_computed = preconditioned_richardson(domain, source, max_iterations=10000)[0]
     u_computed = u_computed.squeeze()[*([slice(boundary_widths, -boundary_widths)] * 2)]
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
     u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u2d_lc"])
@@ -159,7 +159,7 @@ def test_2d_high_contrast(n_domains):
             permittivity=n, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size, n_domains=n_domains
         )
 
-    u_computed = run_algorithm(domain, source, max_iterations=int(1.0e5))[0]
+    u_computed = preconditioned_richardson(domain, source, max_iterations=int(1.0e5))[0]
     u_computed = u_computed.squeeze()[*([slice(boundary_widths, -boundary_widths)] * 2)]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
@@ -216,7 +216,7 @@ def test_3d_disordered(n_domains):
         periodic = tuple(periodic)
         domain = MultiDomain(permittivity=n, periodic=periodic, wavelength=wavelength, n_domains=n_domains)
 
-    u_computed = run_algorithm(domain, source, max_iterations=1000)[0]
+    u_computed = preconditioned_richardson(domain, source, max_iterations=1000)[0]
     u_computed = u_computed.squeeze()[*([slice(boundary_widths, -boundary_widths)] * 3)]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
@@ -270,7 +270,7 @@ def test_3d_homogeneous(n_domains):
         periodic = tuple(periodic)
         domain = MultiDomain(permittivity=n, periodic=periodic, wavelength=wavelength, n_domains=n_domains)
 
-    u_computed = run_algorithm(domain, source, max_iterations=2000)[0]
+    u_computed = preconditioned_richardson(domain, source, max_iterations=2000)[0]
     u_computed = u_computed.squeeze()[*([slice(boundary_widths, -boundary_widths)] * 3)]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation

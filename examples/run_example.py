@@ -17,7 +17,7 @@ import wavesim.engine.functions
 
 sys.path.append(".")
 from wavesim.multidomain import MultiDomain
-from wavesim.iteration import run_algorithm
+from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities import add_absorbing_boundaries, normalize
 
 os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
@@ -121,7 +121,7 @@ domain = MultiDomain(
 
 start = time()
 # Field u and state object with information about the run
-u, iterations, residual_norm = run_algorithm(domain, source, max_iterations=1000)
+u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=1000)
 end = time() - start
 print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
 

@@ -11,7 +11,7 @@ sys.path.append(".")
 sys.path.append("..")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
-from wavesim.iteration import run_algorithm  # to run the anysim iteration
+from wavesim.iteration import preconditioned_richardson  # to run the anysim iteration
 from wavesim.utilities import add_absorbing_boundaries
 from __init__ import random_refractive_index, construct_source
 
@@ -88,7 +88,7 @@ else:
         )
 
         start = time()
-        u, iterations, residual_norm = run_algorithm(
+        u, iterations, residual_norm = preconditioned_richardson(
             domain, source, max_iterations=10000
         )  # Field u and state object with information about the run
         end = time() - start

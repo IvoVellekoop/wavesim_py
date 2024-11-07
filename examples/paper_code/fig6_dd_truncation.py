@@ -12,7 +12,7 @@ sys.path.append(".")
 sys.path.append("..")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
-from wavesim.iteration import run_algorithm  # to run the wavesim iteration
+from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
 from wavesim.utilities import add_absorbing_boundaries, normalize
 from tests import relative_error
 from __init__ import random_refractive_index, construct_source
@@ -80,7 +80,7 @@ else:
 
     start_ref = time()
     # Field u and state object with information about the run
-    u_ref, iterations_ref, residual_norm_ref = run_algorithm(domain_ref, source, max_iterations=10000)
+    u_ref, iterations_ref, residual_norm_ref = preconditioned_richardson(domain_ref, source, max_iterations=10000)
     sim_time_ref = time() - start_ref
     print(f"\nTime {sim_time_ref:2.2f} s; Iterations {iterations_ref}; Residual norm {residual_norm_ref:.3e}")
     # crop the field to the region of interest
@@ -108,7 +108,7 @@ else:
         )
 
         start_n = time()
-        u_n, iterations_n, residual_norm_n = run_algorithm(domain_n, source, max_iterations=10000)
+        u_n, iterations_n, residual_norm_n = preconditioned_richardson(domain_n, source, max_iterations=10000)
         sim_time_n = time() - start_n
         print(f"\nTime {sim_time_n:2.2f} s; Iterations {iterations_n}; Residual norm {residual_norm_n:.3e}")
         # crop the field to the region of interest

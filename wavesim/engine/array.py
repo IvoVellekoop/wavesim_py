@@ -188,14 +188,90 @@ class Factory:
 # matmul = Dispatcher("matmul")  # (matrix: Array, x: Array, axis: int, out: Array):
 # scale = Dispatcher("scale")  # (alpha: scalar, a: Array, offset: scalar, out: Array):
 # inner_product = Dispatcher("inner_product")  # (a: NumpyArray, b: NumpyArray) -> complex:
-# copy = Dispatcher("copy")
 # lerp = Dispatcher("lerp")
+# copy = Dispatcher("copy")
 # add = Dispatcher("add", symmetry=((1, 0, 2),))
 # subtract = Dispatcher("subtract")
 #
 
 
-## Functions that have a default implementation in terms of other functions
+# region Scalar implementations (should be the first in the list)
+@dispatch
+def mix(alpha: scalar, a: scalar, beta: scalar, b: scalar, /, *, out: Array):
+    """Computes out = α·a + β·b"""
+    copy(alpha * a + beta * b, out=out)
+
+
+@dispatch
+def multiply(a: scalar, b: scalar, /, *, out: Array):
+    """Computes out = a*b"""
+    copy(a * b, out=out)
+
+
+@dispatch
+def divide(a: scalar, b: scalar, /, *, out: Array):
+    """Computes out = a/b"""
+    copy(a / b, out=out)
+
+
+@dispatch
+def scale(alpha: scalar, a: scalar, offset: scalar, /, *, out: Array):
+    """Computes out = α·a + offset"""
+    copy(alpha * a + offset, out=out)
+
+
+@dispatch
+def inner_product(a: scalar, b: scalar, /) -> complex:
+    return np.conj(a) * b
+
+
+@dispatch
+def lerp(
+    a: scalar,
+    b: scalar,
+    weight: scalar,
+    /,
+    *,
+    out: Array,
+):
+    """Computes out = a*weight + b * (1-weight)"""
+    copy(a * weight + b * (1 - weight), out=out)
+
+
+# endregion
+
+
+# region Functions that have a default implementation in terms of other functions
+@dispatch
+def lerp(a: Array | scalar, b: Array | scalar, weight: scalar, /, *, out: Array):
+    """Computes a * weight + b * (1-weight) = a + weight * (b-a)
+
+    Default implementation just calls mix(weight, a, 1.0-weight, b, out=out)
+    There probably is no need to override this ever.
+    """
+    mix(weight, a, 1.0 - weight, b, out=out)
+
+
+@dispatch
+def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
+    """Computes a + b
+
+    Default implementation just calls mix(1.0, a, 1.0, b, out=out)
+    There probably is no need to override this ever.
+    """
+    mix(1.0, a, 1.0, b, out=out)
+
+
+@dispatch
+def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
+    """Computes a - b
+
+    This is a convenience function for mix(1.0, a, -1.0, b, out=out)
+    There probably is no need to override this ever.
+    """
+    mix(1.0, a, -1.0, b, out=out)
+
+
 @dispatch
 def copy(value: Array, /, *, out: Array):
     """Copies data from one array to the other
@@ -213,59 +289,21 @@ def copy(value: int, /, *, out: Array):
     copy(float(value), out=out)
 
 
+# endregion
+
+
+# region Functions that should be implemented by the backend
 @dispatch
-def add(a: Array, b: Array, /, *, out: Array):
-    """Computes a + b
-
-    Default implementation just calls mix(1.0, a, 1.0, b, out=out)
-    There probably is no need to override this ever.
-    """
-    mix(1.0, a, 1.0, b, out=out)
-
-
-@dispatch
-def subtract(a: Array, b: Array, /, *, out: Array):
-    """Computes a - b
-
-    This is a convenience function for mix(1.0, a, -1.0, b, out=out)
-    There probably is no need to override this ever.
-    """
-    mix(1.0, a, -1.0, b, out=out)
-
-
-## Implementations for scalars
-
-
-@dispatch
-def mix(alpha: scalar, a: scalar, beta: scalar, b: scalar, /, *, out: Array):
-    """Computes out = α·a + β·b"""
-    copy(alpha * a + beta * b, out=out)
-
-
-@dispatch
-def mix(alpha: scalar, a: Array, beta: scalar, b: Array, /, *, out: Array):
+def mix(alpha: scalar, a: Array | scalar, beta: scalar, b: Array | scalar, /, *, out: Array):
     """Computes out = α·a + β·b"""
     raise NotImplementedError(f"mix not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
 
 
 @dispatch
 def lerp(
-    a: scalar,
-    b: scalar,
-    weight: scalar,
-    /,
-    *,
-    out: Array,
-):
-    """Computes out = a*weight + b * (1-weight)"""
-    copy(a * weight + b * (1 - weight), out=out)
-
-
-@dispatch
-def lerp(
-    a: Array,
-    b: Array,
-    weight: Array,
+    a: Array | scalar,
+    b: Array | scalar,
+    weight: Array | scalar,
     /,
     *,
     out: Array,
@@ -275,43 +313,15 @@ def lerp(
 
 
 @dispatch
-def lerp(a: Array | scalar, b: Array | scalar, weight: scalar, /, *, out: Array):
-    """Computes a * weight + b * (1-weight) = a + weight * (b-a)
-
-    Default implementation just calls mix(weight, a, 1.0-weight, b, out=out)
-    There probably is no need to override this ever.
-    """
-    mix(weight, a, 1.0 - weight, b, out=out)
-
-
-@dispatch
-def multiply(a: scalar, b: scalar, /, *, out: Array):
-    """Computes out = a*b"""
-    copy(a * b, out=out)
-
-
-@dispatch
-def multiply(a: Array, b: Array, /, *, out: Array):
+def multiply(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     """Computes out = a*b"""
     raise NotImplementedError(f"multiply not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
 
 
 @dispatch
-def divide(a: scalar, b: scalar, /, *, out: Array):
-    """Computes out = a/b"""
-    copy(a / b, out=out)
-
-
-@dispatch
-def divide(a: Array, b: Array, /, *, out: Array):
+def divide(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     """Computes out = a/b"""
     raise NotImplementedError(f"divide not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
-
-
-@dispatch
-def scale(alpha: scalar, a: scalar, offset: scalar, /, *, out: Array):
-    """Computes out = α·a + offset"""
-    copy(alpha * a + offset, out=out)
 
 
 @dispatch
@@ -321,12 +331,7 @@ def scale(alpha: scalar, a: Array, offset: scalar, /, *, out: Array):
 
 
 @dispatch
-def inner_product(a: scalar, b: scalar, /) -> complex:
-    return np.conj(a) * b
-
-
-@dispatch
-def inner_product(a: Array, b: Array, /) -> complex:
+def inner_product(a: Array | scalar, b: Array | scalar, /) -> complex:
     raise NotImplementedError(f"inner_product not implemented for arrays of type {type(a)}, {type(b)}")
 
 
@@ -345,6 +350,9 @@ def fft(x: Array, /, *, axes: tuple[int, ...], out: Array):
 def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):
     """Perform an in-place inverse FFT along the specified axis"""
     raise NotImplementedError(f"ifft not implemented for {type(x)}")
+
+
+# endregion
 
 
 def new_like(x: Array, data, **kwargs) -> Array:

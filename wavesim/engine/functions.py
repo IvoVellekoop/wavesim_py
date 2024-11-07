@@ -32,6 +32,9 @@ def convolve(x: Array, kernel: Array, *, out: Array):
     """
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
+    if not x.is_full:
+        copy(x, out=out)
+        x = out
     axes = tuple(range(x.ndim))
     fft(x, axes=axes, out=out)
     multiply(out, kernel, out=out)
@@ -41,6 +44,9 @@ def convolve(x: Array, kernel: Array, *, out: Array):
 def deconvolve(x: Array, kernel: Array, *, out: Array):
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
+    if not x.is_full:
+        copy(x, out=out)
+        x = out
     axes = tuple(range(x.ndim))
     fft(x, axes=axes, out=out)
     divide(out, kernel, out=out)

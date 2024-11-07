@@ -39,8 +39,9 @@ class BlockArray(Array):
         In case 3, the boundaries are used to check if the blocks are correctly aligned.
 
         Args:
-            data: data to fill the BlockArray with. Can be another Array (which will be split into blocks, where each block is a view on the original array)
-             or raw data in the form of an np.ndarray, scalar, or None (indicating the array will not be initialized)
+            data: data to fill the BlockArray with. Can be another Array (which will be split into blocks,
+             where each block is a view on the original array)
+             or raw data in the form of a np.ndarray, scalar, or None (indicating the array will not be initialized)
             boundaries: list of tuples with the internal boundaries of the blocks along each dimension.
                 The boundaries do not include the start (0) and end (shape) of the array.
                 If `data` is a pre-split array, the boundaries are ignored.
@@ -77,7 +78,8 @@ class BlockArray(Array):
     def transpose(
         self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> Array:
-        # return a new array with each contained block transposed. The block and position array themselves are not transposed
+        # return a new array with each contained block transposed.
+        # The block and position array themselves are not transposed
         from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
 
         blocks = np.expand_dims(self.blocks.copy().transpose(from_axes), new_axes)
@@ -120,10 +122,11 @@ class BlockArray(Array):
         return new_like(self, blocks, boundaries=None)
 
     @staticmethod
-    def _verify_pre_split_data(blocks: np.ndarray) -> tuple[Sequence[Sequence[int]], shape_like, np.dtype]:
+    def _verify_pre_split_data(blocks: np.ndarray) -> tuple[tuple[tuple[int, ...], ...], tuple[int, ...], np.dtype]:
         """Computes boundaries and shape for the pre-split array.
 
         Also verifies that all blocks have the same dimensionality, data type, and that all blocks form a regular grid
+        Returns internal boundaries, shape and dtype
         """
         ndim = blocks.ndim
         dtype = blocks.flat[0].dtype
@@ -150,9 +153,9 @@ class BlockArray(Array):
                 raise ValueError("Block shapes are not aligned with the boundaries")
 
             shape_along_dim = shapes[*((0,) * d + (slice(None),) + (0,) * (ndim - d - 1)), d]
-            boundaries.append(np.cumsum(shape_along_dim))
+            boundaries.append(tuple(int(b) for b in np.cumsum(shape_along_dim)))
 
-        return tuple(tuple(b[:-1]) for b in boundaries), tuple(b[-1] for b in boundaries), dtype
+        return tuple(b[:-1] for b in boundaries), tuple(b[-1] for b in boundaries), dtype
 
     @staticmethod
     def _partition(data: Array, boundaries: Sequence[Sequence[int]]) -> np.ndarray:
@@ -234,7 +237,8 @@ def copy(value: Number, /, *, out: BlockArray):
 def blocked(args: tuple[Array, ...]) -> tuple[slice, ...]:
     """An iterator for block-wise iteration over a set of BlockArrays.
 
-    The blocks are defined such that they are all within one subblock for all arrays, i. e. the slices do not cross a subblock boundary for any of the input arrays
+    The blocks are defined such that they are all within one subblock for all arrays,
+    i.e. the slices do not cross a subblock boundary for any of the input arrays
     """
     arrays = [a for a in args if isinstance(a, BlockArray)]
     ndim = len(arrays[0].boundaries)

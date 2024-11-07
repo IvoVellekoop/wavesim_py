@@ -7,7 +7,7 @@ from wavesim.engine import Array, scale, inner_product, copy, add, SparseArray, 
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.utilities import add_absorbing_boundaries
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
-from tests import domain_operator, relative_error, analytical_solution
+from tests import domain_operator, analytical_solution
 from . import random_vector, all_close, random_permittivity
 
 """Tests to compare the result of Wavesim to analytical results"""
@@ -70,7 +70,7 @@ def test_no_propagation():
     assert all_close(x_wavesim, x)
 
 
-def callback_1d(domain, iteration, x, tmp, residual_norm, max_iterations, threshold):
+def callback_1d(domain, iteration, x, /, *, residual_norm, max_iterations, threshold, **kwargs):
     """Callback function for the preconditioned Richardson iteration
 
     Generates the following plots:
@@ -79,7 +79,7 @@ def callback_1d(domain, iteration, x, tmp, residual_norm, max_iterations, thresh
     """
     if iteration == 0:
         plt.figure()
-        plt.subplot(1, 2, 1)
+        plt.subplot(2, 2, 1)
         B = domain._Bscat.gather().squeeze()
         c = domain.coordinates(0).squeeze()
         plt.plot(c, B.real, label="Re(B)")
@@ -89,12 +89,12 @@ def callback_1d(domain, iteration, x, tmp, residual_norm, max_iterations, thresh
     if iteration % 20 == 0 or iteration == -1:
         xg = x.gather().squeeze()
         c = domain.coordinates(0).squeeze()
-        plt.subplot(1, 2, 2)
+        plt.subplot(2, 2, 2)
         plt.cla()
         plt.plot(c, xg.real, label="Re(x)")
         plt.plot(c, xg.imag, label="Im(x)")
         plt.legend()
-        plt.title(f"Iteration {iteration}, residual norm {residual_norm:.2e}")
+        plt.title(f"Iteration {iteration} ({max_iterations}), residual norm {residual_norm:.2e} ({threshold:.2e})")
         plt.draw()
         plt.pause(0.001)
 
@@ -167,7 +167,7 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
         permittivity = partition(permittivity, n_domains)
     domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
 
-    u_computed = preconditioned_richardson(domain, source, max_iterations=500, callback=None)[0].squeeze()
+    u_computed = preconditioned_richardson(domain, source, max_iterations=500, callback=callback_1d)[0].squeeze()
 
     c = domain.coordinates(0).squeeze()
     c = c - c[source_pos[0]]

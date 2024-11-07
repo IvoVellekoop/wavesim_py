@@ -186,15 +186,3 @@ def clone(x: Array) -> Array:
     out = empty_like(x)
     copy(x, out=out)
     return out
-
-
-def sparse(arrays, positions):
-    if isinstance(arrays, Array):
-        arrays = (arrays,)
-        positions = (positions,)
-    lpad = positions[0]
-    rpad = np.asarray(arrays[0].shape) - positions[0] - arrays[0].shape
-    s1 = pad(arrays[0], zip(lpad, rpad))
-    s2 = sparse(arrays[1:], positions[1:])
-    add(s1, s2, out=s2)
-    return s2

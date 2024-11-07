@@ -1,5 +1,5 @@
 import inspect
-from typing import Callable
+from typing import Callable, Optional
 from types import UnionType
 
 
@@ -76,7 +76,7 @@ class _Dispatcher:
                 Second definition {def2.co_filename}:{def2.co_firstlineno}."""
             )
 
-    def _register(self, arguments: list, func: Callable) -> Callable | None:
+    def _register(self, arguments: list, func: Callable) -> Optional[Callable]:
         """Recursively register a function taking into account union types
         If at least one variant of the function was newly registered, return None
         Otherwise, return (one of) the function(s) that was already registered
@@ -196,4 +196,4 @@ _dispatchers = {}
 
 
 def _line(f: Callable) -> str:
-    return f"{f.__code__.co_filename}:{f.__code__.co_firstlineno}"
+    return f"{f.__code__.co_filename}:{f.__code__.co_firstlineno}"  # noqa

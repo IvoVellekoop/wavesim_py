@@ -1,4 +1,4 @@
-from typing import Callable
+from typing import Callable, Optional
 
 from wavesim.engine.array import Array, mix, scale, inner_product, subtract
 from .domain import Domain
@@ -13,7 +13,7 @@ def preconditioned_richardson(
     max_iterations: int = 1000,
     threshold: float = 1.0e-6,
     full_residuals: bool = False,
-    callback: Callable | None = None,
+    callback: Optional[Callable] = None,
     **kwargs,
 ):
     """
@@ -25,8 +25,10 @@ def preconditioned_richardson(
         alpha (float): relaxation parameter for the Richardson iteration
         max_iterations (int): maximum number of iterations
         threshold (float): threshold for the residual norm
-        full_residuals (bool): when True, returns list of residuals for all iterations. Otherwise, returns final residual
-        callback (Callable): callback function that is called after each iteration. The callback function should accept the following arguments:
+        full_residuals (bool): when True, returns list of residuals for all iterations.
+            Otherwise, returns final residual
+        callback (Callable): callback function that is called after each iteration.
+            The callback function should accept the following arguments:
             - The domain
             - The iteration number. At the end of the iteration, will be called with -1
             - The current field
@@ -44,6 +46,12 @@ def preconditioned_richardson(
     # Reset the field u to zero
     x = domain.allocate(0.0)
     tmp = domain.allocate()
+    callback_kwargs = dict(
+        kwargs,
+        tmp=tmp,
+        max_iterations=max_iterations,
+        threshold=threshold,
+    )
 
     # compute initial residual norm (with preconditioned source) for normalization
     preconditioner(domain, source, out=tmp)  # tmp = B(L+1)⁻¹y
@@ -62,32 +70,14 @@ def preconditioned_richardson(
 
         # callback
         if callback:
-            callback(
-                domain,
-                i,
-                x,
-                tmp=tmp,
-                residual_norm=residual_norm,
-                max_iterations=max_iterations,
-                threshold=threshold,
-                **kwargs,
-            )
+            callback(domain, i, x, residual_norm=residual_norm, **callback_kwargs)
 
         residuals.append(residual_norm) if full_residuals else None
         if residual_norm < threshold:
             break
 
     if callback:
-        callback(
-            domain,
-            -1,
-            x,
-            tmp=tmp,
-            residual_norm=residual_norm,
-            max_iterations=max_iterations,
-            threshold=threshold,
-            **kwargs,
-        )
+        callback(domain, -1, x, residual_norm=residual_norm, **callback_kwargs)
 
     # return u and u_iter cropped to roi, residual arrays, and state object with information on run
     return x.gather(), (i + 1), residuals if full_residuals else residual_norm

@@ -21,7 +21,6 @@ class Domain(metaclass=ABCMeta):
         *,
         pixel_size: float,
         shape: shape_like,
-        dtype=np.dtype,
         engine: Factory,
         periodic: tuple[bool, bool, bool],
     ):

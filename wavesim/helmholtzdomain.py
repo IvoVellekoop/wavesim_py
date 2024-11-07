@@ -5,7 +5,6 @@ from .domain import Domain
 from wavesim.engine import (
     Array,
     fft,
-    ifft,
     scale,
     dispatch,
     convolve,
@@ -13,15 +12,12 @@ from wavesim.engine import (
     multiply,
     ConstantArray,
     BlockArray,
-    empty_like,
     mix,
     new_like,
     zeros_like,
     add,
     divide,
-    as_complex,
     as_type,
-    NumpyArray,
 )
 
 
@@ -88,7 +84,6 @@ class HelmholtzDomain(Domain):
         super().__init__(
             pixel_size=pixel_size,
             shape=permittivity.shape,
-            dtype=permittivity.dtype,
             periodic=periodic,
             engine=permittivity.factory(),
         )

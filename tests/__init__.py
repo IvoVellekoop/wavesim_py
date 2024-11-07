@@ -1,3 +1,5 @@
+from typing import Sequence
+
 import numpy as np
 from scipy.special import exp1
 
@@ -151,24 +153,27 @@ def relative_error(e, e_true):
     return np.nanmean(np.abs(e - e_true) ** 2) / np.nanmean(np.abs(e_true) ** 2)
 
 
-def analytical_solution(n_size0, pixel_size, wavelength=None):
-    """Compute analytic solution for 1D case"""
-    x = np.arange(0, n_size0 * pixel_size, pixel_size, dtype=np.float32)
-    x = np.pad(x, (n_size0, n_size0), mode="constant", constant_values=np.nan)
-    h = pixel_size
-    # wavenumber (k)
-    if wavelength is None:
-        k = 1.0 * 2.0 * np.pi * pixel_size
-    else:
-        k = 1.0 * 2.0 * np.pi / wavelength
+def analytical_solution(x: Sequence[float], wavelength: float):
+    """Compute analytic solution for 1D propagation in a homogeneous medium with refractive index 1
+
+    The source is a sinc function centered at x=0
+
+    Args:
+        x: 1D array of positions to compute the solution at. Must be equally spaced and increasing
+        wavelength: Wavelength
+    """
+    x = np.abs(np.asarray(x))
+    h = np.abs(x[1] - x[0])  # pixel_size
+    k = 2.0 * np.pi / wavelength
     phi = k * x
+
     u_theory = 1.0j * h / (2 * k) * np.exp(1.0j * phi) - h / (4 * np.pi * k) * (  # propagating plane wave
         np.exp(1.0j * phi) * (exp1(1.0j * (k - np.pi / h) * x) - exp1(1.0j * (k + np.pi / h) * x))
         - np.exp(-1.0j * phi) * (-exp1(-1.0j * (k - np.pi / h) * x) + exp1(-1.0j * (k + np.pi / h) * x))
     )
     small = np.abs(k * x) < 1.0e-10  # special case for values close to 0
     u_theory[small] = 1.0j * h / (2 * k) * (1 + 2j * np.arctanh(h * k / np.pi) / np.pi)  # exact value at 0.
-    return u_theory[n_size0:-n_size0]
+    return u_theory
 
 
 def create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index, center=None):

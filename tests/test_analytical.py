@@ -80,7 +80,7 @@ def callback_1d(domain, iteration, x, /, *, residual_norm, max_iterations, thres
     if iteration == 0:
         plt.figure()
         plt.subplot(2, 2, 1)
-        B = domain._Bscat.gather().squeeze()
+        B = domain.B_scat.gather().squeeze()
         c = domain.coordinates(0).squeeze()
         plt.plot(c, B.real, label="Re(B)")
         plt.plot(c, B.imag, label="Im(B)")

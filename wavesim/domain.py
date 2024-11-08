@@ -1,4 +1,5 @@
 from abc import ABCMeta, abstractmethod
+from typing import Iterable
 
 import numpy as np
 
@@ -22,14 +23,18 @@ class Domain(metaclass=ABCMeta):
         pixel_size: float,
         shape: shape_like,
         engine: Factory,
-        periodic: tuple[bool, bool, bool],
+        periodic: Iterable[bool],
     ):
-        self.pixel_size = pixel_size
-        self.scale = None
+        self.pixel_size = float(pixel_size)
+        self.scale = 0.0
         self.shift = None
-        self.shape = shape
+        self.shape = tuple(shape)
         self._engine = engine
-        self.periodic = periodic
+        self.periodic = tuple(periodic)
+
+    @property
+    def ndim(self) -> int:
+        return len(self.shape)
 
     def allocate(self, data: array_like | None = None, **kwargs) -> Array:
         return self._engine.new(data, **kwargs)

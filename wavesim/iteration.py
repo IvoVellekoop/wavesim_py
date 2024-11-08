@@ -90,10 +90,10 @@ def preconditioned_iteration(
 
     Args:
         domain: Domain object
-        x: slot holding input x. This slot will be overwritten!
+        x: input vector. *This array will be overwritten!*
         out: output slot that will receive the result, may be equal to x
         source: slot holding the source term
-        tmp: slot for temporary storage. Cannot be equal to x, may be equal to slot_out
+        tmp: slot for temporary storage, will be overwritten. Cannot be equal to x, may be equal to slot_out
         alpha: relaxation parameter for the Richardson iteration
         compute_norm2: when True, returns the squared norm of the residual. Otherwise, returns 0.0
 

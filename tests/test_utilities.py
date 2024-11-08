@@ -50,7 +50,7 @@ def test_edges():
         d = dd // 2
         w = widths[d][dd % 2]
         slices = [slice(None)] * x.ndim
-        slices[d] = slice(-w, None) if dd % 2 else slice(None, w)
+        slices[d] = (slice(-w, None) if w != 0 else slice(-1, -1)) if dd % 2 else slice(None, w)
         shape = [5, 4, 6]
         shape[d] = w
         assert e.shape == tuple(shape)

@@ -176,8 +176,8 @@ def edges(x: Array, widths: boundary_spec) -> tuple[Array, ...]:
         tuple of views of the edges of the array
     """
     widths = np.full(shape=(x.ndim, 2), fill_value=widths) if np.isscalar(widths) else np.asarray(widths)
-    left = [x[ax_(d)[: widths[d, 0]]] for d in range(len(widths))]
-    right = [x[ax_(d)[-widths[d, 1] :]] for d in range(len(widths))]
+    left = [x[ax_(d)[:w]] for d, w in enumerate(widths[:, 0])]
+    right = [x[ax_(d)[-w:]] if w != 0 else x[ax_(d)[-1:-1]] for d, w in enumerate(widths[:, 1])]
     return sum(zip(left, right), ())
 
 

@@ -267,7 +267,7 @@ def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
             if a.shape[d] != 1:  # the end of the array is a split point if the axis is not of length 1 (broadcast)
                 p.add(a.shape[d])
         if len(p) == 1:  # no split points or end points found, this means all axes are broadcast (all length 1)
-            p.add(np.max([a.shape[d] for a in args]))
+            p.add(np.max([a.shape[d] for a in args if isinstance(a, Array)]))
         positions.append(tuple(sorted(p)))
 
     # iterate over all subblocks, return respective slices for each input

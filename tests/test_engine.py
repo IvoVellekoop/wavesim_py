@@ -28,6 +28,7 @@ from wavesim.engine import (
     deconvolve,
     partition,
     clone,
+    ConstantArray,
 )
 from . import all_close
 
@@ -55,7 +56,8 @@ def vector_generator(
         return a1, a2  # , a3
 
     s1 = SparseArray.point(value=1.0, at=(0,) * len(shape), shape=shape)
-    return a1, a2, s1
+    c1 = ConstantArray(2.0, shape=shape)
+    return a1, a2, s1, c1
 
 
 def unpack(input: Iterable[Array]):
@@ -415,8 +417,8 @@ def test_broadcast(input):
         y_boundaries = ay.boundaries[0] if isinstance(ay, BlockArray) else ()
         az = empty_like(ax, shape=(30, 30), boundaries=(x_boundaries, y_boundaries))
         az2 = empty_like(ax, shape=(30, 30), boundaries=(x_boundaries, y_boundaries))
-    elif isinstance(ax, SparseArray):
-        return  # empty_like not implemented for SparseArray
+    elif not ax.is_full:
+        return  # empty_like not implemented for SparseArray or ConstArray
     else:
         az = empty_like(ax, shape=(30, 30))
         az2 = empty_like(ax, shape=(30, 30))

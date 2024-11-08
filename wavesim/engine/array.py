@@ -1,3 +1,4 @@
+import math
 from abc import ABC, abstractmethod
 from typing import Sequence, Iterable
 
@@ -67,7 +68,7 @@ class Array(ABC):
     @property
     def size(self):
         """Total number of elements"""
-        return np.prod(self.shape)
+        return math.prod(self.shape)
 
     @abstractmethod
     def _slice(self, slices: tuple[slice, ...]) -> "Array":

@@ -1,3 +1,4 @@
+import math
 from typing import Sequence
 from numba import njit
 
@@ -118,7 +119,7 @@ def matmul(matrix: NumpyArray, x: NumpyArray, axis: int, /, *, out: NumpyArray):
     # create a view of both input and output, where the axis over which we don't multiply are
     # squashed to one axis before 'axis', and one axis after 'axis'
     d_in = x.d
-    d_shape = np.prod(d_in.shape[:axis]), -1, np.prod(d_in.shape[axis + 1 :])
+    d_shape = math.prod(d_in.shape[:axis]), -1, math.prod(d_in.shape[axis + 1 :])
     d_in = d_in.reshape(d_shape)
     d_out = out.d.reshape(d_shape)
     np.einsum("ba,cad->cbd", matrix.d, d_in, out=d_out)

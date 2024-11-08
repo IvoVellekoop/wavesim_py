@@ -43,6 +43,8 @@ def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, 
     except ValueError:
         print(f"Shapes do not match: {a.shape} != {b.shape}")
         return False
+    if a.size == 0 and b.size == 0:
+        return True
 
     # compute the size of a single ULP
     ab_max = np.maximum(np.abs(a), np.abs(b))  # max |a|, |b| for each element

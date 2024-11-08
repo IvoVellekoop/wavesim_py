@@ -44,14 +44,17 @@ def test_partition_with_invalid_input(n_domains: shape_like):
 
 def test_edges():
     x = random_vector((5, 4, 6))
-    widths = ((1, 1), (2, 2), (2, 3))
+    widths = ((1, 1), (0, 0), (2, 3))
     edges_ = edges(x, widths)
-    for d, width in enumerate(widths):
+    for dd, e in enumerate(edges_):
+        d = dd // 2
+        w = widths[d][dd % 2]
         slices = [slice(None)] * x.ndim
-        slices[d] = slice(None, width[0])
-        assert all_close(edges_[2 * d], x[slices])
-        slices[d] = slice(-width[1], None)
-        assert all_close(edges_[2 * d + 1], x[slices])
+        slices[d] = slice(-w, None) if dd % 2 else slice(None, w)
+        shape = [5, 4, 6]
+        shape[d] = w
+        assert e.shape == tuple(shape)
+        assert all_close(e, x[slices])
 
 
 def test_pad():

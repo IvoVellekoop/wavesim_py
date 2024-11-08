@@ -1,4 +1,3 @@
-from numbers import Number
 from typing import Sequence, Iterable
 import numpy as np
 from numpy.typing import NDArray
@@ -28,7 +27,7 @@ class BlockArray(Array):
         engine=NumpyArray,
         **kwargs,
     ):
-        """Constructs a new Blockarray.
+        """Constructs a new BlockArray.
 
         There are three ways to construct a BlockArray:
         1. From raw data: data is a numpy array, scalar, or None.
@@ -179,42 +178,57 @@ class BlockArray(Array):
 
 
 @dispatch
-def mix(alpha: scalar, a: BlockArray | Array, beta: scalar, b: BlockArray | Array, /, *, out: BlockArray | Array):
+def mix(
+    alpha: scalar,
+    a: BlockArray | Array | scalar,
+    beta: scalar,
+    b: BlockArray | Array | scalar,
+    /,
+    *,
+    out: BlockArray | Array,
+):
     """Computes out->α·a + β·b."""
-    for slices in blocked((a, b, out)):
-        mix(alpha, a[slices], beta, b[slices], out=out[slices])
+    for a_, b_, out_ in blocked((a, b, out)):
+        mix(alpha, a_, beta, b_, out=out_)
 
 
 @dispatch
-def lerp(a: BlockArray | Array, b: BlockArray | Array, weight: BlockArray | Array, /, *, out: BlockArray | Array):
-    """Computes out->α·a + β·b."""
-    for slices in blocked((a, b, weight, out)):
-        lerp(a[slices], b[slices], weight[slices], out=out[slices])
+def lerp(
+    a: BlockArray | Array | scalar,
+    b: BlockArray | Array,
+    weight: BlockArray | Array | scalar,
+    /,
+    *,
+    out: BlockArray | Array,
+):
+    """Computes out = (1-weight)·a + weight·b = a + weight · (b-a)"""
+    for a_, b_, w_, out_ in blocked((a, b, weight, out)):
+        lerp(a_, b_, w_, out=out_)
 
 
 @dispatch
-def multiply(a: BlockArray | Array, b: BlockArray | Array, /, *, out: BlockArray | Array):
-    for slices in blocked((a, b, out)):
-        multiply(a[slices], b[slices], out=out[slices])
+def multiply(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar, /, *, out: BlockArray | Array):
+    for a_, b_, out_ in blocked((a, b, out)):
+        multiply(a_, b_, out=out_)
 
 
 @dispatch
-def divide(a: BlockArray | Array, b: BlockArray | Array, /, *, out: BlockArray | Array):
-    for slices in blocked((a, b, out)):
-        divide(a[slices], b[slices], out=out[slices])
+def divide(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar, /, *, out: BlockArray | Array):
+    for a_, b_, out_ in blocked((a, b, out)):
+        divide(a_, b_, out=out_)
 
 
 @dispatch
-def scale(alpha: scalar, a: BlockArray | Array, offset: scalar, /, *, out: BlockArray | Array):
-    for slices in blocked((a, out)):
-        scale(alpha, a[slices], offset, out=out[slices])
+def scale(alpha: scalar, a: BlockArray | Array | scalar, offset: scalar, /, *, out: BlockArray | Array):
+    for a_, out_ in blocked((a, out)):
+        scale(alpha, a_, offset, out=out_)
 
 
 @dispatch
-def inner_product(a: BlockArray | Array, b: BlockArray | Array, /) -> complex:
+def inner_product(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar, /) -> complex:
     inner = 0.0
-    for slices in blocked((a, b)):
-        inner += inner_product(a[slices], b[slices])
+    for a_, b_ in blocked((a, b)):
+        inner += inner_product(a_, b_)
 
     # todo: optimize for a==b
     return inner.real if a is b else inner  # remove small imaginary part if present
@@ -223,18 +237,19 @@ def inner_product(a: BlockArray | Array, b: BlockArray | Array, /) -> complex:
 @dispatch
 def copy(value: np.ndarray, /, *, out: BlockArray):
     """Copies data from a numpy array into this Array."""
-    for slices in blocked((out,)):
-        copy(value[slices], out=out[slices])
+    value = BlockArray(NumpyArray(value, copy=False), boundaries=out.boundaries)
+    for value_, out_ in blocked((value, out)):
+        copy(value_, out=out_)
 
 
 @dispatch
-def copy(value: Number, /, *, out: BlockArray):
+def copy(value: scalar, /, *, out: BlockArray):
     """Copies data from a numpy array into this Array."""
-    for slices in blocked((out,)):
-        copy(value, out=out[slices])
+    for (out_,) in blocked((out,)):
+        copy(value, out=out_)
 
 
-def blocked(args: tuple[Array, ...]) -> tuple[slice, ...]:
+def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
     """An iterator for block-wise iteration over a set of BlockArrays.
 
     The blocks are defined such that they are all within one subblock for all arrays,
@@ -255,11 +270,11 @@ def blocked(args: tuple[Array, ...]) -> tuple[slice, ...]:
             p.add(np.max([a.shape[d] for a in args]))
         positions.append(tuple(sorted(p)))
 
-    # iterate over all subblocks, return a slice for each subblock
+    # iterate over all subblocks, return respective slices for each input
     subblock_count = tuple(len(p) - 1 for p in positions)
     for subblock_index in np.ndindex(subblock_count):
         slices = pos_to_slices(
             [positions[d][subblock_index[d]] for d in range(ndim)],
             [positions[d][subblock_index[d] + 1] for d in range(ndim)],
         )
-        yield slices
+        yield tuple(a[slices] if isinstance(a, Array) else a for a in args)

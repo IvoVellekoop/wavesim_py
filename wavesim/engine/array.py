@@ -234,8 +234,8 @@ def lerp(
     *,
     out: Array,
 ):
-    """Computes out = a*weight + b * (1-weight)"""
-    copy(a * weight + b * (1 - weight), out=out)
+    """Computes out = (1-weight)·a + weight·b = a + weight · (b-a)"""
+    copy(a + weight * (b - a), out=out)
 
 
 # endregion
@@ -244,12 +244,11 @@ def lerp(
 # region Functions that have a default implementation in terms of other functions
 @dispatch
 def lerp(a: Array | scalar, b: Array | scalar, weight: scalar, /, *, out: Array):
-    """Computes a * weight + b * (1-weight) = a + weight * (b-a)
+    """Computes out = (1-weight)·a + weight·b = a + weight · (b-a)
 
-    Default implementation just calls mix(weight, a, 1.0-weight, b, out=out)
-    There probably is no need to override this ever.
+    Default implementation in case weight is a scalar.
     """
-    mix(weight, a, 1.0 - weight, b, out=out)
+    mix(1.0 - weight, a, weight, b, out=out)
 
 
 @dispatch
@@ -308,7 +307,7 @@ def lerp(
     *,
     out: Array,
 ):
-    """Computes out = a*weight + b * (1-weight)"""
+    """Computes out = (1-weight)·a + weight·b = a + weight · (b-a)"""
     raise NotImplementedError(f"lerp not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
 
 

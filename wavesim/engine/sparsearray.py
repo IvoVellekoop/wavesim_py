@@ -59,7 +59,7 @@ class SparseArray(Array):
 
         shape = [s.stop - s.start for s in slices]
         if len(data) == 0:
-            return ConstantArray(0, shape=shape)
+            return ConstantArray(0.0, shape=shape)
         return SparseArray(data, at=at, shape=shape)
 
     def transpose(

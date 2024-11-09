@@ -250,7 +250,7 @@ def copy(value: scalar, /, *, out: BlockArray):
 
 
 @dispatch
-def fft(x: BlockArray | Array, /, *, axes: tuple[int, ...], out: BlockArray | Array):
+def fft(x: BlockArray, /, *, axes: tuple[int, ...], out: BlockArray):
     # todo: this gives a different result than fft(x, out=out) for a single block
     #    the user should be aware of this, so perhaps implicitly performing the fft
     #    over the blocks is not the best choice. Perhaps include an option when creating the BlockArray?
@@ -259,7 +259,7 @@ def fft(x: BlockArray | Array, /, *, axes: tuple[int, ...], out: BlockArray | Ar
 
 
 @dispatch
-def ifft(x: BlockArray | Array, /, *, axes: tuple[int, ...], out: BlockArray | Array):
+def ifft(x: BlockArray, /, *, axes: tuple[int, ...], out: BlockArray):
     for x_, out_ in blocked((x, out)):
         ifft(x_, axes=axes, out=out_)
 

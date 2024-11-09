@@ -296,7 +296,7 @@ def test_scale(input):
 
 @pytest.mark.parametrize("input", vectors(2), ids=ids)
 def test_convolve(input):
-    """Tests convolving two arrays"""
+    """Tests convolving and deconvolving two arrays"""
     x, ax, y, ay, _, az = unpack(input)
     if az is ay:
         with pytest.raises((ValueError, NotImplementedError)):
@@ -304,8 +304,11 @@ def test_convolve(input):
     else:
         try:
             convolve(ax, ay, out=az)
-            correct = np.fft.ifftn(np.fft.fftn(x) * y)
-            assert all_close(correct, az)
+            if not isinstance(ax, BlockArray) and not isinstance(az, BlockArray):
+                correct = np.fft.ifftn(np.fft.fftn(x) * y)
+                assert all_close(correct, az)
+            deconvolve(az, ay, out=az)
+            assert all_close(x, az)
         except NotImplementedError:
             pass
 
@@ -320,8 +323,11 @@ def test_deconvolve(input):
     else:
         try:
             deconvolve(ax, ay, out=az)
-            correct = np.fft.ifftn(np.fft.fftn(x) / y)
-            assert all_close(correct, az)
+            if not isinstance(ax, BlockArray):
+                correct = np.fft.ifftn(np.fft.fftn(x) / y)
+                assert all_close(correct, az)
+            convolve(az, ay, out=az)
+            assert all_close(x, az)
         except NotImplementedError:
             pass
 
@@ -439,8 +445,8 @@ def test_broadcast(input):
 @pytest.mark.parametrize("engine", [NumpyArray])
 def test_sparse(engine):
     # construct a sparse array
-    a1 = engine(((1, 2, 3), (4, 5, 6)))
-    a2 = engine(((1, 2),))
+    a1 = engine(((1.0, 2.0, 3.0), (4.0, 5.0, 6.0)))
+    a2 = engine(((1.0, 2.0),))
     s = SparseArray((a1, a2), at=((0, 5), (3, 5)), shape=(4, 8))
     assert len(s.data) == 2
     sg = s.gather()

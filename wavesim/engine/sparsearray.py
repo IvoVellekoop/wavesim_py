@@ -29,7 +29,8 @@ class SparseArray(Array):
         # all arrays must have the same number of dimensions and data type
         # they should also fit within the specified shape
         for a, pos in zip(self.data, self.positions):
-            if any(np.less(pos, 0)) or any(np.greater(np.add(pos, a.shape), shape)):
+            pos = np.asarray(pos)
+            if any(pos < 0) or any(pos + a.shape > shape):
                 raise ValueError(
                     f"Array of shape {a.shape} at position {pos} does not fit within the specified shape {shape}"
                 )
@@ -51,11 +52,12 @@ class SparseArray(Array):
         start, stop = slices_to_pos(slices, self.shape)
         for a, pos in zip(self.data, self.positions):
             # convert to array-relative position and crop slices to fit within the array
-            relative_start = np.maximum(np.subtract(start, pos), 0)
-            relative_stop = np.minimum(np.subtract(stop, pos), a.shape)
-            if all(np.less(relative_start, relative_stop)):
+            pos = np.asarray(pos)
+            relative_start = np.maximum(start - pos, 0)
+            relative_stop = np.minimum(stop - pos, a.shape)
+            if all(relative_start < relative_stop):
                 data.append(a[pos_to_slices(relative_start, relative_stop)])
-                at.append(tuple(np.maximum(np.subtract(pos, start), 0)))
+                at.append(tuple(np.maximum(pos - start, 0)))
 
         shape = [s.stop - s.start for s in slices]
         if len(data) == 0:

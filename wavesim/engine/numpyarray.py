@@ -30,8 +30,6 @@ class NumpyArray(Array):
             copy: if True, the data is copied into the new array. If False and the data is in the correct format, the data array is stored directly
         """
         if data is None or np.isscalar(data):
-            if data is None and dtype is None:
-                dtype = np.complex64  # default for new empty arrays
             if shape is None:
                 raise ValueError("shape must be specified when data is a scalar")
             self.d = np.empty(shape, dtype=dtype) if data is None else np.full(shape, data, dtype=dtype)

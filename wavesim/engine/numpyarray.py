@@ -113,7 +113,7 @@ def multiply(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArr
 
 
 @dispatch
-def matmul(matrix: NumpyArray, x: NumpyArray, axis: int, /, *, out: NumpyArray):
+def matmul(matrix: NumpyArray, x: NumpyArray, /, *, axis: int, out: NumpyArray):
     # create a view of both input and output, where the axis over which we don't multiply are
     # squashed to one axis before 'axis', and one axis after 'axis'
     d_in = x.d

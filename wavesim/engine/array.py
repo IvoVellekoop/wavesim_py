@@ -341,7 +341,7 @@ def inner_product(a: Array | scalar, b: Array | scalar, /) -> complex:
 
 
 @dispatch
-def matmul(matrix: Array, x: Array, axis: int, /, *, out: Array):
+def matmul(matrix: Array, x: Array, /, *, axis: int, out: Array):
     raise NotImplementedError(f"matmul not implemented for arrays of type {type(matrix)}, {type(x)}, {type(out)}")
 
 

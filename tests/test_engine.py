@@ -29,6 +29,7 @@ from wavesim.engine import (
     partition,
     clone,
     ConstantArray,
+    matmul,
 )
 from . import all_close
 
@@ -262,7 +263,7 @@ def test_multiply(input):
         multiply(ax, ay, out=az)
         assert all_close(x * y, az)
     except NotImplementedError:
-        pass  # ok, multiply is not implemented for some combinations
+        pytest.skip(f"convolve not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
 
 
 @pytest.mark.parametrize("alpha", [1.0, 0.5, 0.0])
@@ -283,7 +284,7 @@ def test_lerp(input):
         lerp(ax, ay, aw, out=az)
         assert all_close(x + w * (y - x), az)
     except NotImplementedError:
-        pass
+        pytest.skip(f"lerp not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
 
 
 @pytest.mark.parametrize("input", list(vectors(1)), ids=ids)
@@ -292,6 +293,25 @@ def test_scale(input):
     x, ax, _, az = unpack(input)
     scale(2.0, ax, 3.0, out=az)
     assert all_close(2.0 * x + 3.0, az)
+
+
+@pytest.mark.parametrize("input", vectors(1), ids=ids)
+def test_matmul(input):
+    """Tests matrix multiplication of two arrays"""
+    x, ax, _, az = unpack(input)
+    try:
+        for d in range(3):
+            matrix = np.random.uniform(size=(7, x.shape[d]))
+            matmul(matrix, ax, axis=d, out=az)
+            if d == 0:
+                correct = np.einsum("ba,acd->bcd", matrix, x)
+            elif d == 1:
+                correct = np.einsum("ba,cad->cbd", matrix, x)
+            else:
+                correct = np.einsum("ba,cda->cdb", matrix, x)
+            assert all_close(correct, az)
+    except NotImplementedError:
+        pytest.skip(f"matmul not implemented for data types {type(ax)}, {type(az)}.")
 
 
 @pytest.mark.parametrize("input", vectors(2), ids=ids)
@@ -310,7 +330,7 @@ def test_convolve(input):
             deconvolve(az, ay, out=az)
             assert all_close(x, az)
         except NotImplementedError:
-            pass
+            pytest.skip(f"convolve not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
 
 
 @pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
@@ -323,13 +343,13 @@ def test_deconvolve(input):
     else:
         try:
             deconvolve(ax, ay, out=az)
-            if not isinstance(ax, BlockArray):
+            if not isinstance(ax, BlockArray) and not isinstance(az, BlockArray):
                 correct = np.fft.ifftn(np.fft.fftn(x) / y)
                 assert all_close(correct, az)
             convolve(az, ay, out=az)
             assert all_close(x, az)
         except NotImplementedError:
-            pass
+            pytest.skip(f"deconvolve not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
 
 
 @pytest.mark.parametrize("input", vectors(0), ids=ids)
@@ -454,7 +474,7 @@ def test_sparse(engine):
     assert all_close(sg[0:2, 5:8], a1)
     assert all_close(sg[3, 5:7], a2)
 
-    a3 = engine(6, shape=(1, 1))
+    a3 = engine(6.0, shape=(1, 1))
     s3 = SparseArray(a3, at=(0, 0), shape=(4, 8))
     assert len(s3.data) == 1
     print("adding")

@@ -29,9 +29,14 @@ class Array(ABC):
     """
 
     def __init__(self, /, *, shape: shape_like, dtype: np.dtype, **kwargs):
+        if dtype not in (np.float16, np.float32, np.float64, np.complex64, np.complex128):
+            raise ValueError(f"Unsupported data type {dtype}")
         self.dtype = dtype
         self.shape = tuple(shape)
         self._kwargs = kwargs
+
+    def __repr__(self):
+        return f"{self.__class__.__name__}(shape={self.shape}, dtype=<{self.dtype}>)"
 
     def __getitem__(self, slices: indexing_type) -> "Array":
         """Return a view of the array with the specified slices.

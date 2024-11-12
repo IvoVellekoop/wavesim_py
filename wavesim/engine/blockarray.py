@@ -264,6 +264,14 @@ def ifft(x: BlockArray, /, *, axes: tuple[int, ...], out: BlockArray):
         ifft(x_, axes=axes, out=out_)
 
 
+@dispatch
+def matmul(matrix: Array, x: BlockArray, /, *, axis: int, out: BlockArray):
+    if isinstance(matrix, BlockArray) or not matrix.is_full:
+        raise NotImplementedError("Matrix must be a full array")
+    for x_, out_ in blocked((x, out)):
+        matmul(matrix, x_, axis=axis, out=out_)
+
+
 def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
     """An iterator for block-wise iteration over a set of BlockArrays.
 

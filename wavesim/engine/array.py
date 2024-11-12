@@ -314,54 +314,54 @@ def lerp(
     out: Array,
 ):
     """Computes out = (1-weight)·a + weight·b = a + weight · (b-a)"""
-    raise NotImplementedError(f"lerp not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
+    raise NotImplementedError(f"lerp not implemented for arrays of type ({type(a)}, {type(b)})->{type(out)}")
 
 
 @dispatch
 def multiply(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     """Computes out = a*b"""
-    raise NotImplementedError(f"multiply not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
+    raise NotImplementedError(f"multiply not implemented for arrays of type ({type(a)}, {type(b)})->{type(out)}")
 
 
 @dispatch
 def divide(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     """Computes out = a/b"""
-    raise NotImplementedError(f"divide not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
+    raise NotImplementedError(f"divide not implemented for arrays of type ({type(a)}, {type(b)}), {type(out)}")
 
 
 @dispatch
 def scale(alpha: scalar, a: Array, offset: scalar, /, *, out: Array):
     """Computes out = α·a + offset"""
-    raise NotImplementedError(f"scale not implemented for arrays of type {type(a)}, {type(out)}")
+    raise NotImplementedError(f"scale not implemented for arrays of type {type(a)}->{type(out)}")
 
 
 @dispatch
 def inner_product(a: Array | scalar, b: Array | scalar, /) -> complex:
-    raise NotImplementedError(f"inner_product not implemented for arrays of type {type(a)}, {type(b)}")
+    raise NotImplementedError(f"inner_product not implemented for arrays of type ({type(a)}, {type(b)})")
 
 
 @dispatch
 def matmul(matrix: Array, x: Array, /, *, axis: int, out: Array):
-    raise NotImplementedError(f"matmul not implemented for arrays of type {type(matrix)}, {type(x)}, {type(out)}")
+    raise NotImplementedError(f"matmul not implemented for arrays of type ({type(matrix)}, {type(x)})->{type(out)}")
 
 
 @dispatch
 def fft(x: Array, /, *, axes: tuple[int, ...], out: Array):
     """Perform an FFT along the specified axis"""
-    raise NotImplementedError(f"fft not implemented for {type(x)}")
+    raise NotImplementedError(f"fft not implemented for {type(x)}->{type(out)}")
 
 
 @dispatch
 def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):
     """Perform an in-place inverse FFT along the specified axis"""
-    raise NotImplementedError(f"ifft not implemented for {type(x)}")
+    raise NotImplementedError(f"ifft not implemented for {type(x)}->{type(out)}")
 
 
 # endregion
 
 
 def new_like(x: Array, data, **kwargs) -> Array:
-    """Create an new array with the same parameters as the input, and initialize it with 'data'
+    """Create a new array with the same parameters as the input, and initialize it with 'data'
 
     Args:
         x: Array to copy the parameters from

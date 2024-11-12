@@ -84,7 +84,7 @@ def preconditioned_richardson(
 
 
 def preconditioned_iteration(
-    domain, x: Array, *, source: Array, out: Array, tmp: Array, alpha=0.75, compute_norm2=False
+    domain, x: Array, *, source: Array, out: Array, tmp: Array, buffers: dict, alpha=0.75, compute_norm2=False
 ):
     """Run one preconditioned iteration.
 
@@ -111,7 +111,7 @@ def preconditioned_iteration(
     if tmp is x:
         raise ValueError("x and slot_tmp should be different")
 
-    domain.medium(x, out=tmp)  # [tmp] = B·x
+    domain.medium(x, buffers=buffers, out=tmp)  # [tmp] = B·x
     mix(1.0, tmp, domain.scale, source, out=tmp)  # [tmp] = B·x + c·y
     domain.propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
     subtract(x, tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)

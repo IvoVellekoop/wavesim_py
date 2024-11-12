@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from matplotlib import pyplot as plt
 
-from wavesim.engine import partition, NumpyArray, copy, empty_like, fft, as_complex
+from wavesim.engine import partition, NumpyArray, copy, empty_like, fft, as_complex, SparseArray, BlockArray, add
 from wavesim.helmholtzdomain import HelmholtzDomain, Domain, _laplace_kernel_1d
 from . import all_close, random_vector, random_permittivity
 
@@ -63,7 +63,7 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
 
     # perform some very basic checks
     # mainly, this tests if the partitioning and composition works correctly
-    x = np.random.uniform(shape)
+    x = np.random.uniform(size=shape)
     ax = domain.allocate(x)
     assert all_close(x, ax)
 
@@ -106,6 +106,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
 
     # also assert that (L+1)^-1 (L+1) x = x, use different slots for input and output
     y = domain.allocate()
+    x_orig = domain.allocate(x_orig.gather())
     domain.inverse_propagator(x_orig, out=y)
     domain.propagator(y, out=y)
     assert all_close(y, x_orig, ulptol=ulptol)
@@ -149,17 +150,19 @@ def test_basic_wrapping():
     shape = (10, 1, 1)
     n_domains = (2, 1, 1)
     n_boundary = 2
-    source = NumpyArray(1, pos=(shape[0] - 1 // 2, 0, 0), shape=(1, 1, 1))
-    permittivity = partition(NumpyArray(1, shape=shape), n_domains)
-    domain = MultiDomain(
+    source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape)
+    permittivity = partition(NumpyArray(1.0, shape=shape), n_domains)
+    domain = HelmholtzDomain(
         permittivity=permittivity,
-        n_boundary=n_boundary,
+        pixel_size=0.25,
+        wavelength=1.0,
+        boundary_width=n_boundary,
         periodic=(False, True, True),
     )
 
     # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly
     x = domain.allocate(0)
-    assert x.__class__ == MultiArray
+    assert isinstance(x, BlockArray)
     assert x.shape == shape
 
     add(source, x, out=x)
@@ -167,7 +170,7 @@ def test_basic_wrapping():
     right = x.blocks[1, 0, 0].gather()
     total = x.gather()
 
-    assert all_close(np.concat([left.to(domain.device), right.to(domain.device)]), total)
+    assert all_close(np.concat([left, right]), total)
     assert np.all(right == 0.0)
     assert np.all(left[:-2] == 0.0)
     assert left[-1] == 1.0

@@ -166,19 +166,22 @@ def _pad_1d(blocks: NDArray[Array], width: int, axis: int, left: bool, mode: str
     return padding
 
 
-def edges(x: Array, widths: boundary_spec) -> tuple[Array, ...]:
+def edges(x: Array, widths: boundary_spec) -> NDArray[Array]:
     """Returns views to all edges of the array with the specified widths.
 
     Args:
         x: Array to extract the edges from
         widths: widths of the edges along each dimension.
     Returns:
-        tuple of views of the edges of the array
+        x.ndim × 2 object array views of the edges of the array
     """
     widths = np.full(shape=(x.ndim, 2), fill_value=widths) if np.isscalar(widths) else np.asarray(widths)
-    left = [x[ax_(d)[:w]] for d, w in enumerate(widths[:, 0])]
-    right = [x[ax_(d)[-w:]] if w != 0 else x[ax_(d)[-1:-1]] for d, w in enumerate(widths[:, 1])]
-    return sum(zip(left, right), ())
+    retval = np.empty((x.ndim, 2), dtype=object)
+    for d, w in enumerate(widths):
+        retval[d, 0] = x[ax_(d)[: w[0]]]
+        retval[d, 1] = x[ax_(d)[-w[1] :]] if w[1] != 0 else x[ax_(d)[-1:-1]]
+
+    return retval
 
 
 def clone(x: Array) -> Array:

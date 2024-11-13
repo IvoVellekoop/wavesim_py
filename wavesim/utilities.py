@@ -11,7 +11,6 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
         permittivity: The permittivity array
         strength: Strength of the absorbing boundaries. This is the largest imaginary part of the curve that is added to the permittivity
         boundary_widths: Width of the absorbing boundaries as a tuple of tuples (boundary_left, boundary_right) for each dimension, or a scalar to indicate all boundaries have the same width
-
     """
     ndim = permittivity.ndim
     permittivity = as_complex(permittivity)  # ensure permittivity has a complex data type
@@ -32,14 +31,15 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
     permittivity = pad(permittivity, boundary_widths, mode="edge", block_array=False)
     boundaries = edges(permittivity, boundary_widths)
 
-    for d, (edge, w) in enumerate(zip(boundaries, boundary_widths.flat)):
+    for (d, side), edge in np.ndenumerate(boundaries):
         # linear ramp absorption profile
         # this interpolates between the original permittivity and 1.0j * strength
-        if w == 0:
+        width = boundary_widths[d, side]
+        if width == 0:
             continue
-        profile = (np.arange(1, w + 1) - 0.21) / (w + 0.66)  # this gives 1 - weight
-        profile = NumpyArray(profile if d % 2 else np.flip(profile))
-        profile = profile.transpose(0, to=d // 2, ndim=ndim)  # align array along d axis, broadcast along other axes
+        profile = (np.arange(1, width + 1) - 0.21) / (width + 0.66)  # this gives 1 - weight
+        profile = NumpyArray(profile if side == 1 else np.flip(profile))
+        profile = profile.transpose(0, to=d, ndim=ndim)  # align array along d axis, broadcast along other axes
         lerp(edge, 1.0j * strength, profile, out=edge)
 
     return permittivity

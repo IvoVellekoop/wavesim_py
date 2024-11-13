@@ -46,15 +46,15 @@ def test_edges():
     x = random_vector((5, 4, 6))
     widths = ((1, 1), (0, 0), (2, 3))
     edges_ = edges(x, widths)
-    for dd, e in enumerate(edges_):
-        d = dd // 2
-        w = widths[d][dd % 2]
-        slices = [slice(None)] * x.ndim
-        slices[d] = (slice(-w, None) if w != 0 else slice(-1, -1)) if dd % 2 else slice(None, w)
-        shape = [5, 4, 6]
-        shape[d] = w
-        assert e.shape == tuple(shape)
-        assert all_close(e, x[slices])
+    for d, e in enumerate(edges_):
+        for side in range(2):
+            w = widths[d][side]
+            slices = [slice(None)] * x.ndim
+            slices[d] = (slice(-w, None) if w != 0 else slice(-1, -1)) if side == 1 else slice(None, w)
+            shape = [5, 4, 6]
+            shape[d] = w
+            assert e[side].shape == tuple(shape)
+            assert all_close(e[side], x[slices])
 
 
 def test_pad():

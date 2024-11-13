@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from wavesim.engine import partition, combine, edges, pad, NumpyArray, shape_like
+from wavesim.engine import partition, combine, edges, pad, NumpyArray, shape_like, BlockArray, block_edges
 from wavesim.utilities import add_absorbing_boundaries
 from . import all_close, random_vector
 
@@ -55,6 +55,19 @@ def test_edges():
             shape[d] = w
             assert e[side].shape == tuple(shape)
             assert all_close(e[side], x[slices])
+
+
+def test_block_edges():
+    x = random_vector((8, 4, 6))
+    bx = BlockArray(x, boundaries=[(2,), (), (1, 3)])
+    assert bx.blocks.shape == (2, 1, 3)
+    widths = ((1, 2), (0, 0), (1, 1))
+    edges_ = block_edges(bx, widths)
+    assert edges_.shape == (2, 1, 3, 3, 2)
+    assert all_close(edges_[0, 0, 0, 0, 0], x[:1, :, 0:1])
+    assert all_close(edges_[0, 0, 0, 0, 1], x[:2, :, 0:1])
+    assert all_close(edges_[1, 0, 0, 0, 0], x[2:3, :, 0:1])
+    assert all_close(edges_[1, 0, 0, 0, 1], x[-2:, :, 0:1])
 
 
 def test_pad():

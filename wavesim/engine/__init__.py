@@ -20,7 +20,7 @@ from .array import (
     as_type,
     dispatch,
 )
-from .functions import convolve, deconvolve, partition, pad, clone, combine, edges
+from .functions import convolve, deconvolve, partition, pad, clone, combine, edges, block_edges
 from .blockarray import BlockArray
 from .numpyarray import NumpyArray
 from .sparsearray import SparseArray

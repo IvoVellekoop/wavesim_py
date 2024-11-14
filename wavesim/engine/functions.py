@@ -166,7 +166,7 @@ def _pad_1d(blocks: NDArray[Array], width: int, axis: int, left: bool, mode: str
     return padding
 
 
-def edges(x: Array, widths: boundary_spec) -> NDArray[Array]:
+def edges(x: Array, widths: boundary_spec, empty_as_none: bool = False) -> NDArray[Array]:
     """Returns views to all edges of the array with the specified widths.
 
     Args:
@@ -178,13 +178,14 @@ def edges(x: Array, widths: boundary_spec) -> NDArray[Array]:
     widths = np.full(shape=(x.ndim, 2), fill_value=widths) if np.isscalar(widths) else np.asarray(widths)
     retval = np.empty((x.ndim, 2), dtype=object)
     for d, w in enumerate(widths):
-        retval[d, 0] = x[ax_(d)[: w[0]]]
-        retval[d, 1] = x[ax_(d)[-w[1] :]] if w[1] != 0 else x[ax_(d)[-1:-1]]
+        # Note: need special case for w[1]==0, because [-0:] does not work
+        retval[d, 0] = x[ax_(d)[: w[0]]] if w[0] != 0 or not empty_as_none else None
+        retval[d, 1] = x[ax_(d)[-w[1] :]] if w[1] != 0 else (x[ax_(d)[-1:-1]] if not empty_as_none else None)
 
     return retval
 
 
-def block_edges(x: Array, widths: boundary_spec) -> NDArray[Array]:
+def block_edges(x: Array, widths: boundary_spec, *, empty_as_none: bool = False) -> NDArray[Array]:
     """Similar to edges, but also extracts all internal edges of a BlockArray.
 
     Args:
@@ -199,6 +200,7 @@ def block_edges(x: Array, widths: boundary_spec) -> NDArray[Array]:
 
     all_edges = np.empty(shape=(*x.blocks.shape, x.ndim, 2), dtype=object)
     for idx, block in np.ndenumerate(x.blocks):
-        all_edges[*idx, :, :] = edges(block, widths)
+        e = edges(block, widths, empty_as_none=empty_as_none)
+        all_edges[*idx, :, :] = e
 
     return all_edges

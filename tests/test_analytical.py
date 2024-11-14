@@ -124,16 +124,17 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     # Reset the field u to zero
     x = domain.allocate(0)
     out = domain.allocate()
+    buffers = domain.allocate_buffers()
 
     # compute initial residual
     add(x, source, out=x)
-    preconditioner(domain, x, out=x)  # [x] = B(L+1)⁻¹y
+    preconditioner(domain, x, out=x, buffers=buffers)  # [x] = B(L+1)⁻¹y
     init_norm = inner_product(x, x)  # inverse of initial norm, 1 / norm([x])
     copy(0, out=x)  # Clear [x]
 
     residual_norm = preconditioned_iteration(
-        domain, x, out=out, tmp=out, alpha=0.75, compute_norm2=True, source=source
-    )[2]
+        domain, x, out=out, tmp=out, alpha=0.75, compute_norm2=True, source=source, buffers=buffers
+    )
 
     assert np.allclose(residual_norm, init_norm)
 
@@ -167,7 +168,7 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
         permittivity = partition(permittivity, n_domains)
     domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
 
-    u_computed = preconditioned_richardson(domain, source, max_iterations=500, callback=callback_1d)[0].squeeze()
+    u_computed = preconditioned_richardson(domain, source, max_iterations=500)[0].squeeze()
 
     c = domain.coordinates(0).squeeze()
     c = c - c[source_pos[0]]

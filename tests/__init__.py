@@ -48,8 +48,7 @@ def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, 
 
     # compute the size of a single ULP
     ab_max = np.maximum(np.abs(a), np.abs(b))  # max |a|, |b| for each element
-    exponent = np.ceil(np.log2(ab_max.max()))
-    ulp = np.maximum(_eps(a), _eps(b)) * 2**exponent
+    ulp = np.maximum(_ulp(a), _ulp(b))
     tolerance = atol + rtol * ab_max + ulptol * ulp  # tolerance per element
     diff = np.abs(a - b)
     if np.any(diff > tolerance):
@@ -61,10 +60,12 @@ def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, 
         return True
 
 
-def _eps(a: np.ndarray) -> float:
+def _ulp(a: np.ndarray) -> float:
     """Returns the epsilon (machine precision error) for the data type of `a`"""
     try:
-        return float(np.finfo(a.dtype).eps)
+        finfo = np.finfo(a.dtype)
+        exponent = np.ceil(np.log2(np.abs(a).max()))
+        return float(finfo.eps) * 2.0 ** np.clip(exponent, finfo.minexp, finfo.maxexp)
     except ValueError:
         return 0.0
 

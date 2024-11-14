@@ -9,27 +9,27 @@ from wavesim.engine import add, subtract, partition, clone, scale
 """ Performs checks on the operators represented as matrices (accretivity, norm)."""
 
 parameters = [
-    {"n_size": (1, 1, 12), "n_domains": None, "n_boundary": 0, "periodic": (False, False, True)},
-    {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 0, "periodic": (False, False, True)},
-    {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 5, "periodic": (True, True, False)},
-    {"n_size": (1, 1, 32), "n_domains": (1, 1, 2), "n_boundary": 5, "periodic": (True, True, True)},
-    {"n_size": (1, 1, 32), "n_domains": (1, 1, 2), "n_boundary": 5, "periodic": (True, True, False)},
-    {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, True, True)},
-    {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, False, True)},
-    {"n_size": (32, 1, 1), "n_domains": (2, 1, 1), "n_boundary": 5, "periodic": (False, True, True)},
-    {"n_size": (32, 1, 1), "n_domains": (2, 1, 1), "n_boundary": 5, "periodic": (True, True, True)},
+    {"n_size": (1, 1, 12), "n_domains": None, "n_boundary": 0, "periodic": (False, False, True)},  # params0
+    {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 0, "periodic": (False, False, True)},  # params1
+    {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 5, "periodic": (True, True, False)},  # params2
+    {"n_size": (1, 1, 32), "n_domains": (1, 1, 2), "n_boundary": 5, "periodic": (True, True, True)},  # params3
+    {"n_size": (1, 1, 32), "n_domains": (1, 1, 2), "n_boundary": 5, "periodic": (True, True, False)},  # params4
+    {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, True, True)},  # params5
+    {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, False, True)},  # params6
+    {"n_size": (32, 1, 1), "n_domains": (2, 1, 1), "n_boundary": 5, "periodic": (False, True, True)},  # params7
+    {"n_size": (32, 1, 1), "n_domains": (2, 1, 1), "n_boundary": 5, "periodic": (True, True, True)},  # params8
     # test different-sized domains
-    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},
-    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 3, "periodic": (False, True, True)},
-    {"n_size": (1, 5, 19), "n_domains": (1, 1, 2), "n_boundary": 3, "periodic": (True, True, True)},
-    {"n_size": (1, 14, 19), "n_domains": (1, 2, 2), "n_boundary": 3, "periodic": (True, False, True)},
-    {"n_size": (17, 30, 1), "n_domains": (2, 3, 1), "n_boundary": 3, "periodic": (True, True, True)},
-    {"n_size": (8, 8, 8), "n_domains": (2, 2, 2), "n_boundary": 2, "periodic": (False, False, True)},
-    {"n_size": (8, 12, 8), "n_domains": (2, 3, 2), "n_boundary": 2, "periodic": (True, True, True)},
+    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params9
+    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 3, "periodic": (False, True, True)},  # params10
+    {"n_size": (1, 5, 19), "n_domains": (1, 1, 2), "n_boundary": 3, "periodic": (True, True, True)},  # params11
+    {"n_size": (1, 14, 19), "n_domains": (1, 2, 2), "n_boundary": 3, "periodic": (True, False, True)},  # params12
+    {"n_size": (17, 30, 1), "n_domains": (2, 3, 1), "n_boundary": 3, "periodic": (True, True, True)},  # params13
+    {"n_size": (8, 8, 8), "n_domains": (2, 2, 2), "n_boundary": 2, "periodic": (False, False, True)},  # params14
+    {"n_size": (8, 12, 8), "n_domains": (2, 3, 2), "n_boundary": 2, "periodic": (True, True, True)},  # params15
     # these parameters are very slow for test_accretivity and should be run only when needed
-    # {'n_size': (12, 12, 12), 'n_domains': (2, 2, 2), 'n_boundary': 3, 'periodic': (False, False, True)},
-    # {'n_size': (18, 24, 18), 'n_domains': (2, 3, 2), 'n_boundary': 3, 'periodic': (True, True, True)},
-    # {'n_size': (17, 23, 19), 'n_domains': (2, 3, 2), 'n_boundary': 3, 'periodic': (True, True, True)},
+    # {'n_size': (12, 12, 12), 'n_domains': (2, 2, 2), 'n_boundary': 3, 'periodic': (False, False, True)},  # params16
+    # {'n_size': (18, 24, 18), 'n_domains': (2, 3, 2), 'n_boundary': 3, 'periodic': (True, True, True)}, # params17
+    # {'n_size': (17, 23, 19), 'n_domains': (2, 3, 2), 'n_boundary': 3, 'periodic': (True, True, True)}, # params18
 ]
 
 

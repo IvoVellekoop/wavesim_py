@@ -144,6 +144,7 @@ def test_basic_wrapping():
     """Simple test if the wrapping correction is applied at the correct position.
 
     Constructs a 1-D domain and splits it in two. A source is placed at the right edge of the left domain.
+    This test does not check if the values of the correction are computed correctly
     """
 
     # Construct the source and the domain
@@ -181,24 +182,32 @@ def test_basic_wrapping():
     domain.medium(x, buffers=buffers, out=y)
 
     # Check the incoming and outgoing edge transfers
-    left_in = buffers["edges_in"][0, 0, 0]
-    right_in = buffers["edges_in"][1, 0, 0]
-    left_out = buffers["edges_out"][0, 0, 0]
-    right_out = buffers["edges_out"][1, 0, 0]
-    for edge in range(2, 6):
-        assert left_in[edge] is None
-        assert right_in[edge] is None
-        assert left_out[edge] is None
-        assert right_out[edge] is None
+    # For the left domain, we have one incoming transfer from the right and wrapping correction along axis 0
+    # For the right domain, we have one outgoing transfer to the left and wrapping correction along axis 0
+    left_transfer = buffers["transfer_in"][0, 0, 0]
+    right_transfer = buffers["transfer_in"][1, 0, 0]
+    left_wrap = buffers["wrapping_in"][0, 0, 0]
+    right_wrap = buffers["wrapping_in"][1, 0, 0]
 
-    # right domain should have zero edge corrections (since domain is empty)
-    assert np.all(right_in[0] == 0.0)
-    assert np.all(right_in[1] == 0.0)
+    # along dimensions 1 and 2 there should be no transfer or wrapping
+    for d in range(1, 3):
+        for side in range(2):
+            assert left_transfer[d, side] is None
+            assert right_transfer[d, side] is None
+            assert left_wrap[d, side] is None
+            assert right_wrap[d, side] is None
 
-    # left domain should have wrapping correction at the right edge
-    # and nothing at the left edge
-    assert np.all(left_in[0] == 0.0)
-    assert left_in[1].abs().max() > 1e-3
+    # Check if the edges are excluded correctly.
+    # We expect the left domain to have a transfer correction only at the right edge
+    # and the right domain to have a transfer correction only at the left edge
+    assert left_transfer[0, 0] is None  # transfer
+    assert right_transfer[0, 1] is None  # transfer
+
+    # The transfer term from right to left should be 0.0 since the right subdomain is empty
+    # also, the wrapping corrections within the right domain should be 0.0
+    assert all_close(left_transfer[0, 1], 0.0)  # transfer to the left from the right domain
+    assert all_close(right_wrap[0, 0], 0.0)
+    assert all_close(right_wrap[0, 1], 0.0)
 
     # after applying the correction, the first n_boundary elements
     # of the left domain should be non-zero (wrapping correction)

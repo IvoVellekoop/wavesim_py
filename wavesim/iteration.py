@@ -88,7 +88,7 @@ def preconditioned_richardson(
 
 def preconditioned_iteration(
     domain, x: Array, *, source: Array, out: Array, tmp: Array, buffers: dict, alpha=0.75, compute_norm2=False
-):
+) -> float:
     """Run one preconditioned iteration.
 
     Args:

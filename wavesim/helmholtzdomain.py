@@ -117,7 +117,6 @@ class HelmholtzDomain(Domain):
 
         # compute wrapping matrix and distribute copies of it to the subdomains
         V_wrap = _make_wrap_matrix(pixel_size, boundary_width)
-        self.V_wrap = block_map(permittivity, lambda x: new_like(x, V_wrap))
         if V_wrap.size > 0:
             v_wrap_norm = np.linalg.norm(V_wrap, ord=2).item() * (wrap_correction_count + transfer_correction_count)
         else:
@@ -125,6 +124,8 @@ class HelmholtzDomain(Domain):
 
         self.shift, v_scat_norm = _center(permittivity)
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm)
+        V_wrap = self.scale * V_wrap
+        self.V_wrap = block_map(permittivity, lambda x: new_like(x, V_wrap))
         scale(self.scale, self.shift, 1.0, out=self.shift)  # shift' = scale * shift + 1
 
         # apply shift and scale to both B and L
@@ -148,20 +149,27 @@ class HelmholtzDomain(Domain):
         # transfer_in: for receiving the edge correction from the neighbors.
         # wrapping_in: for receiving the edge correction from the wrapping correction.
         #               These are _references_ to elements of edges_out
-        # transfer_out: for sending the edge correction to the neighber.
+        # transfer_out: for sending the edge correction to the neighbor.
         #               These are _references_ to elements of transfer_in
         # store the edges such that:
         # * zip(edges_out, wrapping_in) gives the corrects combination for wrapping correction.
         # * zip(edges_out, transfer_out) gives the correct combinations for transfer
-        edge_templates = block_edges(self.B_scat, widths=self.boundary_widths)
+        edge_templates = block_edges(self.B_scat, widths=self.boundary_widths, empty_as_none=True)
         edges_out = np.empty_like(edge_templates)
         transfer_in = np.empty_like(edge_templates)
 
         # allocate buffers for storing the computed edge corrections
         # and for receiving the edge corrections from the neighbors
         for idx, template in np.ndenumerate(edge_templates):
+            if template is None:
+                continue
             edges_out[idx] = empty_like(template)
-            transfer_in[idx] = empty_like(template)
+            # don't allocate transfer buffers for the edge of the domain
+            if idx[-1] == 0:
+                is_edge = any(not p and i == 0 for p, i in zip(self.periodic, idx))
+            else:
+                is_edge = any(not p and i == s - 1 for p, i, s in zip(self.periodic, idx, template.shape))
+            transfer_in[idx] = None if is_edge else empty_like(template)
 
         # store references to the edges_out buffers in swapped format so that they can be used
         # as input for the wrapping corrections
@@ -189,28 +197,31 @@ class HelmholtzDomain(Domain):
             the wrapping correction is applied by the medium() function of the multi-domain object
             and this function should not be called directly.
         """
-        x_edges = block_edges(x, widths=self.boundary_widths)
+        x_edges = block_edges(x, widths=self.boundary_widths, empty_as_none=True)
         edges_out = buffers["edges_out"]
         transfer_in = buffers["transfer_in"]
         transfer_out = buffers["transfer_out"]
         wrapping_in = buffers["wrapping_in"]
 
-        for idx in np.ndindex(x_edges.shape):
+        for idx, x_edge in np.ndenumerate(x_edges):
             # compute edge correction and copy to neighbors input buffer
-            if edges_out[idx].size == 0:
+            if x_edge is None:
                 continue  # no edge correction needed along this dimension
             V_wrap: Array = self.V_wrap[idx[:-2]]
             if idx[-1] == 1:
                 V_wrap = V_wrap.transpose((1, 0))
             matmul(V_wrap, x_edges[idx], axis=idx[-2], out=edges_out[idx])
-            copy(edges_out[idx], out=transfer_out[idx])
+            if transfer_out[idx] is not None:
+                copy(edges_out[idx], out=transfer_out[idx])
 
         multiply(x, self.B_scat, out=out)
 
-        o_edges = block_edges(out, widths=self.boundary_widths)
-        for idx in np.ndindex(x_edges.shape):
-            add(o_edges[idx], transfer_in[idx], out=o_edges[idx])
-            subtract(o_edges[idx], wrapping_in[idx], out=o_edges[idx])
+        o_edges = block_edges(out, widths=self.boundary_widths, empty_as_none=True)
+        for idx, o_edge in np.ndenumerate(o_edges):
+            if transfer_in[idx] is not None:
+                add(o_edge, transfer_in[idx], out=o_edge)
+            if wrapping_in[idx] is not None:
+                subtract(o_edge, wrapping_in[idx], out=o_edge)
 
     def propagator(self, x: Array, out: Array):
         """Applies the operator (L+1)^-1 x."""

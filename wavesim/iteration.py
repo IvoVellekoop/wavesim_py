@@ -46,6 +46,7 @@ def preconditioned_richardson(
     # Reset the field u to zero
     x = domain.allocate(0.0)
     tmp = domain.allocate()
+    buffers = domain.allocate_buffers()
     callback_kwargs = dict(
         kwargs,
         tmp=tmp,
@@ -54,7 +55,7 @@ def preconditioned_richardson(
     )
 
     # compute initial residual norm (with preconditioned source) for normalization
-    preconditioner(domain, source, out=tmp)  # tmp = B(L+1)⁻¹y
+    preconditioner(domain, source, buffers=buffers, out=tmp)  # tmp = B(L+1)⁻¹y
     init_norm = inner_product(tmp, tmp)  # |tmp|²
 
     # save list of residuals if requested
@@ -64,7 +65,9 @@ def preconditioned_richardson(
         # x = x + α Γ⁻¹ (y - A x)
         # normalize residual norm with preconditioned source (i.e., with norm of B(L+1)⁻¹y)
         residual_norm = (
-            preconditioned_iteration(domain, x, source=source, out=x, tmp=tmp, alpha=alpha, compute_norm2=True)
+            preconditioned_iteration(
+                domain, x, source=source, out=x, tmp=tmp, alpha=alpha, compute_norm2=True, buffers=buffers
+            )
             / init_norm
         )
 
@@ -115,7 +118,7 @@ def preconditioned_iteration(
     mix(1.0, tmp, domain.scale, source, out=tmp)  # [tmp] = B·x + c·y
     domain.propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
     subtract(x, tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)
-    domain.medium(tmp, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
+    domain.medium(tmp, buffers=buffers, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
 
     # optionally compute norm of residual of preconditioned system
     retval = inner_product(tmp, tmp) if compute_norm2 else 0.0
@@ -124,7 +127,7 @@ def preconditioned_iteration(
     return retval
 
 
-def forward(domain: Domain, x: Array, *, out: Array):
+def forward(domain: Domain, x: Array, *, buffers: dict, out: Array):
     """Evaluates the forward operator A= c⁻¹ (L + V)
 
     Args:
@@ -135,12 +138,12 @@ def forward(domain: Domain, x: Array, *, out: Array):
     if x is out:
         raise ValueError("input and output must be different")
 
-    domain.medium(x, out=out)  # (1-V) x
+    domain.medium(x, buffers=buffers, out=out)  # (1-V) x
     domain.inverse_propagator(x, out=x)  # (L+1) x
     mix(1.0 / domain.scale, x, -1.0 / domain.scale, out, out=out)  # c⁻¹ (L+V) x
 
 
-def preconditioned_operator(domain: Domain, x: Array, *, out: Array):
+def preconditioned_operator(domain: Domain, x: Array, *, buffers: dict, out: Array):
     """Evaluates the preconditioned operator Γ⁻¹ A
 
     Where Γ⁻¹ = c B (L+1)⁻¹
@@ -165,13 +168,13 @@ def preconditioned_operator(domain: Domain, x: Array, *, out: Array):
     if x is out:
         raise ValueError("x and slot_out must be different")
 
-    domain.medium(x, out=x)  # B x
+    domain.medium(x, buffers=buffers, out=x)  # B x
     domain.propagator(x, out=out)  # (L+1)⁻¹ B x
-    domain.medium(out, out=out)  # B (L+1)⁻¹ B x
+    domain.medium(out, buffers=buffers, out=out)  # B (L+1)⁻¹ B x
     subtract(x, out, out=out)  # B - B (L+1)⁻¹ B x
 
 
-def preconditioner(domain: Domain, x: Array, *, out: Array):
+def preconditioner(domain: Domain, x: Array, *, buffers: dict, out: Array):
     """Evaluates Γ⁻¹ = c B(L+1)⁻¹
 
     Args:
@@ -180,5 +183,5 @@ def preconditioner(domain: Domain, x: Array, *, out: Array):
         out: output array that will receive A x
     """
     domain.propagator(x, out=out)  # (L+1)⁻¹ x
-    domain.medium(out, out=out)  # B (L+1)⁻¹ x
+    domain.medium(out, buffers=buffers, out=out)  # B (L+1)⁻¹ x
     scale(domain.scale, out, 0.0, out=out)  # c B (L+1)⁻¹ x

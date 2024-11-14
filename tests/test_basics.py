@@ -162,6 +162,7 @@ def test_basic_wrapping():
 
     # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly
     x = domain.allocate(0)
+    buffers = domain.allocate_buffers()
     assert isinstance(x, BlockArray)
     assert x.shape == shape
 
@@ -177,13 +178,13 @@ def test_basic_wrapping():
 
     # Apply the wrapping correction and check if the source is wrapped around
     y = domain.allocate()
-    domain.medium(x, out=y)
+    domain.medium(x, buffers=buffers, out=y)
 
     # Check the incoming and outgoing edge transfers
-    left_in = domain.edge_transfers_in[0, 0, 0]
-    right_in = domain.edge_transfers_in[1, 0, 0]
-    left_out = domain.edge_transfers_out[0, 0, 0]
-    right_out = domain.edge_transfers_out[1, 0, 0]
+    left_in = buffers["edges_in"][0, 0, 0]
+    right_in = buffers["edges_in"][1, 0, 0]
+    left_out = buffers["edges_out"][0, 0, 0]
+    right_out = buffers["edges_out"][1, 0, 0]
     for edge in range(2, 6):
         assert left_in[edge] is None
         assert right_in[edge] is None

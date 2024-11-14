@@ -25,6 +25,9 @@ from wavesim.engine import (
     matmul,
     copy,
     subtract,
+    as_complex,
+    block_edges,
+    block_map,
 )
 
 
@@ -87,6 +90,7 @@ class HelmholtzDomain(Domain):
 
         # todo: change to something more efficient
         assert permittivity.gather().imag.min() >= 0, "Permittivity cannot contain gain"
+        permittivity = as_complex(permittivity)
 
         super().__init__(
             pixel_size=pixel_size,
@@ -95,15 +99,30 @@ class HelmholtzDomain(Domain):
             engine=permittivity.factory(),
         )
 
-        self.boundary_width = int(boundary_width)
+        self.boundary_widths = np.full((self.ndim, 2), boundary_width, dtype=int)
+        self.boundary_widths[self.periodic, :] = 0
         self.wavelength = wavelength
 
         # Optimize the splitting to minimize the scattering potential
         k02 = (2.0 * np.pi / self.wavelength) ** 2
         scale(k02, permittivity, 0.0, out=permittivity)  # permittivity = k0² * permittivity
 
-        # Include the norm of the wrapping matrices
-        v_wrap_norm = 0  # sum([np.linalg.norm(W, ord=2).item() for W in Vwrap if W.size != 0])
+        # Compute along which axes to apply wrapping and transfer corrections
+        # A wrapping correction is always needed, unless we only have a single subdomain along the axis and that
+        # subdomain is periodic.
+        # A transfer correction is needed if we have more than one subdomain along the axis.
+        n_subdomains = permittivity.blocks.shape if isinstance(permittivity, BlockArray) else (1,) * permittivity.ndim
+        wrap_correction_count = sum(not p or s > 1 for p, s in zip(periodic, n_subdomains))
+        transfer_correction_count = sum(s > 1 for s in n_subdomains)
+
+        # compute wrapping matrix and distribute copies of it to the subdomains
+        V_wrap = _make_wrap_matrix(pixel_size, boundary_width)
+        self.V_wrap = block_map(permittivity, lambda x: new_like(x, V_wrap))
+        if V_wrap.size > 0:
+            v_wrap_norm = np.linalg.norm(V_wrap, ord=2).item() * (wrap_correction_count + transfer_correction_count)
+        else:
+            v_wrap_norm = 0.0
+
         self.shift, v_scat_norm = _center(permittivity)
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm)
         scale(self.scale, self.shift, 1.0, out=self.shift)  # shift' = scale * shift + 1
@@ -121,40 +140,48 @@ class HelmholtzDomain(Domain):
         divide(1.0, kernel, out=kernel)
         self.propagator_kernel = as_type(kernel, dtype=permittivity.dtype)
 
-        # Compute wrapping correction matrices and initialize domain(s)
-        V_wrap = _make_wrap_matrix(pixel_size, self.boundary_width)
-        p_blocks = (
-            permittivity.blocks
-            if isinstance(permittivity, BlockArray)
-            else np.array(permittivity, dtype=object).reshape((1,) * self.ndim)
-        )
+    def allocate_buffers(self) -> dict:
+        """Allocate memory for incoming and outgoing edge corrections. These are used in the medium() function."""
 
-        # allocate memory for incoming and outgoing edge corrections
-        # we don't need a correction for periodic boundaries if there is only on domain along that dimension
-        domains = np.empty(shape=p_blocks.shape, dtype=object)
-        widths = np.full((self.ndim, 2), self.boundary_width)
-        no_correction = np.asarray(tuple(p and domains.shape[d] == 1 for d, p in enumerate(self.periodic)), dtype=bool)
-        widths[no_correction, :] = 0
+        # for each edge of each subdomain, allocate two buffers:
+        # edges_out: for storing the computed edge correction
+        # transfer_in: for receiving the edge correction from the neighbors.
+        # wrapping_in: for receiving the edge correction from the wrapping correction.
+        #               These are _references_ to elements of edges_out
+        # transfer_out: for sending the edge correction to the neighber.
+        #               These are _references_ to elements of transfer_in
+        # store the edges such that:
+        # * zip(edges_out, wrapping_in) gives the corrects combination for wrapping correction.
+        # * zip(edges_out, transfer_out) gives the correct combinations for transfer
+        edge_templates = block_edges(self.B_scat, widths=self.boundary_widths)
+        edges_out = np.empty_like(edge_templates)
+        transfer_in = np.empty_like(edge_templates)
 
-        for idx, p in np.ndenumerate(p_blocks):
-            domains[idx] = _BoundaryCorrection(p, widths, V_wrap)
+        # allocate buffers for storing the computed edge corrections
+        # and for receiving the edge corrections from the neighbors
+        for idx, template in np.ndenumerate(edge_templates):
+            edges_out[idx] = empty_like(template)
+            transfer_in[idx] = empty_like(template)
 
-        # set the neighbors for each domain
-        for idx, dom in np.ndenumerate(domains):
-            for d, p in enumerate(self.periodic):
-                last = domains.shape[d] - 1
-                if p and idx[p] == 0:
-                    dom.neighbors[d][0] = last
-                elif idx[p] > 0:
-                    dom.neighbors[d][1] = idx[p] - 1
-                if p and idx[p] == last:
-                    dom.neighbors[d][1] = 0
-                elif idx[p] < last:
-                    dom.neighbors[d][1] = idx[p] + 1
+        # store references to the edges_out buffers in swapped format so that they can be used
+        # as input for the wrapping corrections
+        wrapping_in = edges_out[..., ::-1]
 
-        self.domains: NDArray[_BoundaryCorrection] = domains
+        # store references to the transfer_in buffers in shifted format so they can be used
+        # as output for copying the transfer corrections to
+        transfer_out = np.empty_like(transfer_in)
+        for d in range(self.ndim):
+            transfer_out[..., d, 0] = np.roll(transfer_in[..., d, 1], shift=1, axis=d)
+            transfer_out[..., d, 1] = np.roll(transfer_in[..., d, 0], shift=-1, axis=d)
 
-    def medium(self, x: Array, out: Array):
+        return {
+            "edges_out": edges_out,
+            "transfer_in": transfer_in,
+            "transfer_out": transfer_out,
+            "wrapping_in": wrapping_in,
+        }
+
+    def medium(self, x: Array, /, *, buffers, out: Array):
         """Applies the operator 1-Vscat.
 
         Note:
@@ -162,11 +189,28 @@ class HelmholtzDomain(Domain):
             the wrapping correction is applied by the medium() function of the multi-domain object
             and this function should not be called directly.
         """
-        for d in self.domains.flat:
-            d.compute_corrections(x)
+        x_edges = block_edges(x, widths=self.boundary_widths)
+        edges_out = buffers["edges_out"]
+        transfer_in = buffers["transfer_in"]
+        transfer_out = buffers["transfer_out"]
+        wrapping_in = buffers["wrapping_in"]
+
+        for idx in np.ndindex(x_edges.shape):
+            # compute edge correction and copy to neighbors input buffer
+            if edges_out[idx].size == 0:
+                continue  # no edge correction needed along this dimension
+            V_wrap: Array = self.V_wrap[idx[:-2]]
+            if idx[-1] == 1:
+                V_wrap = V_wrap.transpose((1, 0))
+            matmul(V_wrap, x_edges[idx], axis=idx[-2], out=edges_out[idx])
+            copy(edges_out[idx], out=transfer_out[idx])
+
         multiply(x, self.B_scat, out=out)
-        for d in self.domains.flat:
-            d.apply_corrections(x)
+
+        o_edges = block_edges(out, widths=self.boundary_widths)
+        for idx in np.ndindex(x_edges.shape):
+            add(o_edges[idx], transfer_in[idx], out=o_edges[idx])
+            subtract(o_edges[idx], wrapping_in[idx], out=o_edges[idx])
 
     def propagator(self, x: Array, out: Array):
         """Applies the operator (L+1)^-1 x."""
@@ -177,7 +221,6 @@ class HelmholtzDomain(Domain):
 
         This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,
         and can be used to evaluate the residue of the solution.
-        It is not optimized (using div, which may be slow)
         """
         deconvolve(x, self.propagator_kernel, out=out)
 
@@ -281,48 +324,3 @@ def _laplace_fourier_kernel(pixel_size: float, permittivity: BlockArray, /) -> B
     for block_index, block in np.ndenumerate(permittivity.blocks):
         kernel_blocks[block_index] = _laplace_fourier_kernel(pixel_size, block)
     return BlockArray(kernel_blocks)
-
-
-class _BoundaryCorrection:
-    """Helper class for storing boundary correction information and computing/applying the corrections"""
-
-    def __init__(self, template: Array, widths: np.array, V_wrap: np.ndarray):
-        edge_templates = edges(template, widths=widths)
-        self.edges_in = [empty_like(t) if t.size > 0 else None for t in edge_templates]
-        self.edges_out = [empty_like(t) if t.size > 0 else None for t in edge_templates]
-        self.neighbors = np.empty((len(edge_templates) // 2, 2), dtype=object)
-        self.widths = widths
-        self.V_wrap_left = new_like(template, V_wrap)
-        self.V_wrap_right = new_like(template, np.transpose(V_wrap))
-
-    def compute_corrections(self, x: Array):
-        """Computes the edge corrections by applying each edge with the wrapping matrix.
-        Then transfer the corrections to the neighbors"""
-        x_edges = edges(x, self.widths)
-        for dd, edge_out in enumerate(self.edges_out):
-            if edge_out is None:
-                continue
-            if dd % 2 == 0:
-                matmul(self.V_wrap_left, x_edges[dd], axis=dd // 2, out=edge_out)
-            else:
-                matmul(self.V_wrap_right, x_edges[dd], axis=dd // 2, out=edge_out)
-            neighbor: _BoundaryCorrection = self.neighbors[dd // 2, dd % 2]
-            if neighbor is not None:
-                copy(edge_out, neighbor.edges_in[dd])
-
-    def apply_corrections(self, x: Array):
-        """Apply wrapping/transfer corrections
-
-        Transfer corrections correspond to a contribution from neighboring domains, and are added
-        to the current domain. Wrap corrections correct for the periodicity of the fft. They are
-        subtracted from the domain. In this case, there is an additional factor of -1 because
-        this function is called from `medium`, which applies 1-V instead of V.
-        Therefore, transfer corrections are now subtracted, and wrap corrections are added.
-
-        """
-        x_edges = edges(x, self.widths)
-        for dd, x_edge in enumerate(x_edges):
-            if out_edge := self.edges_out[dd] is not None:  # wrap corrections
-                add(x_edge, out_edge, out=x_edges)
-            if in_edge := self.edges_in[dd] is not None:  # transfer corrections
-                subtract(x_edge, in_edge, out=x_edge)

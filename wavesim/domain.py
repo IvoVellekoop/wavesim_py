@@ -37,12 +37,24 @@ class Domain(metaclass=ABCMeta):
         return len(self.shape)
 
     def allocate(self, data: array_like | None = None, **kwargs) -> Array:
-        return self._engine.new(data, **kwargs)
+        return self._engine.new(data, copy=True, **kwargs)
 
     @abstractmethod
-    def medium(self, x: Array, *, out: Array):
-        """Applies the operator 1-Vscat."""
+    def medium(self, x: Array, /, *, buffers: dict, out: Array):
+        """Applies the operator B=1-V.
+
+        Args:
+            x: The input array
+            buffers: A dictionary of buffers to use for intermediate results
+            out: The output array
+        """
         pass
+
+    def allocate_buffers(self) -> dict:
+        """Allocates buffers for holding temporary data during the simulation.
+
+        This data is separated from the main data (the solution vectors 'x') and can have any type."""
+        return {}
 
     @abstractmethod
     def propagator(self, x: Array, *, out: Array):

@@ -333,3 +333,17 @@ def block_map(x: Array | NDArray[Array], func: callable) -> np.ndarray:
         blocks[idx] = func(block)
 
     return blocks
+
+
+def block_shape(x: Array) -> tuple[int, ...]:
+    """Returns the number of blocks in each dimension of the BlockArray
+
+    Args:
+        x: The BlockArray. An Array is treated as a blockarray of size 1
+    Returns:
+        tuple with the number of blocks in each dimension
+    """
+    if isinstance(x, BlockArray):
+        return x.blocks.shape
+    else:
+        return (1,) * x.ndim

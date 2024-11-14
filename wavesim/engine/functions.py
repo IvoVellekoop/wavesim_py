@@ -191,12 +191,13 @@ def block_edges(x: Array, widths: boundary_spec, *, empty_as_none: bool = False)
     Args:
         x: The BlockArray. A regular array is treated as a 1×1×1×... block array.
         widths: The width of the edges to extract for each dimension
+        empty_as_none: If True, return None for empty edges. Otherwise, return an empty array.
     Returns:
         An array containing views for the external and internal edges of the x.
         It has dimension (*x.blocks.shape, x.ndim, 2), where the last axis contains the left and right edges.
     """
     if not isinstance(x, BlockArray):
-        return np.expand_dims(edges(x, widths), axis=tuple(range(x.ndim)))
+        return np.expand_dims(edges(x, widths, empty_as_none=empty_as_none), axis=tuple(range(x.ndim)))
 
     all_edges = np.empty(shape=(*x.blocks.shape, x.ndim, 2), dtype=object)
     for idx, block in np.ndenumerate(x.blocks):

@@ -28,6 +28,7 @@ from wavesim.engine import (
     as_complex,
     block_edges,
     block_map,
+    block_shape,
 )
 
 
@@ -78,7 +79,7 @@ class HelmholtzDomain(Domain):
             periodic: tuple of 3 booleans indicating whether the domain is periodic in each dimension.
             boundary_width: Number of pixels used for the boundary correction.
         """
-
+        # region parameter validation
         if permittivity.ndim != 3:
             raise ValueError(f"Permittivity must be 3-dimensional.")
         if any(boundary_width > 0.5 * permittivity.shape[d] for d, p in enumerate(periodic) if p is False):
@@ -91,6 +92,8 @@ class HelmholtzDomain(Domain):
         # todo: change to something more efficient
         assert permittivity.gather().imag.min() >= 0, "Permittivity cannot contain gain"
         permittivity = as_complex(permittivity)
+        n_subdomains = np.asarray(block_shape(permittivity))
+        # endregion
 
         super().__init__(
             pixel_size=pixel_size,
@@ -98,9 +101,6 @@ class HelmholtzDomain(Domain):
             periodic=periodic,
             engine=permittivity.factory(),
         )
-
-        self.boundary_widths = np.full((self.ndim, 2), boundary_width, dtype=int)
-        self.boundary_widths[self.periodic, :] = 0
         self.wavelength = wavelength
 
         # Optimize the splitting to minimize the scattering potential
@@ -111,14 +111,22 @@ class HelmholtzDomain(Domain):
         # A wrapping correction is always needed, unless we only have a single subdomain along the axis and that
         # subdomain is periodic.
         # A transfer correction is needed if we have more than one subdomain along the axis.
-        n_subdomains = permittivity.blocks.shape if isinstance(permittivity, BlockArray) else (1,) * permittivity.ndim
-        wrap_correction_count = sum(not p or s > 1 for p, s in zip(periodic, n_subdomains))
-        transfer_correction_count = sum(s > 1 for s in n_subdomains)
+        self.local_periodic = (n_subdomains == 1) & np.asarray(periodic)
+        self._reduced_transfer = (n_subdomains == 2) & ~np.asarray(periodic)
+        self._no_transfer = n_subdomains == 1
+        self.boundary_widths = np.full((self.ndim, 2), boundary_width, dtype=int)
+        self.boundary_widths[self.local_periodic, :] = 0
+        self._wrap_correction_count = 2 * (self.ndim - sum(self.local_periodic))
+        self._transfer_correction_count = 2 * self.ndim - 2 * sum(self._no_transfer) - sum(self._reduced_transfer)
+        if not all(self.local_periodic) and boundary_width == 0:
+            raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
 
         # compute wrapping matrix and distribute copies of it to the subdomains
         V_wrap = _make_wrap_matrix(pixel_size, boundary_width)
         if V_wrap.size > 0:
-            v_wrap_norm = np.linalg.norm(V_wrap, ord=2).item() * (wrap_correction_count + transfer_correction_count)
+            v_wrap_norm = np.linalg.norm(V_wrap, ord=2).item() * (
+                self._wrap_correction_count + self._transfer_correction_count
+            )
         else:
             v_wrap_norm = 0.0
 
@@ -162,13 +170,14 @@ class HelmholtzDomain(Domain):
         # and for receiving the edge corrections from the neighbors
         for idx, template in np.ndenumerate(edge_templates):
             if template is None:
-                continue
+                continue  # no edge corrections needed
+
+            d, side = idx[-2:]
             edges_out[idx] = empty_like(template)
-            # don't allocate transfer buffers for the edge of the domain
-            if idx[-1] == 0:
-                is_edge = any(not p and i == 0 for p, i in zip(self.periodic, idx))
+            if side == 0:
+                is_edge = idx[d] == 0 and not self.periodic[d]
             else:
-                is_edge = any(not p and i == s - 1 for p, i, s in zip(self.periodic, idx, template.shape))
+                is_edge = idx[d] == edge_templates.shape[d] - 1 and not self.periodic[d]
             transfer_in[idx] = None if is_edge else empty_like(template)
 
         # store references to the edges_out buffers in swapped format so that they can be used
@@ -182,6 +191,14 @@ class HelmholtzDomain(Domain):
             transfer_out[..., d, 0] = np.roll(transfer_in[..., d, 1], shift=1, axis=d)
             transfer_out[..., d, 1] = np.roll(transfer_in[..., d, 0], shift=-1, axis=d)
 
+        wrap_correction_count = np.max(np.sum(wrapping_in != None, axis=(-1, -2)))
+        transfer_correction_count = np.max(np.sum(transfer_in != None, axis=(-1, -2)))
+        assert (
+            wrap_correction_count == self._wrap_correction_count
+        ), f"{wrap_correction_count} != {self._wrap_correction_count}"
+        assert (
+            transfer_correction_count == self._transfer_correction_count
+        ), f"{transfer_correction_count} != {self._transfer_correction_count}"
         return {
             "edges_out": edges_out,
             "transfer_in": transfer_in,

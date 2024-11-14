@@ -9,8 +9,8 @@ from wavesim.engine import add, subtract, partition, clone, scale
 """ Performs checks on the operators represented as matrices (accretivity, norm)."""
 
 parameters = [
-    {"n_size": (1, 1, 12), "n_domains": None, "n_boundary": 0, "periodic": (False, False, True)},  # params0
-    {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 0, "periodic": (False, False, True)},  # params1
+    {"n_size": (1, 1, 12), "n_domains": None, "n_boundary": 0, "periodic": (True, True, True)},  # params0
+    {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 0, "periodic": (True, True, True)},  # params1
     {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 5, "periodic": (True, True, False)},  # params2
     {"n_size": (1, 1, 32), "n_domains": (1, 1, 2), "n_boundary": 5, "periodic": (True, True, True)},  # params3
     {"n_size": (1, 1, 32), "n_domains": (1, 1, 2), "n_boundary": 5, "periodic": (True, True, False)},  # params4

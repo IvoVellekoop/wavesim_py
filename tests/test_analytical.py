@@ -168,7 +168,7 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
         permittivity = partition(permittivity, n_domains)
     domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
 
-    u_computed = preconditioned_richardson(domain, source, max_iterations=500)[0].squeeze()
+    u_computed = preconditioned_richardson(domain, source, max_iterations=2000)[0].squeeze()
 
     c = domain.coordinates(0).squeeze()
     c = c - c[source_pos[0]]

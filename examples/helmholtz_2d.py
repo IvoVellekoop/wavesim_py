@@ -17,7 +17,7 @@ sys.path.append(".")
 from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
-from wavesim.utilities import pad_boundaries, add_absorbing_boundaries
+from wavesim.utilities import add_absorbing_boundaries
 from tests import relative_error
 from __init__ import plot
 

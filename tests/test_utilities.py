@@ -59,7 +59,7 @@ def test_edges():
 
 def test_block_edges():
     x = random_vector((8, 4, 6))
-    bx = BlockArray(x, boundaries=[(2,), (), (1, 3)])
+    bx = BlockArray(x, boundaries=[(2,), (), (1, 3)], copy=True)
     assert bx.blocks.shape == (2, 1, 3)
     widths = ((1, 2), (0, 0), (1, 1))
     edges_ = block_edges(bx, widths)
@@ -68,6 +68,7 @@ def test_block_edges():
     assert all_close(edges_[0, 0, 0, 0, 1], x[:2, :, 0:1])
     assert all_close(edges_[1, 0, 0, 0, 0], x[2:3, :, 0:1])
     assert all_close(edges_[1, 0, 0, 0, 1], x[-2:, :, 0:1])
+    assert edges_[0, 0, 0, 1, 0].shape == (2, 0, 1)
 
 
 def test_pad():

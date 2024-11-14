@@ -2,7 +2,7 @@ from typing import Sequence, Iterable
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import scalar, Array, dispatch, array_like, add, new_like
+from .array import scalar, Array, dispatch, array_like, add, new_like, clone
 from .index_utils import pos_to_slices, shape_like, ax_
 from .numpyarray import NumpyArray
 
@@ -22,6 +22,7 @@ class BlockArray(Array):
         data: array_like | Array | NDArray[Array] | None,
         /,
         *,
+        copy: bool = False,
         boundaries: Sequence[Sequence[int]] | None = None,
         shape: shape_like | None = None,
         engine=NumpyArray,
@@ -41,6 +42,9 @@ class BlockArray(Array):
             data: data to fill the BlockArray with. Can be another Array (which will be split into blocks,
              where each block is a view on the original array)
              or raw data in the form of a np.ndarray, scalar, or None (indicating the array will not be initialized)
+            copy: if True, the data is copied into the new array.
+                If False and the data is in the correct format, the data array is stored directly.
+                This value is ignored scalar input data.
             boundaries: list of tuples with the internal boundaries of the blocks along each dimension.
                 The boundaries do not include the start (0) and end (shape) of the array.
                 If `data` is a pre-split array, the boundaries are ignored.
@@ -50,15 +54,15 @@ class BlockArray(Array):
         if isinstance(data, np.ndarray) and isinstance(data.flat[0], Array):
             # data is already split. Ignore shape and boundaries (derive from the data)
             self.boundaries, shape, dtype = BlockArray._verify_pre_split_data(data)
-            self.blocks = data
+            self.blocks = data if not copy else block_map(data, lambda x: clone(x))
         else:
             # data is not split. Make sure it is an Array (this will use 'shape' if data is a scalar)
             # then partition the data according to the boundaries
             if not isinstance(data, Array):
-                data = engine(data, shape=shape, **kwargs)
+                data = engine(data, shape=shape, copy=copy, **kwargs)
             dtype = data.dtype
             shape = data.shape
-            self.blocks = BlockArray._partition(data, boundaries)
+            self.blocks = BlockArray._partition(data, boundaries, copy=copy)
             self.boundaries = boundaries
         super().__init__(shape=shape, dtype=dtype, boundaries=boundaries)
 
@@ -75,7 +79,7 @@ class BlockArray(Array):
         return self.blocks.flat
 
     def transpose(
-        self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
+        self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> Array:
         # return a new array with each contained block transposed.
         # The block and position array themselves are not transposed
@@ -85,7 +89,7 @@ class BlockArray(Array):
         for block_index in np.ndindex(blocks.shape):
             blocks[block_index] = blocks[block_index].transpose(axes, to, ndim)
 
-        return new_like(self, data=blocks, boundaries=None, shape=None)
+        return new_like(self, data=blocks, copy=False, boundaries=None, shape=None)
 
     def _slice(self, slices: tuple[slice, ...]) -> Array:
         # remove all blocks that are completely outside the bounds
@@ -98,6 +102,15 @@ class BlockArray(Array):
 
             # remove blocks that are completely outside the bounds
             keep = np.nonzero(np.logical_and(s.start < b[1:], s.stop > b[:-1]))[0]
+            if len(keep) == 0:
+                # this happens if we select a zero-sized slice directly at the edge of a block
+                # in this case, select a zero slice from the block directly before the start==stop index
+                # Unless start==stop==0, in which case we select the first block.
+                if s.start != s.stop:
+                    raise IndexError()
+                keep = 0 if s.start == 0 else (np.searchsorted(b, s.start) - 1)
+                keep = (keep, keep)
+
             blocks = blocks[keep[0] : keep[-1] + 1, ...]
             b = b[keep[0] : keep[-1] + 2]
 
@@ -107,7 +120,7 @@ class BlockArray(Array):
                 part_end = np.minimum(s.stop, b[1]) - b[0]
                 for i in np.ndindex(blocks.shape[1:]):
                     blocks[0, *i] = blocks[0, *i][ax_(d)[part_start:part_end]]
-            if len(b) > 2 and s.stop < b[-1]:  # clip last block (should not be first)
+            if len(b) > 2 and s.stop < b[-1]:  # clip last block (should not also be the first (and only) block)
                 part_start = 0
                 part_end = s.stop - b[-2]
                 for i in np.ndindex(blocks.shape[1:]):
@@ -118,7 +131,7 @@ class BlockArray(Array):
 
         if blocks.size == 1:
             return blocks.flat[0]
-        return new_like(self, blocks, boundaries=None)
+        return new_like(self, blocks, copy=False, boundaries=None)
 
     @staticmethod
     def _verify_pre_split_data(blocks: np.ndarray) -> tuple[tuple[tuple[int, ...], ...], tuple[int, ...], np.dtype]:
@@ -157,7 +170,7 @@ class BlockArray(Array):
         return tuple(b[:-1] for b in boundaries), tuple(b[-1] for b in boundaries), dtype
 
     @staticmethod
-    def _partition(data: Array, boundaries: Sequence[Sequence[int]]) -> np.ndarray:
+    def _partition(data: Array, boundaries: Sequence[Sequence[int]], copy: bool) -> np.ndarray:
         """Partition the data into blocks according to the boundaries."""
         if data.ndim != len(boundaries):
             raise ValueError("Number of boundaries must match the number of dimensions of the data")
@@ -172,7 +185,7 @@ class BlockArray(Array):
             if rpos <= lpos:
                 raise ValueError(f"Invalid block boundaries {lpos} -> {rpos} for shape {data.shape}")
             slices = pos_to_slices(lpos, rpos)
-            blocks[block_index] = data[slices]
+            blocks[block_index] = data[slices] if not copy else clone(data[slices])
 
         return blocks
 
@@ -237,7 +250,7 @@ def inner_product(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar
 @dispatch
 def copy(value: np.ndarray, /, *, out: BlockArray):
     """Copies data from a numpy array into this Array."""
-    value = BlockArray(NumpyArray(value, copy=False), boundaries=out.boundaries)
+    value = BlockArray(NumpyArray(value), boundaries=out.boundaries)
     for value_, out_ in blocked((value, out)):
         copy(value_, out=out_)
 
@@ -301,3 +314,22 @@ def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
             [positions[d][subblock_index[d] + 1] for d in range(ndim)],
         )
         yield tuple(a[slices] if isinstance(a, Array) else a for a in args)
+
+
+def block_map(x: Array | NDArray[Array], func: callable) -> np.ndarray:
+    """Map a function over all blocks of a BlockArray
+    Args:
+        x: The BlockArray. An Array is treated as a blockarray of size 1
+        func: The function to apply to each block
+    Returns:
+        np.ndarray of objects with the results.
+    """
+    if isinstance(x, Array) and not isinstance(x, BlockArray):
+        return np.array(func(x), dtype=object).reshape((1,) * x.ndim)
+
+    x = x.blocks if isinstance(x, BlockArray) else x
+    blocks = np.empty_like(x, dtype=object)
+    for idx, block in np.ndenumerate(x):
+        blocks[idx] = func(block)
+
+    return blocks

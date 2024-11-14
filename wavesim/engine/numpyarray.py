@@ -17,22 +17,26 @@ class NumpyArray(Array):
 
     def __init__(
         self,
-        data: array_like | None,
+        data: array_like | Array | None,
         *,
         shape: shape_like | None = None,
-        copy=True,
+        copy: bool = False,
         dtype=None,
     ):
         """Constructs a new NumpyArray.
         Args:
             data: numpy array to copy into the new array
             shape: shape of the array, only used when data is a scalar, ignored otherwise.
-            copy: if True, the data is copied into the new array. If False and the data is in the correct format, the data array is stored directly
+            copy:
+                If False (default) and the data is a ndarray of the correct type, the data array is stored directly.
+                if True, the data is copied into the new array. This value is ignored for scalars.
         """
         if data is None or np.isscalar(data):
             if shape is None:
                 raise ValueError("shape must be specified when data is a scalar")
             self.d = np.empty(shape, dtype=dtype) if data is None else np.full(shape, data, dtype=dtype)
+        elif isinstance(data, Array):
+            self.d = np.array(data.gather(), dtype=dtype, copy=copy)
         else:
             self.d = np.array(data, dtype=dtype, copy=copy)
             shape = self.d.shape
@@ -40,7 +44,7 @@ class NumpyArray(Array):
 
     def _slice(self, slices: tuple[slice, ...]) -> "NumpyArray":
         subdata = self.d[*slices]
-        return NumpyArray(subdata, copy=False)
+        return NumpyArray(subdata)
 
     def gather(self):
         return self.d
@@ -49,17 +53,14 @@ class NumpyArray(Array):
     def is_full(self):
         return True
 
-    #    def move(self, by: shape_like) -> Array:
-    #       return NumpyArray(self.d, copy=False)
-
     def transpose(
-        self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
+        self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> Array:
 
         from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
         d = np.expand_dims(self.d.transpose(from_axes), new_axes)
 
-        return NumpyArray(d, shape=shape, copy=False)
+        return NumpyArray(d, shape=shape)
 
     def enclosing_circle(self) -> tuple[complex, float]:
         r_min = np.min(self.d.real)

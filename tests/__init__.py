@@ -5,7 +5,7 @@ from scipy.special import exp1
 
 from wavesim.engine.array import array_like, Array, subtract
 from wavesim.domain import Domain
-from wavesim.engine.functions import clone
+from wavesim.engine import clone
 from wavesim.engine.index_utils import shape_like
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
 from wavesim.engine.numpyarray import NumpyArray
@@ -74,27 +74,25 @@ def domain_operator(domain: Domain, function: str, **kwargs):
 
     todo: this is currently very inefficient because of the overhead of copying data to and from the device
     """
+    buffers = domain.allocate_buffers()
 
     def potential_(dom, x, *, out):
-        dom.medium(x, out=out)
+        dom.medium(x, buffers=buffers, out=out)
         subtract(x, out, out=out)
 
     fn = {
-        "medium": domain.medium,
+        "medium": lambda x, out: domain.medium(x, buffers=buffers, out=out),
         "propagator": domain.propagator,
         "inverse_propagator": domain.inverse_propagator,
         "potential": potential_,
-        "forward": lambda x, out: forward(domain, x, out=out),
-        "preconditioned_operator": lambda x, out: preconditioned_operator(domain, x, out=out),
-        "preconditioner": lambda x, out: preconditioner(domain, x, out=out),
-        "richardson": lambda x, out: preconditioned_iteration(domain, x, out=out, tmp=out, **kwargs),
+        "forward": lambda x, out: forward(domain, x, buffers=buffers, out=out),
+        "preconditioned_operator": lambda x, out: preconditioned_operator(domain, x, buffers=buffers, out=out),
+        "preconditioner": lambda x, out: preconditioner(domain, x, buffers=buffers, out=out),
+        "richardson": lambda x, out: preconditioned_iteration(domain, x, buffers=buffers, out=out, tmp=out, **kwargs),
     }[function]
 
     def operator_(x):
-        if np.isscalar(x):
-            a = domain.allocate(x)
-        else:
-            a = clone(x)  # since some operators overwrite the input, we need to make a copy
+        a = domain.allocate(x)
         out = domain.allocate()
         fn(a, out=out)
         return out
@@ -116,7 +114,7 @@ def full_matrix(operator):
     # construct matrix and source
     M = np.zeros((nf, nf), dtype=test.dtype)
     b_data = np.zeros(shape, dtype=test.dtype)
-    b = NumpyArray(b_data, dtype=test.dtype, copy=False)
+    b = NumpyArray(b_data, dtype=test.dtype)
     for i in range(nf):
         b_data.ravel()[i] = 1
         M[:, i] = operator(b).gather().ravel()

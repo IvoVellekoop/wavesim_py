@@ -19,9 +19,10 @@ from .array import (
     as_complex,
     as_type,
     dispatch,
+    clone,
 )
-from .functions import convolve, deconvolve, partition, pad, clone, combine, edges, block_edges
-from .blockarray import BlockArray
+from .functions import convolve, deconvolve, partition, pad, combine, edges, block_edges
+from .blockarray import BlockArray, block_map
 from .numpyarray import NumpyArray
 from .sparsearray import SparseArray
 from .constantarray import ConstantArray

@@ -65,7 +65,7 @@ class SparseArray(Array):
         return SparseArray(data, at=at, shape=shape)
 
     def transpose(
-        self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
+        self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> Array:
         from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
 

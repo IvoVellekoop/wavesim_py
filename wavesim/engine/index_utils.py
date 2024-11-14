@@ -56,9 +56,13 @@ def slices_to_pos(slices: Sequence[slice_entry], shape: shape_like) -> tuple[tup
     slice_start = np.zeros(ndim, dtype=int)
     slice_stop = np.ones(ndim, dtype=int)
     for d, s in enumerate(slices):
-        if shape[d] == 1:  # special case for broadcasting. Regardless of the slice, always return a 1-element slice
+        if shape[d] == 1:
+            # Special case for broadcasting that allows us to select a region in a broadcast array.
+            # Regardless of the slice, always return a 1-element slice (which can be broadcast to any size)
+            # unless the slice size is 0, which means we should return an empty slice.
+            zero_size_slice = isinstance(s, slice) and (s.start or 0) == s.stop  # handle s.start=None as s.start=0
             slice_start[d] = 0
-            slice_stop[d] = 1
+            slice_stop[d] = 0 if zero_size_slice else 1
             continue
         if isinstance(s, slice):
             if s.step is not None and s.step != 1:

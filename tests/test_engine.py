@@ -49,8 +49,8 @@ def vector_generator(
     data = np.random.normal(scale=np.sqrt(0.5), size=shape) + 1.0j * np.random.normal(scale=np.sqrt(0.5), size=shape)
     data.setflags(write=False)
     data = data.astype(np.complex64)
-    a1 = engine(data)
-    a2 = partition(engine(data), (1, 2, 3, 1, 2, 3, 1, 2)[: len(shape)])
+    a1 = engine(data, copy=True)
+    a2 = partition(engine(data, copy=True), (1, 2, 3, 1, 2, 3, 1, 2)[: len(shape)])
     # a3 = partition(engine(data), (3, 1, 3, 2, 1, 2, 1, 2)[: len(shape)])  # different partitioning
 
     if for_output:  # don't return the sparse array since it cannot be used for output operations
@@ -147,10 +147,14 @@ def test_set_with_array(output, case):
 
 def block_engine(data, shape: shape_like = None, **kwargs):
     shape = data.shape if shape is None else shape
-    return BlockArray(data, boundaries=[(s // 2,) for s in shape], shape=shape, **kwargs)
+    return BlockArray(data, boundaries=[(s // 2,) for s in shape], shape=shape, copy=True, **kwargs)
 
 
-@pytest.mark.parametrize("engine", [NumpyArray, block_engine])
+def numpy_engine(data, **kwargs):
+    return NumpyArray(data, copy=True, **kwargs)
+
+
+@pytest.mark.parametrize("engine", [numpy_engine, block_engine])
 def test_allocate(engine):
     """Tests allocating new arrays and gathering back the data"""
 
@@ -355,6 +359,14 @@ def test_deconvolve(input):
 @pytest.mark.parametrize("input", vectors(0), ids=ids)
 def test_slicing(input):
     x, ax = unpack(input)
+    # zero-size slice
+    assert ax[:0, :, :].shape == (0, *ax.shape[1:])
+
+    # zero-size slice of size 1 array
+    ax1 = ax[0:1, :, :]
+    assert ax1.shape == (1, *ax.shape[1:])
+    assert ax1[:0, :, :].shape == (0, *ax.shape[1:])
+
     # basic slicing
     assert all_close(ax, x)
     assert all_close(ax[1, 2, 1:], x[1, 2, 1:])
@@ -462,7 +474,7 @@ def test_broadcast(input):
     assert all_close(az, az2)
 
 
-@pytest.mark.parametrize("engine", [NumpyArray])
+@pytest.mark.parametrize("engine", [numpy_engine])
 def test_sparse(engine):
     # construct a sparse array
     a1 = engine(((1.0, 2.0, 3.0), (4.0, 5.0, 6.0)))

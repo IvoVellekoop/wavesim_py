@@ -113,7 +113,7 @@ class Array(ABC):
 
     @abstractmethod
     def transpose(
-        self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
+        self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> "Array":
         """Returns a view of the data with the axes transposed
 
@@ -360,15 +360,16 @@ def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):
 # endregion
 
 
-def new_like(x: Array, data, **kwargs) -> Array:
+def new_like(x: Array, data, *, copy: bool = True, **kwargs) -> Array:
     """Create a new array with the same parameters as the input, and initialize it with 'data'
 
     Args:
         x: Array to copy the parameters from
         data: data to initialize the array with
+        copy: when True, always copies the input data to a newly allocated array. When False, just wraps the data
         kwargs: optional parameters to change in the new array, such as shape or pos
     """
-    return x.factory().new(data, **kwargs)
+    return x.factory().new(data, copy=copy, **kwargs)
 
 
 def empty_like(x: Array, **kwargs) -> Array:
@@ -413,3 +414,10 @@ def as_type(x: Array, dtype: np.dtype) -> Array:
     retval = empty_like(x, dtype=dtype)
     copy(x, out=retval)
     return retval
+
+
+def clone(x: Array) -> Array:
+    """Clone the array"""
+    out = empty_like(x)
+    copy(x, out=out)
+    return out

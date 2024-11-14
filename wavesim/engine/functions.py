@@ -86,10 +86,10 @@ def deconvolve(x: Array, kernel: Array, *, out: Array):
 
 def combine(x: BlockArray) -> NumpyArray:
     """Concatenates a BlockArray into a single array"""
-    return NumpyArray(x.gather(), copy=False)
+    return NumpyArray(x.gather())
 
 
-def partition(x: Array, n_domains: shape_like) -> BlockArray:
+def partition(x: Array, n_domains: shape_like, copy: bool = False) -> BlockArray:
     """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes.
     Returns the subarrays as a BlockArray.
     """
@@ -105,7 +105,7 @@ def partition(x: Array, n_domains: shape_like) -> BlockArray:
         positions = np.cumsum((smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count)
         boundaries.append(positions[:-1])
 
-    return BlockArray(x, boundaries=boundaries)
+    return BlockArray(x, boundaries=boundaries, copy=copy)
 
 
 def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool = False) -> Array:
@@ -146,7 +146,7 @@ def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool =
     if block_array:
         return padded
     else:
-        return NumpyArray(padded.gather(), copy=False)
+        return NumpyArray(padded.gather())
 
 
 def _pad_1d(blocks: NDArray[Array], width: int, axis: int, left: bool, mode: str) -> NDArray[Array]:
@@ -184,8 +184,21 @@ def edges(x: Array, widths: boundary_spec) -> NDArray[Array]:
     return retval
 
 
-def clone(x: Array) -> Array:
-    """Clone the array"""
-    out = empty_like(x)
-    copy(x, out=out)
-    return out
+def block_edges(x: Array, widths: boundary_spec) -> NDArray[Array]:
+    """Similar to edges, but also extracts all internal edges of a BlockArray.
+
+    Args:
+        x: The BlockArray. A regular array is treated as a 1×1×1×... block array.
+        widths: The width of the edges to extract for each dimension
+    Returns:
+        An array containing views for the external and internal edges of the x.
+        It has dimension (*x.blocks.shape, x.ndim, 2), where the last axis contains the left and right edges.
+    """
+    if not isinstance(x, BlockArray):
+        return np.expand_dims(edges(x, widths), axis=tuple(range(x.ndim)))
+
+    all_edges = np.empty(shape=(*x.blocks.shape, x.ndim, 2), dtype=object)
+    for idx, block in np.ndenumerate(x.blocks):
+        all_edges[*idx, :, :] = edges(block, widths)
+
+    return all_edges

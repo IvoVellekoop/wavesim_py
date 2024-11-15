@@ -1,11 +1,11 @@
 from typing import Sequence
+import matplotlib.pyplot as plt
 
 import numpy as np
 from scipy.special import exp1
 
 from wavesim.engine.array import array_like, Array, subtract
 from wavesim.domain import Domain
-from wavesim.engine import clone
 from wavesim.engine.index_utils import shape_like
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
 from wavesim.engine.numpyarray import NumpyArray
@@ -55,6 +55,7 @@ def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, 
         abs_err = diff.max().item()
         rel_err = (diff / ab_max).max()
         print(f"\nabsolute error {abs_err} = {abs_err / ulp} ulp\nrelative error {rel_err}")
+        plot_difference(a, b, tolerance)
         return False
     else:
         return True
@@ -68,6 +69,26 @@ def _ulp(a: np.ndarray) -> float:
         return float(finfo.eps) * 2.0 ** np.clip(exponent, finfo.minexp, finfo.maxexp)
     except ValueError:
         return 0.0
+
+
+def plot_difference(a: np.ndarray, b: np.ndarray, tolerance: float):
+    """Plot the difference between two arrays and the tolerance"""
+    section = list(s // 2 for s in a.shape)
+    section[0] = slice(None)
+    a = a[*section]
+    b = b[*section]
+
+    plt.subplot(2, 1, 1)
+    plt.plot(a.real, label="a.real")
+    plt.plot(b.real, label="b.real")
+    plt.plot(a.imag, label="a.imag")
+    plt.plot(b.imag, label="b.imag")
+    plt.legend()
+
+    plt.subplot(2, 1, 2)
+    plt.plot(np.abs(a - b), label="|a-b|")
+    plt.plot(range(a.size), tolerance, label="tolerance")
+    plt.show()
 
 
 def domain_operator(domain: Domain, function: str, **kwargs):

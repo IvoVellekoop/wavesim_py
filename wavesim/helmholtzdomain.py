@@ -224,10 +224,11 @@ class HelmholtzDomain(Domain):
             # compute edge correction and copy to neighbors input buffer
             if x_edge is None:
                 continue  # no edge correction needed along this dimension
+            d, side = idx[-2:]
             V_wrap: Array = self.V_wrap[idx[:-2]]
-            if idx[-1] == 1:
+            if side == 1:
                 V_wrap = V_wrap.transpose((1, 0))
-            matmul(V_wrap, x_edges[idx], axis=idx[-2], out=edges_out[idx])
+            matmul(V_wrap, x_edges[idx], axis=d, out=edges_out[idx])
             if transfer_out[idx] is not None:
                 copy(edges_out[idx], out=transfer_out[idx])
 
@@ -236,9 +237,9 @@ class HelmholtzDomain(Domain):
         o_edges = block_edges(out, widths=self.boundary_widths, empty_as_none=True)
         for idx, o_edge in np.ndenumerate(o_edges):
             if transfer_in[idx] is not None:
-                add(o_edge, transfer_in[idx], out=o_edge)
+                subtract(o_edge, transfer_in[idx], out=o_edge)  # or add?
             if wrapping_in[idx] is not None:
-                subtract(o_edge, wrapping_in[idx], out=o_edge)
+                add(o_edge, wrapping_in[idx], out=o_edge)
 
     def propagator(self, x: Array, out: Array):
         """Applies the operator (L+1)^-1 x."""
@@ -264,12 +265,12 @@ def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:
         wrapping correction matrix of size n_boundary × n_boundary
     """
     # construct the kernel
-    kernel_section = _laplace_kernel_1d(pixel_size, n_boundary * 4 + 1)
+    kernel_section = _laplace_kernel_1d(pixel_size, n_boundary * 6 + 1)
 
     # construct a non-cyclic convolution matrix that computes the wrapping artifacts only
     wrap_matrix = np.zeros((n_boundary, n_boundary), dtype=np.float64)
     for r in range(n_boundary):
-        size = r + 1
+        size = r  # + 1
         wrap_matrix[r, :] = kernel_section[n_boundary - size : 2 * n_boundary - size]
 
     return wrap_matrix

@@ -2,19 +2,32 @@ import numpy as np
 import pytest
 from matplotlib import pyplot as plt
 
-from wavesim.engine import partition, NumpyArray, copy, empty_like, fft, as_complex, SparseArray, BlockArray, add
+from wavesim.engine import (
+    partition,
+    NumpyArray,
+    copy,
+    empty_like,
+    fft,
+    as_complex,
+    SparseArray,
+    BlockArray,
+    add,
+    subtract,
+)
 from wavesim.helmholtzdomain import HelmholtzDomain, Domain, _laplace_kernel_1d
 from . import all_close, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
 
 
-def construct_domain(n_size, n_domains, periodic):
+def construct_domain(n_size, n_domains, periodic, boundary_width=8):
     """Construct a domain or multi-domain"""
     permittivity = random_permittivity(n_size)
     if n_domains is not None:
         permittivity = partition(permittivity, n_domains)
-    return HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=0.25, wavelength=1.0)
+    return HelmholtzDomain(
+        permittivity=permittivity, periodic=periodic, boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
+    )
 
 
 def construct_source(domain: Domain):
@@ -223,12 +236,14 @@ def test_wrapped_propagator():
     If the wrapping and transfer corrections are implemented correctly, the results should be the same
     up to the difference in scaling factor.
     """
-    # n_size = (128, 100, 93, 1)
-    n_size = (3 * 32 * 1024, 1, 1)
-    n_boundary = 16
-    domain_single = construct_domain(n_size, n_domains=None, n_boundary=n_boundary, periodic=(True, True, True))
-    domain_multi = construct_domain(n_size, n_domains=(3, 1, 1), n_boundary=n_boundary, periodic=(True, True, True))
-    source = torch.sparse_coo_tensor(torch.tensor([[0, 0, 0]]).T, torch.tensor([1.0]), n_size, dtype=dtype)
+    # shape = (128, 100, 93, 1)
+    shape = (3 * 32 * 1024, 1, 1)
+    boundary_width = 16
+    domain_single = construct_domain(shape, n_domains=None, periodic=(True, True, True), boundary_width=boundary_width)
+    domain_multi = construct_domain(
+        shape, n_domains=(3, 1, 1), periodic=(True, True, True), boundary_width=boundary_width
+    )
+    y = SparseArray.point(at=(0, 0, 0), shape=shape, dtype=np.float32)
 
     x = [None, None]
     for i, domain in enumerate([domain_single, domain_multi]):
@@ -236,17 +251,28 @@ def test_wrapped_propagator():
         # and L+1-B = L + Vscat for the full domain
         # Note that we need to compensate for scaling squared,
         # because scaling affects both the source and operators L and B
-        B = 0
-        L1 = 1
-        domain.clear(0)
-        domain.set_source(source)
-        domain.add_source(0, 1.0)
-        domain.inverse_propagator(0, L1)  # (L+1) y
-        domain.medium(0, B)  # (1-V) y
-        domain.mix(1.0, L1, -1.0, B, 0)  # (L+V) y
-        x[i] = domain.get(0) / domain.scale
+        u = domain.allocate(0.0)
+        add(u, y, out=u)
+        L1 = domain.allocate()
+        B = domain.allocate()
+        buffers = domain.allocate_buffers()
+        domain.inverse_propagator(u, out=L1)  # (L+1) y
+        domain.medium(u, buffers=buffers, out=B)  # (1-V) y
+        subtract(L1, B, out=L1)  # (L+V) y
+        x[i] = L1.gather() / domain.scale
+
+    plt.plot(x[0].real.squeeze(), label="single")
+    plt.plot(x[1].real.squeeze(), label="multi")
+    # plt.plot(x[1].real.squeeze() - x[0].real.squeeze(), label="multi - single")
+    boundaries = np.asarray(domain_multi.B_scat.boundaries[0])
+    plt.plot(boundaries, np.zeros_like(boundaries), "o", label="boundary")
+
+    # plt.plot(x[0].imag.squeeze(), label="single imag") # 0 anyway
+    # plt.plot(x[1].imag.squeeze(), label="multi imag")
+    # plt.legend()
+    plt.show()
 
     # first non-compensated point
-    pos = domain_multi.domains[0].shape[0] - n_boundary - 1
-    atol = x[0][pos, 0, 0].abs().item()
+    pos = domain_multi.B_scat.boundaries[0][0] - boundary_width - 1
+    atol = np.abs(x[0][pos, 0, 0])
     assert all_close(x[0], x[1], atol=atol)

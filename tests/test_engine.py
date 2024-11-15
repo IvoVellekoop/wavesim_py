@@ -117,7 +117,7 @@ def test_clone(output):
     cax = clone(ax)
     # modify cax
     copy(-1.0, out=cax)
-    assert not all_close(x, cax)
+    assert not all_close(x, cax, plot=False)
     assert all_close(x, ax)
 
 

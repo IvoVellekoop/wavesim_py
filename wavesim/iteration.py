@@ -114,11 +114,13 @@ def preconditioned_iteration(
     if tmp is x:
         raise ValueError("x and slot_tmp should be different")
 
-    domain.medium(x, buffers=buffers, out=tmp)  # [tmp] = B·x
+    medium, propagator = domain.medium, domain.propagator
+
+    medium(x, buffers=buffers, out=tmp)  # [tmp] = B·x
     mix(1.0, tmp, domain.scale, source, out=tmp)  # [tmp] = B·x + c·y
-    domain.propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
+    propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
     subtract(x, tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)
-    domain.medium(tmp, buffers=buffers, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
+    medium(tmp, buffers=buffers, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
 
     # optionally compute norm of residual of preconditioned system
     retval = inner_product(tmp, tmp) if compute_norm2 else 0.0

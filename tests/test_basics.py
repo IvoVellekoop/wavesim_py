@@ -88,7 +88,6 @@ def test_laplace_kernel(pixel_size):
     kernel = as_complex(NumpyArray(_laplace_kernel_1d(pixel_size, size)))
     fft(kernel, axes=(0,), out=kernel)
     correct_kernel = -((2 * np.pi * np.fft.fftfreq(size, pixel_size)) ** 2)
-    # todo: decide on k=0 component: remove offset?
     assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01)
 
 

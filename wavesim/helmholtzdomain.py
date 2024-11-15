@@ -79,7 +79,7 @@ class HelmholtzDomain(Domain):
             periodic: tuple of 3 booleans indicating whether the domain is periodic in each dimension.
             boundary_width: Number of pixels used for the boundary correction.
         """
-        # region parameter validation
+        # parameter validation
         if permittivity.ndim != 3:
             raise ValueError(f"Permittivity must be 3-dimensional.")
         if any(boundary_width > 0.5 * permittivity.shape[d] for d, p in enumerate(periodic) if p is False):
@@ -94,7 +94,6 @@ class HelmholtzDomain(Domain):
             raise ValueError("Permittivity cannot contain gain")
         permittivity = as_complex(permittivity)
         n_subdomains = np.asarray(block_shape(permittivity))
-        # endregion
 
         super().__init__(
             pixel_size=pixel_size,
@@ -119,35 +118,35 @@ class HelmholtzDomain(Domain):
         self.boundary_widths[self.local_periodic, :] = 0
         self._wrap_correction_count = 2 * (self.ndim - sum(self.local_periodic))
         self._transfer_correction_count = 2 * self.ndim - 2 * sum(self._no_transfer) - sum(self._reduced_transfer)
+        self._total_correction_count = self._wrap_correction_count + self._transfer_correction_count
         if not all(self.local_periodic) and boundary_width == 0:
             raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
 
-        # compute wrapping matrix and distribute copies of it to the subdomains
+        # compute wrapping matrix and its norm
         V_wrap = _make_wrap_matrix(pixel_size, boundary_width)
-        if V_wrap.size > 0:
-            v_wrap_norm = np.linalg.norm(V_wrap, ord=2).item() * (
-                self._wrap_correction_count + self._transfer_correction_count
-            )
-        else:
-            v_wrap_norm = 0.0
+        v_wrap_norm = np.linalg.norm(V_wrap, ord=2).item() if V_wrap.size > 0 else 0.0
 
+        # Determine optimum shift to reduce ||V|| and scale so that ||V|| = 0.95
         self.shift, v_scat_norm = _center(permittivity)
-        self.scale = -0.95j / (v_scat_norm + v_wrap_norm)
-        V_wrap = self.scale * V_wrap
-        self.V_wrap = block_map(permittivity, lambda x: new_like(x, V_wrap))
-        scale(self.scale, self.shift, 1.0, out=self.shift)  # shift' = scale * shift + 1
+        self.scale = -0.95j / (v_scat_norm + v_wrap_norm * self._total_correction_count)
 
-        # apply shift and scale to both B and L
-        # B = 1 - scale · (k0²·permittivity-shift) = -scale · (k0²·permittivity) + shift'
-        # L + 1 = 1 + scale · (laplace_kernel+shift) = scale · laplace_kernel + shift'
-        # compute propagator kernel (L+1)⁻¹
-        #
-        mix(-self.scale, permittivity, 1.0, self.shift, out=permittivity)
-        self.B_scat = permittivity
+        # Construct the propagator kernel
+        # Due to the way we construct it, there may be a small offset at k=0
+        # which we need to remove.
+        # This same offset needs to be removed from V_wrap, so that the wrapping correction is correct.
+        def distribute_V_wrap(x):
+            offset = x[0, 0, 0].gather().real.item() / x.size
+            x[0, 0, 0] = 0.0
+            return new_like(x, self.scale * (V_wrap - offset))
 
         kernel = _laplace_fourier_kernel(pixel_size, permittivity)  # ≈ -px² -py² -pz²
-        mix(self.scale, kernel, 1.0, self.shift, out=kernel)
-        divide(1.0, kernel, out=kernel)
+        self.V_wrap = block_map(kernel, distribute_V_wrap)
+        scale(self.scale, self.shift, 1.0, out=self.shift)  # shift' = scale * shift + 1
+        mix(-self.scale, permittivity, 1.0, self.shift, out=permittivity)  # 1-V_scat
+        mix(self.scale, kernel, 1.0, self.shift, out=kernel)  # L+1
+        divide(1.0, kernel, out=kernel)  # (L+1)⁻¹
+
+        self.B_scat = permittivity
         self.propagator_kernel = as_type(kernel, dtype=permittivity.dtype)
 
     def allocate_buffers(self) -> dict:

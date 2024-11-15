@@ -30,11 +30,18 @@ def random_permittivity(shape: shape_like) -> Array:
     )
 
 
-def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, ulptol=100):
+def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, ulptol=100, plot=True):
     """Check if two tensors are close to each other.
 
     Condition: |a-b| <= atol + rtol * maximum(|b|,|a|) + ulptol * ulp
     Where ulp is the size of the smallest representable difference between two numbers of magnitude ~max(|b[...]|)
+    Args:
+        a: First tensor
+        b: Second tensor
+        rtol: Relative tolerance
+        atol: Absolute tolerance
+        ulptol: Tolerance in units of the smallest representable difference between two numbers
+        plot: If True, plot the difference between the two arrays if it exceeds the tolerances
     """
     a = a.gather() if isinstance(a, Array) else np.asarray(a)
     b = b.gather() if isinstance(b, Array) else np.asarray(b)
@@ -55,7 +62,8 @@ def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, 
         abs_err = diff.max().item()
         rel_err = (diff / ab_max).max()
         print(f"\nabsolute error {abs_err} = {abs_err / ulp} ulp\nrelative error {rel_err}")
-        plot_difference(a, b, tolerance)
+        if plot:
+            plot_difference(a, b, tolerance)
         return False
     else:
         return True
@@ -77,6 +85,7 @@ def plot_difference(a: np.ndarray, b: np.ndarray, tolerance: float):
     section[0] = slice(None)
     a = a[*section]
     b = b[*section]
+    tolerance = tolerance[*section]
 
     plt.subplot(2, 1, 1)
     plt.plot(a.real, label="a.real")
@@ -87,7 +96,8 @@ def plot_difference(a: np.ndarray, b: np.ndarray, tolerance: float):
 
     plt.subplot(2, 1, 2)
     plt.plot(np.abs(a - b), label="|a-b|")
-    plt.plot(range(a.size), tolerance, label="tolerance")
+    plt.plot(np.arange(a.size), tolerance, label="tolerance")
+    plt.legend()
     plt.show()
 
 

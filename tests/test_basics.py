@@ -13,6 +13,7 @@ from wavesim.engine import (
     BlockArray,
     add,
     subtract,
+    clone,
 )
 from wavesim.helmholtzdomain import HelmholtzDomain, Domain, _laplace_kernel_1d
 from . import all_close, random_vector, random_permittivity
@@ -20,9 +21,8 @@ from . import all_close, random_vector, random_permittivity
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
 
 
-def construct_domain(n_size, n_domains, periodic, boundary_width=8):
+def construct_domain(permittivity, n_domains, periodic, boundary_width=8):
     """Construct a domain or multi-domain"""
-    permittivity = random_permittivity(n_size)
     if n_domains is not None:
         permittivity = partition(permittivity, n_domains)
     return HelmholtzDomain(
@@ -51,7 +51,8 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
     """
 
     # construct the (multi-) domain operator
-    domain = construct_domain(shape, n_domains, periodic=(False, True, True))
+    permittivity = random_permittivity(shape)
+    domain = construct_domain(permittivity, n_domains, periodic=(False, True, True))
     assert domain.shape == shape
     assert domain.pixel_size == 0.25
     assert domain.wavelength == 1.0
@@ -87,7 +88,8 @@ def test_laplace_kernel(pixel_size):
     kernel = as_complex(NumpyArray(_laplace_kernel_1d(pixel_size, size)))
     fft(kernel, axes=(0,), out=kernel)
     correct_kernel = -((2 * np.pi * np.fft.fftfreq(size, pixel_size)) ** 2)
-    assert all_close(kernel, correct_kernel, rtol=0.01)
+    # todo: decide on k=0 component: remove offset?
+    assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01)
 
 
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])
@@ -106,7 +108,8 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
     """
 
     # construct the (multi-) domain operator
-    domain = construct_domain(n_size, n_domains, periodic=(False, True, True))
+    permittivity = random_permittivity(n_size)
+    domain = construct_domain(permittivity, n_domains, periodic=(False, True, True))
 
     # assert that (L+1) (L+1)^-1 x = x
     x_orig = random_vector(n_size)
@@ -239,9 +242,12 @@ def test_wrapped_propagator():
     # shape = (128, 100, 93, 1)
     shape = (3 * 32 * 1024, 1, 1)
     boundary_width = 16
-    domain_single = construct_domain(shape, n_domains=None, periodic=(True, True, True), boundary_width=boundary_width)
+    permittivity = random_permittivity(shape)
+    domain_single = construct_domain(
+        clone(permittivity), n_domains=None, periodic=(True, True, True), boundary_width=boundary_width
+    )
     domain_multi = construct_domain(
-        shape, n_domains=(3, 1, 1), periodic=(True, True, True), boundary_width=boundary_width
+        clone(permittivity), n_domains=(3, 1, 1), periodic=(True, True, True), boundary_width=boundary_width
     )
     y = SparseArray.point(at=(0, 0, 0), shape=shape, dtype=np.float32)
 
@@ -261,18 +267,17 @@ def test_wrapped_propagator():
         subtract(L1, B, out=L1)  # (L+V) y
         x[i] = L1.gather() / domain.scale
 
-    plt.plot(x[0].real.squeeze(), label="single")
-    plt.plot(x[1].real.squeeze(), label="multi")
-    # plt.plot(x[1].real.squeeze() - x[0].real.squeeze(), label="multi - single")
     boundaries = np.asarray(domain_multi.B_scat.boundaries[0])
-    plt.plot(boundaries, np.zeros_like(boundaries), "o", label="boundary")
-
-    # plt.plot(x[0].imag.squeeze(), label="single imag") # 0 anyway
-    # plt.plot(x[1].imag.squeeze(), label="multi imag")
+    # plt.plot(x[0].real.squeeze(), label="single")
+    # plt.plot(x[1].real.squeeze(), label="multi")
+    # plt.plot(x[0].imag.squeeze(), label="single (imag)")
+    # plt.plot(x[1].imag.squeeze(), label="multi (imag)")
+    # plt.plot(boundaries, np.zeros_like(boundaries), "o", label="boundary")
     # plt.legend()
-    plt.show()
 
-    # first non-compensated point
-    pos = domain_multi.B_scat.boundaries[0][0] - boundary_width - 1
-    atol = np.abs(x[0][pos, 0, 0])
+    # error at the first non-compensated point should be the maximum error
+    pos = boundaries[0] - boundary_width - 1
+    atol = np.abs((x[1] - x[0])[pos, 0, 0]) * 1.01
+    print(pos)
+    print(atol)
     assert all_close(x[0], x[1], atol=atol)

@@ -29,7 +29,7 @@ def test_no_propagation():
         permittivity=permittivity,
         pixel_size=0.25,
         wavelength=wavelength,
-        periodic=(False, False, True),
+        periodic=(True, True, True),
         boundary_width=0,
     )
     # manually disable the propagator
@@ -116,7 +116,13 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     )  # permittivity is n², but uses the same variable n
 
     # construct a simulation
-    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=0.25, wavelength=1.0, boundary_width=boundary_width)
+    domain = HelmholtzDomain(
+        permittivity=permittivity,
+        pixel_size=0.25,
+        wavelength=1.0,
+        boundary_width=boundary_width,
+        periodic=(True, True, True),
+    )
 
     # construct a source term
     source = SparseArray.point(at=np.array(shape) // 2, shape=shape)

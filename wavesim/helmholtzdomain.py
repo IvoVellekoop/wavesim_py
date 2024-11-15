@@ -90,7 +90,8 @@ class HelmholtzDomain(Domain):
             raise ValueError("boundary_width must be non-negative")
 
         # todo: change to something more efficient
-        assert permittivity.gather().imag.min() >= 0, "Permittivity cannot contain gain"
+        if permittivity.gather().imag.min() < 0:
+            raise ValueError("Permittivity cannot contain gain")
         permittivity = as_complex(permittivity)
         n_subdomains = np.asarray(block_shape(permittivity))
         # endregion
@@ -325,31 +326,31 @@ def _laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
     x_kernel *= -np.pi**2 / pixel_size**2
 
     # subtract mean, so that we force laplacian of a constant to be 0
-    x_kernel -= np.mean(x_kernel)
+    # x_kernel -= np.mean(x_kernel)
     return x_kernel
 
 
 @dispatch
-def _laplace_fourier_kernel(pixel_size: float, permittivity: Array, /) -> Array:
+def _laplace_fourier_kernel(pixel_size: float, template: Array, /) -> Array:
     """Compute the kernel for the Laplace operator
 
     Returns:
         The kernel for the Laplace operator in real space, the elements at negative positions are wrapped to the end of the array.
     """
     # todo: implement separable array
-    ndim = permittivity.ndim
-    kernel_3d = zeros_like(permittivity)
-    for d, s in enumerate(permittivity.shape):
-        kernel_1d = new_like(permittivity, _laplace_kernel_1d(pixel_size, s))
+    ndim = template.ndim
+    kernel_3d = zeros_like(template)
+    for d, s in enumerate(template.shape):
+        kernel_1d = new_like(template, _laplace_kernel_1d(pixel_size, s))
         fft(kernel_1d, axes=(0,), out=kernel_1d)
         add(kernel_3d, kernel_1d.transpose(0, to=d, ndim=ndim), out=kernel_3d)
     return kernel_3d
 
 
 @dispatch
-def _laplace_fourier_kernel(pixel_size: float, permittivity: BlockArray, /) -> BlockArray:
+def _laplace_fourier_kernel(pixel_size: float, template: BlockArray, /) -> BlockArray:
     """Version of _laplace_kernel for block arrays, computes the kernel for each block independently."""
-    kernel_blocks = np.empty_like(permittivity.blocks)
-    for block_index, block in np.ndenumerate(permittivity.blocks):
+    kernel_blocks = np.empty_like(template.blocks)
+    for block_index, block in np.ndenumerate(template.blocks):
         kernel_blocks[block_index] = _laplace_fourier_kernel(pixel_size, block)
     return BlockArray(kernel_blocks)

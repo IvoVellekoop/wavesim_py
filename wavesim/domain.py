@@ -79,7 +79,7 @@ class Domain(metaclass=ABCMeta):
         x = self.pixel_size * np.arange(self.shape[dim])
         if coordinate_type == "periodic":
             x -= self.pixel_size * (self.shape[dim] // 2)
-            x = np.fft.ifftshift(x)  # todo: or fftshift?
+            x = np.fft.ifftshift(x)
         elif coordinate_type == "centered":
             x -= self.pixel_size * (self.shape[dim] // 2)
         elif coordinate_type == "linear":

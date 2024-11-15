@@ -37,6 +37,9 @@ class ConstantArray(Array):
     def _slice(self, slices: tuple[slice, ...]) -> Array:
         return ConstantArray(self.value, shape=[s.stop - s.start for s in slices])
 
+    def __repr__(self):
+        return super().__repr__() + f", value={self.value})"
+
 
 @dispatch
 def mix(

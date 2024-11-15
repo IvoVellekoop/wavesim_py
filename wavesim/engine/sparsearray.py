@@ -75,7 +75,7 @@ class SparseArray(Array):
                 p = np.insert(p, i, 0)
             return tuple(p)
 
-        data = [a.transpose(axes, to, ndim) for a in self.data]
+        data = [a.transpose(axes, to=to, ndim=ndim) for a in self.data]
         positions = [transpose_position(p) for p in self.positions]
         return SparseArray(data, at=positions, shape=shape)
 

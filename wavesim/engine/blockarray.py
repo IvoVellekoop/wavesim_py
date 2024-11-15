@@ -87,7 +87,7 @@ class BlockArray(Array):
 
         blocks = np.expand_dims(self.blocks.copy().transpose(from_axes), new_axes)
         for block_index in np.ndindex(blocks.shape):
-            blocks[block_index] = blocks[block_index].transpose(axes, to, ndim)
+            blocks[block_index] = blocks[block_index].transpose(axes, to=to, ndim=ndim)
 
         return new_like(self, data=blocks, copy=False, boundaries=None, shape=None)
 

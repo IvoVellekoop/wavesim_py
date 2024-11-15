@@ -125,12 +125,6 @@ def matmul(matrix: NumpyArray, x: NumpyArray, /, *, axis: int, out: NumpyArray):
 
 
 @dispatch
-def scale(alpha: scalar, a: NumpyArray, offset: scalar, /, *, out: NumpyArray):
-    """Computes α·a + offset"""
-    _numpy_scale(alpha, a.d, offset, out.d)
-
-
-@dispatch
 def inner_product(a: NumpyArray, b: NumpyArray, /) -> complex:
     retval = np.vdot(a.d, b.d)
     return retval.real if a is b else retval  # remove small imaginary part if present

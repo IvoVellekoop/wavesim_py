@@ -19,7 +19,6 @@ class Array(ABC):
     - mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: Array)
     - multiply(a: Array, b: Array, out: Array, mapping:tuple)
     - divide(a: Array, b: Array, out: Array)
-    - scale(alpha: scalar, a: Array, offset: scalar, out: Array)
     - inner_product(a: Array, b: Array) -> complex
     - lerp(a: Array, b: Array, weight: scalar, out: Array)
     - copy(value: array_like, a: Array)
@@ -221,12 +220,6 @@ def divide(a: scalar, b: scalar, /, *, out: Array):
 
 
 @dispatch
-def scale(alpha: scalar, a: scalar, offset: scalar, /, *, out: Array):
-    """Computes out = α·a + offset"""
-    copy(alpha * a + offset, out=out)
-
-
-@dispatch
 def inner_product(a: scalar, b: scalar, /) -> complex:
     return np.conj(a) * b
 
@@ -257,24 +250,28 @@ def lerp(a: Array | scalar, b: Array | scalar, weight: scalar, /, *, out: Array)
     mix(1.0 - weight, a, weight, b, out=out)
 
 
-@dispatch
 def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     """Computes a + b
 
-    Default implementation just calls mix(1.0, a, 1.0, b, out=out)
-    There probably is no need to override this ever.
+    This is a convenience function for mix(1.0, a, 1.0, b, out=out)
     """
     mix(1.0, a, 1.0, b, out=out)
 
 
-@dispatch
 def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     """Computes a - b
 
     This is a convenience function for mix(1.0, a, -1.0, b, out=out)
-    There probably is no need to override this ever.
     """
     mix(1.0, a, -1.0, b, out=out)
+
+
+def scale(alpha: scalar, a: Array | scalar, /, *, offset: Array | scalar = 0.0, out: Array):
+    """Computes out = α·a + offset
+
+    This is a convenience function for mix(alpha, a, 0.0, offset, out=out)
+    """
+    mix(alpha, a, 1.0, offset, out=out)
 
 
 @dispatch
@@ -327,12 +324,6 @@ def multiply(a: Array | scalar, b: Array | scalar, /, *, out: Array):
 def divide(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     """Computes out = a/b"""
     raise NotImplementedError(f"divide not implemented for arrays of type ({type(a)}, {type(b)}), {type(out)}")
-
-
-@dispatch
-def scale(alpha: scalar, a: Array, offset: scalar, /, *, out: Array):
-    """Computes out = α·a + offset"""
-    raise NotImplementedError(f"scale not implemented for arrays of type {type(a)}->{type(out)}")
 
 
 @dispatch

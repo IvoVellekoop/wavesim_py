@@ -295,7 +295,7 @@ def test_lerp(input):
 def test_scale(input):
     """Tests scaling an array"""
     x, ax, _, az = unpack(input)
-    scale(2.0, ax, 3.0, out=az)
+    scale(2.0, ax, offset=3.0, out=az)
     assert all_close(2.0 * x + 3.0, az)
 
 

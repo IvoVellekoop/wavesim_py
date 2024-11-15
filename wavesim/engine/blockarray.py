@@ -232,12 +232,6 @@ def divide(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar, /, *,
 
 
 @dispatch
-def scale(alpha: scalar, a: BlockArray | Array | scalar, offset: scalar, /, *, out: BlockArray | Array):
-    for a_, out_ in blocked((a, out)):
-        scale(alpha, a_, offset, out=out_)
-
-
-@dispatch
 def inner_product(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar, /) -> complex:
     inner = 0.0
     for a_, b_ in blocked((a, b)):

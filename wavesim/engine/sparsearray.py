@@ -113,9 +113,9 @@ def mix(
 
     # first scale the non-sparse part and store in out
     if not isinstance(b, SparseArray):
-        scale(beta, b, 0.0, out=out)
+        scale(beta, b, out=out)
     elif not isinstance(a, SparseArray):
-        scale(alpha, a, 0.0, out=out)
+        scale(alpha, a, out=out)
     else:
         copy(0.0, out=out)
 
@@ -173,11 +173,3 @@ def copy(value: SparseArray, /, *, out: Array):
     copy(0.0, out=out)
     for slices, block in value.blocked():
         copy(block, out=out[slices])
-
-
-@dispatch
-def scale(alpha: scalar, a: SparseArray, offset: scalar, /, *, out: Array):
-    """Computes out = α·a + offset"""
-    copy(offset, out=out)
-    for slices, a_ in a.blocked():
-        scale(alpha, a_, offset, out=out[slices])

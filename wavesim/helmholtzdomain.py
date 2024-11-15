@@ -105,7 +105,7 @@ class HelmholtzDomain(Domain):
 
         # Optimize the splitting to minimize the scattering potential
         k02 = (2.0 * np.pi / self.wavelength) ** 2
-        scale(k02, permittivity, 0.0, out=permittivity)  # permittivity = k0² * permittivity
+        scale(k02, permittivity, out=permittivity)  # permittivity = k0² * permittivity
 
         # Compute along which axes to apply wrapping and transfer corrections
         # A wrapping correction is always needed, unless we only have a single subdomain along the axis and that
@@ -141,9 +141,9 @@ class HelmholtzDomain(Domain):
 
         kernel = _laplace_fourier_kernel(pixel_size, permittivity)  # ≈ -px² -py² -pz²
         self.V_wrap = block_map(kernel, distribute_V_wrap)
-        scale(self.scale, self.shift, 1.0, out=self.shift)  # shift' = scale * shift + 1
-        mix(-self.scale, permittivity, 1.0, self.shift, out=permittivity)  # 1-V_scat
-        mix(self.scale, kernel, 1.0, self.shift, out=kernel)  # L+1
+        scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift' = scale * shift + 1
+        scale(-self.scale, permittivity, offset=self.shift, out=permittivity)  # 1-V_scat
+        scale(self.scale, kernel, offset=self.shift, out=kernel)  # L+1
         divide(1.0, kernel, out=kernel)  # (L+1)⁻¹
 
         self.B_scat = permittivity

@@ -37,11 +37,11 @@ def test_no_propagation():
 
     def propagator_replacement(data: Array, *, out: Array):
         """Applies the operator (L+1)^-1 x, with L only containing shift."""
-        scale(1.0 / L1, data, 0.0, out=out)
+        scale(1.0 / L1, data, out=out)
 
     def inverse_propagator_replacement(data: Array, *, out: Array):
         """Applies the operator (L+1) x, with L only containing shift"""
-        scale(L1, data, 0.0, out=out)
+        scale(L1, data, out=out)
 
     domain.propagator = propagator_replacement
     domain.inverse_propagator = inverse_propagator_replacement

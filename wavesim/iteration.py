@@ -117,7 +117,7 @@ def preconditioned_iteration(
     medium, propagator = domain.medium, domain.propagator
 
     medium(x, buffers=buffers, out=tmp)  # [tmp] = B·x
-    mix(1.0, tmp, domain.scale, source, out=tmp)  # [tmp] = B·x + c·y
+    scale(domain.scale, source, offset=tmp, out=tmp)  # [tmp] = B·x + c·y
     propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
     subtract(x, tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)
     medium(tmp, buffers=buffers, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
@@ -125,7 +125,7 @@ def preconditioned_iteration(
     # optionally compute norm of residual of preconditioned system
     retval = inner_product(tmp, tmp) if compute_norm2 else 0.0
 
-    mix(1.0, x, -alpha, tmp, out=out)  # [out] = x - α B x + α B (L+1)⁻¹ (B·x + c·y)
+    scale(-alpha, tmp, offset=x, out=out)  # [out] = x - α B x + α B (L+1)⁻¹ (B·x + c·y)
     return retval
 
 
@@ -186,4 +186,4 @@ def preconditioner(domain: Domain, x: Array, *, buffers: dict, out: Array):
     """
     domain.propagator(x, out=out)  # (L+1)⁻¹ x
     domain.medium(out, buffers=buffers, out=out)  # B (L+1)⁻¹ x
-    scale(domain.scale, out, 0.0, out=out)  # c B (L+1)⁻¹ x
+    scale(domain.scale, out, out=out)  # c B (L+1)⁻¹ x

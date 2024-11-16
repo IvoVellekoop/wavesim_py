@@ -85,11 +85,10 @@ class BlockArray(Array):
         # The block and position array themselves are not transposed
         from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
 
-        blocks = np.expand_dims(self.blocks.copy().transpose(from_axes), new_axes)
-        for block in np.nditer(blocks):
-            block = block.transpose(axes, to=to, ndim=ndim)  # noqa
+        new_blocks = block_map(self.blocks, lambda x: x.transpose(axes, to=to, ndim=ndim))
+        new_blocks = np.expand_dims(new_blocks.transpose(from_axes), new_axes)
 
-        return new_like(self, data=blocks, copy=False, boundaries=None, shape=None)
+        return new_like(self, data=new_blocks, copy=False, boundaries=None, shape=None)
 
     def _slice(self, start: np.array, stop: np.array) -> Array:
         # remove all blocks that are completely outside the bounds

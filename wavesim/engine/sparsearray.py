@@ -14,10 +14,7 @@ class SparseArray(Array):
     def __init__(
         self, data: Array | Sequence[Array], /, *, at: shape_like | Sequence[shape_like], shape: shape_like, dtype=None
     ):
-        if isinstance(data, Array):
-            data = (data,)
-            at = (at,)
-        self.data = tuple(data)
+        self.data = (data,) if isinstance(data, Array) else tuple(data)
         self.positions = np.asarray(at).reshape(-1, len(shape))
         if len(self.data) != len(self.positions):
             raise ValueError("The number of arrays and positions must match")

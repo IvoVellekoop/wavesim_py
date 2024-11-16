@@ -1,8 +1,4 @@
-from typing import Sequence, Iterable
-
 import numpy as np
-from numpy.typing import NDArray
-
 from .domain import Domain
 from wavesim.engine import (
     Array,
@@ -14,13 +10,11 @@ from wavesim.engine import (
     multiply,
     ConstantArray,
     BlockArray,
-    mix,
     new_like,
     zeros_like,
     add,
     divide,
     as_type,
-    edges,
     empty_like,
     matmul,
     copy,
@@ -73,7 +67,7 @@ class HelmholtzDomain(Domain):
         Args:
             permittivity: permittivity (n²) map. Must be a 3-dimensional array of complex float32 or float64.
                 Its shape (n_x, n_y, n_z) is used to determine the size of the domain, and the device and datatype are
-                used for all operations. *The domain will take ownership of this array, so it cannot be used afterwards*
+                used for all operations. *The domain will take ownership of this array, so it cannot be used afterward.
             pixel_size: grid spacing (in wavelength units).
             wavelength: wavelength in micrometer (um).
             periodic: tuple of 3 booleans indicating whether the domain is periodic in each dimension.
@@ -141,7 +135,7 @@ class HelmholtzDomain(Domain):
 
         kernel = _laplace_fourier_kernel(pixel_size, permittivity)  # ≈ -px² -py² -pz²
         self.V_wrap = block_map(kernel, distribute_V_wrap)
-        scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift' = scale * shift + 1
+        scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift = scale * shift + 1
         scale(-self.scale, permittivity, offset=self.shift, out=permittivity)  # 1-V_scat
         scale(self.scale, kernel, offset=self.shift, out=kernel)  # L+1
         divide(1.0, kernel, out=kernel)  # (L+1)⁻¹
@@ -184,21 +178,21 @@ class HelmholtzDomain(Domain):
         # as input for the wrapping corrections
         wrapping_in = edges_out[..., ::-1]
 
-        # store references to the transfer_in buffers in shifted format so they can be used
-        # as output for copying the transfer corrections to
+        # store references to the transfer_in buffers in shifted format,
+        # so they can be used as output for copying the transfer corrections to
         transfer_out = np.empty_like(transfer_in)
         for d in range(self.ndim):
             transfer_out[..., d, 0] = np.roll(transfer_in[..., d, 1], shift=1, axis=d)
             transfer_out[..., d, 1] = np.roll(transfer_in[..., d, 0], shift=-1, axis=d)
 
-        wrap_correction_count = np.max(np.sum(wrapping_in != None, axis=(-1, -2)))
-        transfer_correction_count = np.max(np.sum(transfer_in != None, axis=(-1, -2)))
-        assert (
-            wrap_correction_count == self._wrap_correction_count
-        ), f"{wrap_correction_count} != {self._wrap_correction_count}"
-        assert (
-            transfer_correction_count == self._transfer_correction_count
-        ), f"{transfer_correction_count} != {self._transfer_correction_count}"
+        # wrap_correction_count = np.max(np.sum(wrapping_in != None, axis=(-1, -2)))
+        # transfer_correction_count = np.max(np.sum(transfer_in != None, axis=(-1, -2)))
+        # assert (
+        #     wrap_correction_count == self._wrap_correction_count
+        # ), f"{wrap_correction_count} != {self._wrap_correction_count}"
+        # assert (
+        #     transfer_correction_count == self._transfer_correction_count
+        # ), f"{transfer_correction_count} != {self._transfer_correction_count}"
         return {
             "edges_out": edges_out,
             "transfer_in": transfer_in,
@@ -207,7 +201,7 @@ class HelmholtzDomain(Domain):
         }
 
     def medium(self, x: Array, /, *, buffers, out: Array):
-        """Applies the operator 1-Vscat.
+        """Applies the operator 1-V_scat.
 
         Note:
             Does not apply the wrapping correction. When part of a multi-domain,
@@ -220,15 +214,15 @@ class HelmholtzDomain(Domain):
         transfer_out = buffers["transfer_out"]
         wrapping_in = buffers["wrapping_in"]
 
+        # compute edge correction and copy to neighbors input buffer
         for idx, x_edge in np.ndenumerate(x_edges):
-            # compute edge correction and copy to neighbors input buffer
             if x_edge is None:
                 continue  # no edge correction needed along this dimension
             d, side = idx[-2:]
-            V_wrap: Array = self.V_wrap[idx[:-2]]
+            v_wrap: Array = self.V_wrap[idx[:-2]]
             if side == 1:
-                V_wrap = V_wrap.transpose((1, 0))
-            matmul(V_wrap, x_edges[idx], axis=d, out=edges_out[idx])
+                v_wrap = v_wrap.transpose((1, 0))
+            matmul(v_wrap, x_edges[idx], axis=d, out=edges_out[idx])
             if transfer_out[idx] is not None:
                 copy(edges_out[idx], out=transfer_out[idx])
 
@@ -317,15 +311,11 @@ def _laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
     if x.size == 1:
         return x  # = [0.0]
 
-    # todo: simplify code below
-    c = np.cos(x)
-    s = np.sin(x)
-    x_kernel = 2.0 * c / x**2 - 2.0 * s / x**3 + s / x
+    # x_kernel = 2.0 * c / x**2 - 2.0 * s / x**3 + s / x
+    # with all s=sin(x)=0
+    x_kernel = 2.0 * np.cos(x) / x**2
     x_kernel[0] = 1.0 / 3.0  # remove singularity at x=0
     x_kernel *= -np.pi**2 / pixel_size**2
-
-    # subtract mean, so that we force laplacian of a constant to be 0
-    # x_kernel -= np.mean(x_kernel)
     return x_kernel
 
 

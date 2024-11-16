@@ -17,8 +17,9 @@ class Array(ABC):
 
     A backend should register the following functions using the @dispatch decorator:
     - mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: Array)
-    - multiply(a: Array, b: Array, out: Array, mapping:tuple)
+    - multiply(a: Array, b: Array, out: Array)
     - divide(a: Array, b: Array, out: Array)
+    - matmul(matrix: Array, a: Array, axis: int, out: Array)
     - inner_product(a: Array, b: Array) -> complex
     - lerp(a: Array, b: Array, weight: scalar, out: Array)
     - copy(value: array_like, a: Array)
@@ -141,8 +142,9 @@ class Array(ABC):
             tuple of:
                 from_axes: list of axes to select from the source array in order
                 new_axes: positions where to insert new broadcast axes (compatible with np.expand_dims).
-                    These are the positions in the array _after_ inserting the new axes, so it is not compatible with np.insert
-                all_axes: same list as from_axis, interleaved with np.newaxis at the new axes
+                    These are the positions in the array _after_ inserting the new axes, so it is not
+                    compatible with ``np.insert``
+                all_axes: same list as ``from_axis``, interleaved with ``np.newaxis`` at the new axes
         """
         # 'axes' contains a list of all axes in the source array
         # 'ndim' of the output array can be specified, or is inferred from the axes and 'to' arguments
@@ -184,23 +186,7 @@ class Factory:
         return self.constructor(data, **arguments)
 
 
-# # Declare dispatchers for the different functions
-# # Some functions have a symmetry that allows them to be called with the arguments swapped
-# # For these functions, we specify a list of permuted arguments that should be tried as well.
-# mix = Dispatcher("mix", symmetry=((2, 3, 0, 1),))  # (α: scalar, a: Array, β: scalar, b: Array, out: Array):
-# multiply = Dispatcher("multiply", symmetry=((1, 0, 2),))  # (a: Array, b: Array, out: Array):
-# divide = Dispatcher("divide")  # def _divide(a: Array, b: Array, out: Array):
-# matmul = Dispatcher("matmul")  # (matrix: Array, x: Array, axis: int, out: Array):
-# scale = Dispatcher("scale")  # (alpha: scalar, a: Array, offset: scalar, out: Array):
-# inner_product = Dispatcher("inner_product")  # (a: NumpyArray, b: NumpyArray) -> complex:
-# lerp = Dispatcher("lerp")
-# copy = Dispatcher("copy")
-# add = Dispatcher("add", symmetry=((1, 0, 2),))
-# subtract = Dispatcher("subtract")
-#
-
-
-# region Scalar implementations (should be the first in the list)
+# region scalar implementations (should be the first in the list)
 @dispatch
 def mix(alpha: scalar, a: scalar, beta: scalar, b: scalar, /, *, out: Array):
     """Computes out = α·a + β·b"""
@@ -278,7 +264,6 @@ def scale(alpha: scalar, a: Array | scalar, /, *, offset: Array | scalar = 0.0, 
 def copy(value: Array, /, *, out: Array):
     """Copies data from one array to the other
 
-    The positions do not need to match.
     This default implementation uses numpy arrays an intermediate, and relies on the copy(a: np.ndarray, out: SomeArrayType)
     to be defined for each array type."""
     np.broadcast_shapes(value.shape, out.shape)
@@ -287,7 +272,10 @@ def copy(value: Array, /, *, out: Array):
 
 @dispatch
 def copy(value: int, /, *, out: Array):
-    """Implementation for setting a value to an integer. This typically happens when setting an array to 0 (instead of 0.0)"""
+    """Implementation for setting a value to an integer.
+
+    This typically happens when setting an array to 0 or 1 (instead of 0.0 or 1.0)
+    """
     copy(float(value), out=out)
 
 
@@ -351,6 +339,7 @@ def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):
 # endregion
 
 
+# region Factory functions
 def new_like(x: Array, data, *, copy: bool = True, **kwargs) -> Array:
     """Create a new array with the same parameters as the input, and initialize it with 'data'
 
@@ -412,3 +401,6 @@ def clone(x: Array) -> Array:
     out = empty_like(x)
     copy(x, out=out)
     return out
+
+
+# endregion

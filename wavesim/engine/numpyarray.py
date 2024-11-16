@@ -43,8 +43,7 @@ class NumpyArray(Array):
         super().__init__(shape=shape, dtype=self.d.dtype)
 
     def _slice(self, slices: tuple[slice, ...]) -> "NumpyArray":
-        subdata = self.d[*slices]
-        return NumpyArray(subdata)
+        return NumpyArray(self.d[*slices])
 
     def gather(self):
         return self.d
@@ -79,11 +78,6 @@ class NumpyArray(Array):
 @njit(fastmath=True)
 def _numba_mix(alpha, a, beta, b, out):
     out[:] = alpha * a + beta * b
-
-
-@njit(fastmath=True)
-def _numpy_scale(alpha, a, offset, out):
-    out[:] = alpha * a + offset
 
 
 @njit(fastmath=True)
@@ -167,9 +161,9 @@ if __name__ == "__main__":
     # Test the numba engine
     c_ = np.ones(2**12, dtype=np.float64)
     a_ = 2.0 * c_
-    _numpy_scale(2.0, a_, 3.0, c_)
-    code = list(_numpy_scale.inspect_llvm().values())[0]
-    asm = list(_numpy_scale.inspect_asm().values())[0]
+    _numba_mix(2.0, a_, 3.0, c_, c_)
+    code = list(_numba_mix.inspect_llvm().values())[0]
+    asm = list(_numba_mix.inspect_asm().values())[0]
     print(f"Using vectorized fused multiply-add:{'vfmadd' in asm}")
     print(f"Using inaccurate reciprocal:{'rcp' in asm}")
     print(f"Using inaccurate reciprocal square root:{'rsqrt' in asm}")

@@ -5,7 +5,7 @@ from types import UnionType
 
 class _Dispatcher:
     """
-    Helpere class to define a series of multiple dispatch functions (``_mix``, ``_multiply``, etc.)
+    Helper class to define a series of multiple dispatch functions (``_mix``, ``_multiply``, etc.)
     on the Array object.
 
     Attributes:
@@ -144,9 +144,10 @@ class _Dispatcher:
         This function scans all registered functions to see if they match the signature in the sense
         that all arguments of the signature are ``issubclass`` of the arguments of the registered function's signature.
 
-        The first function that matches is condidered a 'candidate'. If a new candidate is found that is more specific
-        (in the sence that one or more of the arguments are subclasses of those of the candidate),
-        the candidate is replaced. The final remaining candidate is called, and the match is cached in the functions dict.
+        The first function that matches is considered a 'candidate'. If a new candidate is found that is more specific
+        (in the sense that one or more of the arguments are subclasses of those of the candidate),
+        the candidate is replaced. The final remaining candidate is called, and the match is cached
+        in the function's dict.
 
         Args:
             *args: Positional arguments for the function.

@@ -172,6 +172,7 @@ def edges(x: Array, widths: boundary_spec, empty_as_none: bool = False) -> NDArr
     Args:
         x: Array to extract the edges from
         widths: widths of the edges along each dimension.
+        empty_as_none: If True, return None for empty edges. Otherwise, return an zero-sized array.
     Returns:
         x.ndim × 2 object array views of the edges of the array
     """

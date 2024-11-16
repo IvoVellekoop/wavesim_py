@@ -180,11 +180,11 @@ class BlockArray(Array):
         # fill block by block
         boundaries = [(0, *b, s) for b, s in zip(boundaries, data.shape)]
         for block_index in np.ndindex(blocks.shape):
-            lpos = [b[i] for b, i in zip(boundaries, block_index)]
-            rpos = [b[i + 1] for b, i in zip(boundaries, block_index)]
-            if rpos <= lpos:
-                raise ValueError(f"Invalid block boundaries {lpos} -> {rpos} for shape {data.shape}")
-            slices = pos_to_slices(lpos, rpos)
+            start = [b[i] for b, i in zip(boundaries, block_index)]
+            stop = [b[i + 1] for b, i in zip(boundaries, block_index)]
+            if stop <= start:
+                raise ValueError(f"Invalid block boundaries {start} -> {stop} for shape {data.shape}")
+            slices = pos_to_slices(start, stop)
             blocks[block_index] = data[slices] if not copy else clone(data[slices])
 
         return blocks
@@ -282,8 +282,8 @@ def matmul(matrix: Array, x: BlockArray, /, *, axis: int, out: BlockArray):
 def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
     """An iterator for block-wise iteration over a set of BlockArrays.
 
-    The blocks are defined such that they are all within one subblock for all arrays,
-    i.e. the slices do not cross a subblock boundary for any of the input arrays
+    The blocks are defined such that they are all within one sub-block for all arrays,
+    i.e. the slices do not cross a sub-block boundary for any of the input arrays
     """
     arrays = [a for a in args if isinstance(a, BlockArray)]
     ndim = len(arrays[0].boundaries)
@@ -300,12 +300,12 @@ def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
             p.add(np.max([a.shape[d] for a in args if isinstance(a, Array)]))
         positions.append(tuple(sorted(p)))
 
-    # iterate over all subblocks, return respective slices for each input
-    subblock_count = tuple(len(p) - 1 for p in positions)
-    for subblock_index in np.ndindex(subblock_count):
+    # iterate over all sub-blocks, return respective slices for each input
+    sub_block_count = tuple(len(p) - 1 for p in positions)
+    for sub_block_index in np.ndindex(sub_block_count):
         slices = pos_to_slices(
-            [positions[d][subblock_index[d]] for d in range(ndim)],
-            [positions[d][subblock_index[d] + 1] for d in range(ndim)],
+            [positions[d][sub_block_index[d]] for d in range(ndim)],
+            [positions[d][sub_block_index[d] + 1] for d in range(ndim)],
         )
         yield tuple(a[slices] if isinstance(a, Array) else a for a in args)
 
@@ -313,7 +313,7 @@ def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
 def block_map(x: Array | NDArray[Array], func: callable) -> np.ndarray:
     """Map a function over all blocks of a BlockArray
     Args:
-        x: The BlockArray. An Array is treated as a blockarray of size 1
+        x: The BlockArray. An Array is treated as a BlockArray with 1 block
         func: The function to apply to each block
     Returns:
         np.ndarray of objects with the results.
@@ -333,7 +333,7 @@ def block_shape(x: Array) -> tuple[int, ...]:
     """Returns the number of blocks in each dimension of the BlockArray
 
     Args:
-        x: The BlockArray. An Array is treated as a blockarray of size 1
+        x: The BlockArray. An Array is treated as a BlockArray with one block
     Returns:
         tuple with the number of blocks in each dimension
     """

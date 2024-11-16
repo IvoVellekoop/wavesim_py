@@ -97,6 +97,7 @@ def preconditioned_iteration(
         out: output slot that will receive the result, may be equal to x
         source: slot holding the source term
         tmp: slot for temporary storage, will be overwritten. Cannot be equal to x, may be equal to slot_out
+        buffers: dictionary of buffers for temporary storage, allocated by ``domain.allocate_buffers()``
         alpha: relaxation parameter for the Richardson iteration
         compute_norm2: when True, returns the squared norm of the residual. Otherwise, returns 0.0
 
@@ -135,6 +136,7 @@ def forward(domain: Domain, x: Array, *, buffers: dict, out: Array):
     Args:
         domain: Domain object
         x: Input.This array will be overwritten!
+        buffers: dictionary of buffers for temporary storage, allocated by ``domain.allocate_buffers()``
         out: output slot that will receive A x
     """
     if x is out:
@@ -165,6 +167,7 @@ def preconditioned_operator(domain: Domain, x: Array, *, buffers: dict, out: Arr
     Args:
         domain: Domain object
         x: slot holding input x. This slot will be overwritten!
+        buffers: dictionary of buffers for temporary storage, allocated by ``domain.allocate_buffers()``
         out: output slot that will receive A x
     """
     if x is out:
@@ -182,6 +185,7 @@ def preconditioner(domain: Domain, x: Array, *, buffers: dict, out: Array):
     Args:
         domain: Domain object
         x: Input.
+        buffers: dictionary of buffers for temporary storage, allocated by ``domain.allocate_buffers()``
         out: output array that will receive A x
     """
     domain.propagator(x, out=out)  # (L+1)⁻¹ x

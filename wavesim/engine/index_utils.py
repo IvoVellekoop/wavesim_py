@@ -93,7 +93,7 @@ def pos_to_slices(start: shape_like | int, stop: shape_like) -> tuple[slice, ...
     """Create a tuple of slices that selects a block of an array.
 
     Args:
-        start: The start position of the block, use '0' as shorthand for (0,) * len(stop
+        start: The start position of the block, use '0' as shorthand for ``(0,) * len(stop)``
         stop: The end position of the block.
     """
     if start is 0:

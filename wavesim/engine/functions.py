@@ -53,37 +53,6 @@ def deconvolve(x: Array, kernel: Array, *, out: Array):
     ifft(out, axes=axes, out=out)
 
 
-#
-# def split(x: Array, *, axis: int, positions: Iterable[int]) -> BlockArray:
-#     """Split the array along the specified axis
-#
-#     This function returns (writable) views of the data. The original data is not copied.
-#
-#     Args:
-#         x: Array to split
-#         axis: axis along which to split
-#         positions: positions at which to split.
-#     Returns:
-#         BlockArray array containing the parts of ``a`` as blocks.
-#         The ``blocks`` attribute will be a have the same number of dimensions
-#         as the original array, with all axes having size 1, except for the specified axis. The length of that
-#         axis depends on the number of parts in the split array, which ranges from 0 to len(positions)+1.
-#     """
-#     parts = []
-#     start = x.pos[axis]
-#     base_slices = (slice(None),) * axis
-#     for end in chain(positions, (x.pos[axis] + x.shape[axis],)):
-#         slices = base_slices + (slice(start, end),)
-#         part = x[slices]
-#         if part is not None:
-#             parts.append(part)
-#         start = end
-#
-#     blocks = reshape_axis(np.array(parts, dtype=object), ndim=x.ndim, axis=axis)
-#     raise NotImplementedError("Implement the boundaries parameter")
-#     return BlockArray(blocks)
-
-
 def combine(x: BlockArray) -> NumpyArray:
     """Concatenates a BlockArray into a single array"""
     return NumpyArray(x.gather())

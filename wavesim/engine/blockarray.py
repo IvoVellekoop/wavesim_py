@@ -3,7 +3,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .array import scalar, Array, dispatch, array_like, add, new_like, clone
-from .index_utils import pos_to_slices, shape_like, ax_
+from .index_utils import shape_like, ax_
 from .numpyarray import NumpyArray
 
 
@@ -86,43 +86,40 @@ class BlockArray(Array):
         from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
 
         blocks = np.expand_dims(self.blocks.copy().transpose(from_axes), new_axes)
-        for block_index in np.ndindex(blocks.shape):
-            blocks[block_index] = blocks[block_index].transpose(axes, to=to, ndim=ndim)
+        for idx in np.ndindex(blocks.shape):
+            blocks[idx] = blocks[idx].transpose(axes, to=to, ndim=ndim)  # noqa
 
         return new_like(self, data=blocks, copy=False, boundaries=None, shape=None)
 
-    def _slice(self, slices: tuple[slice, ...]) -> Array:
+    def _slice(self, start: np.array, stop: np.array) -> Array:
         # remove all blocks that are completely outside the bounds
         # keep all blocks that are completely inside the bounds and adjust position
         # slice all blocks that are partially inside the bounds and adjust position
         blocks = self.blocks.copy()
-        for d in range(self.ndim):
+        for d, (s_start, s_stop) in enumerate(zip(start, stop)):
             b = [0, *self.boundaries[d], self.shape[d]]
-            s = slices[d]
 
             # remove blocks that are completely outside the bounds
-            keep = np.nonzero(np.logical_and(s.start < b[1:], s.stop > b[:-1]))[0]
+            keep = np.nonzero(np.logical_and(s_start < b[1:], s_stop > b[:-1]))[0]
             if len(keep) == 0:
-                # this happens if we select a zero-sized slice directly at the edge of a block
+                # this happens when we select a zero-sized slice directly at the edge of a block
                 # in this case, select a zero slice from the block directly before the start==stop index
                 # Unless start==stop==0, in which case we select the first block.
-                if s.start != s.stop:
-                    raise IndexError()
-                keep = 0 if s.start == 0 else (np.searchsorted(b, s.start) - 1)
+                keep = 0 if s_start == 0 else (np.searchsorted(b, s_start) - 1)
                 keep = (keep, keep)
 
             blocks = blocks[keep[0] : keep[-1] + 1, ...]
             b = b[keep[0] : keep[-1] + 2]
 
             # clip blocks that are partially inside the bounds
-            if s.start > b[0] or s.stop < b[1]:  # clip first block
-                part_start = s.start - b[0]
-                part_end = np.minimum(s.stop, b[1]) - b[0]
+            if s_start > b[0] or s_stop < b[1]:  # clip first block
+                part_start = s_start - b[0]
+                part_end = np.minimum(s_stop, b[1]) - b[0]
                 for i in np.ndindex(blocks.shape[1:]):
                     blocks[0, *i] = blocks[0, *i][ax_(d)[part_start:part_end]]
-            if len(b) > 2 and s.stop < b[-1]:  # clip last block (should not also be the first (and only) block)
+            if len(b) > 2 and s_stop < b[-1]:  # clip last block (should not also be the first (and only) block)
                 part_start = 0
-                part_end = s.stop - b[-2]
+                part_end = s_stop - b[-2]
                 for i in np.ndindex(blocks.shape[1:]):
                     blocks[-1, *i] = blocks[-1, *i][ax_(d)[part_start:part_end]]
 
@@ -177,15 +174,16 @@ class BlockArray(Array):
         blocks_shape = [len(b) + 1 for b in boundaries]
         blocks = np.empty(blocks_shape, dtype=object)
 
-        # fill block by block
+        # check if all boundaries are increasing and within the shape of the data
         boundaries = [(0, *b, s) for b, s in zip(boundaries, data.shape)]
+        if any(any(b[i + 1] <= b[i] for i in range(len(b) - 1)) for b in boundaries):
+            raise ValueError(f"Invalid block boundaries {boundaries} for shape {data.shape}")
+
+        # fill block by block
         for block_index in np.ndindex(blocks.shape):
-            start = [b[i] for b, i in zip(boundaries, block_index)]
-            stop = [b[i + 1] for b, i in zip(boundaries, block_index)]
-            if stop <= start:
-                raise ValueError(f"Invalid block boundaries {start} -> {stop} for shape {data.shape}")
-            slices = pos_to_slices(start, stop)
-            blocks[block_index] = data[slices] if not copy else clone(data[slices])
+            start = np.array([b[i] for b, i in zip(boundaries, block_index)])
+            stop = np.array([b[i + 1] for b, i in zip(boundaries, block_index)])
+            blocks[block_index] = data._slice(start, stop) if not copy else clone(data._slice(start, stop))
 
         return blocks
 
@@ -303,11 +301,9 @@ def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
     # iterate over all sub-blocks, return respective slices for each input
     sub_block_count = tuple(len(p) - 1 for p in positions)
     for sub_block_index in np.ndindex(sub_block_count):
-        slices = pos_to_slices(
-            [positions[d][sub_block_index[d]] for d in range(ndim)],
-            [positions[d][sub_block_index[d] + 1] for d in range(ndim)],
-        )
-        yield tuple(a[slices] if isinstance(a, Array) else a for a in args)
+        start = np.array([positions[d][i] for d, i in enumerate(sub_block_index)])
+        stop = np.array([positions[d][i + 1] for d, i in enumerate(sub_block_index)])
+        yield tuple(a._slice(start, stop) if isinstance(a, Array) else a for a in args)
 
 
 def block_map(x: Array | NDArray[Array], func: callable) -> np.ndarray:

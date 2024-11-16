@@ -6,7 +6,7 @@ import numpy as np
 import scipy
 
 from .array import array_like, scalar, Array, dispatch
-from .index_utils import shape_like
+from .index_utils import shape_like, pos_to_slices
 
 
 class NumpyArray(Array):
@@ -42,8 +42,8 @@ class NumpyArray(Array):
             shape = self.d.shape
         super().__init__(shape=shape, dtype=self.d.dtype)
 
-    def _slice(self, slices: tuple[slice, ...]) -> "NumpyArray":
-        return NumpyArray(self.d[*slices])
+    def _slice(self, start: np.array, stop: np.array) -> "NumpyArray":
+        return NumpyArray(self.d[*pos_to_slices(start, stop)])
 
     def gather(self):
         return self.d
@@ -58,7 +58,6 @@ class NumpyArray(Array):
 
         from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
         d = np.expand_dims(self.d.transpose(from_axes), new_axes)
-
         return NumpyArray(d, shape=shape)
 
     def enclosing_circle(self) -> tuple[complex, float]:

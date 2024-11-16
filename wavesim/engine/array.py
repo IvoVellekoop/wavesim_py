@@ -1,11 +1,11 @@
 import math
 from abc import ABC, abstractmethod
-from typing import Sequence, Iterable
+from typing import Sequence
 
 import numpy as np
 
 from .dispatcher import dispatch
-from .index_utils import pos_to_slices, slices_to_pos, shape_like, indexing_type, ax_
+from .index_utils import slices_to_pos, shape_like, indexing_type
 
 # Define type aliases for better readability
 scalar = complex | float
@@ -50,12 +50,7 @@ class Array(ABC):
         Raises:
             IndexError: if the slice is out of bounds
         """
-        if isinstance(slices, ax_):
-            slices = slices.generate(self.ndim)
-        elif not isinstance(slices, Iterable):
-            slices = (slices,)
-        slices = pos_to_slices(*slices_to_pos(slices, self.shape))  # convert to absolute positions. todo: optimize
-        return self._slice(slices)
+        return self._slice(*slices_to_pos(slices, self.shape))
 
     def __setitem__(self, slices: indexing_type, value):
         """Set the data of the array with the specified slices.
@@ -76,12 +71,14 @@ class Array(ABC):
         return math.prod(self.shape)
 
     @abstractmethod
-    def _slice(self, slices: tuple[slice, ...]) -> "Array":
+    def _slice(self, start: np.array, stop: np.array) -> "Array":
         """Returns a slice of the array.
 
-        This function is called by __getitem__ to create a view of the array.
-        Positions are *relative* to the start of the array (relative to self.pos)
-        The slices are all guaranteed lie inside the array boundaries
+        Args:
+            start: start position for each axis
+            stop: stop position for each axis
+                The slices are all guaranteed lie inside the array boundaries:
+                0 ≤ start ≤ stop ≤ shape
         """
         ...
 
@@ -102,7 +99,8 @@ class Array(ABC):
     def enclosing_circle(self) -> tuple[complex, float]:
         """Computes a circle enclosing all complex values in the array
 
-        The circle does not need to be the smallest enclosing circle. It just should be large enough to contain all values:
+        The circle does not need to be the smallest enclosing circle.
+        It just should be large enough to contain all values:
 
         max |x-c| ≤ r
 
@@ -122,8 +120,10 @@ class Array(ABC):
                 Each of the old axes must be present exactly once, except for axes of size 1, which can be removed
                 The axes sequence can include 'np.newaxis' entries to indicate newly added broadcast axes (of size 1).
             to: the new axes of the target array. When absent, this is equivalent to 0, 1, 2, 3, ndim-1
-            ndim: the total number of axes in the target array. The 'to' array is extended with broadcast axes if necessary.
-                When absent, equals the number of elements in ``axes`` or the maximum value in ``to`` + 1, whichever is higher
+            ndim: the total number of axes in the target array.
+                The 'to' array is extended with broadcast axes if necessary.
+                When absent, equals the number of elements in ``axes`` or the maximum value in ``to`` + 1,
+                whichever is higher
 
         Example:
                 # transpose a 1-D array to an array with shape (∞, ∞, N, ∞) in three equivalent ways
@@ -264,8 +264,8 @@ def scale(alpha: scalar, a: Array | scalar, /, *, offset: Array | scalar = 0.0, 
 def copy(value: Array, /, *, out: Array):
     """Copies data from one array to the other
 
-    This default implementation uses numpy arrays an intermediate, and relies on the copy(a: np.ndarray, out: SomeArrayType)
-    to be defined for each array type."""
+    This default implementation uses numpy arrays an intermediate,
+    and relies on the copy(a: np.ndarray, out: SomeArrayType) to be defined for each array type."""
     np.broadcast_shapes(value.shape, out.shape)
     copy(value.gather(), out=out)
 
@@ -284,7 +284,7 @@ def copy(value: int, /, *, out: Array):
 
 # region Functions that should be implemented by the backend
 @dispatch
-def mix(alpha: scalar, a: Array | scalar, beta: scalar, b: Array | scalar, /, *, out: Array):
+def mix(alpha: scalar, a: Array | scalar, beta: scalar, b: Array | scalar, /, *, out: Array):  # noqa unused arguments
     """Computes out = α·a + β·b"""
     raise NotImplementedError(f"mix not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
 
@@ -299,7 +299,9 @@ def lerp(
     out: Array,
 ):
     """Computes out = (1-weight)·a + weight·b = a + weight · (b-a)"""
-    raise NotImplementedError(f"lerp not implemented for arrays of type ({type(a)}, {type(b)})->{type(out)}")
+    raise NotImplementedError(
+        f"lerp not implemented for arrays of type ({type(a)}, {type(b)}, {type(weight)})->{type(out)}"
+    )
 
 
 @dispatch
@@ -320,18 +322,18 @@ def inner_product(a: Array | scalar, b: Array | scalar, /) -> complex:
 
 
 @dispatch
-def matmul(matrix: Array, x: Array, /, *, axis: int, out: Array):
+def matmul(matrix: Array, x: Array, /, *, axis: int, out: Array):  # noqa unused arguments
     raise NotImplementedError(f"matmul not implemented for arrays of type ({type(matrix)}, {type(x)})->{type(out)}")
 
 
 @dispatch
-def fft(x: Array, /, *, axes: tuple[int, ...], out: Array):
+def fft(x: Array, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments
     """Perform an FFT along the specified axis"""
     raise NotImplementedError(f"fft not implemented for {type(x)}->{type(out)}")
 
 
 @dispatch
-def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):
+def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments
     """Perform an in-place inverse FFT along the specified axis"""
     raise NotImplementedError(f"ifft not implemented for {type(x)}->{type(out)}")
 
@@ -340,7 +342,7 @@ def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):
 
 
 # region Factory functions
-def new_like(x: Array, data, *, copy: bool = True, **kwargs) -> Array:
+def new_like(x: Array, data, *, copy: bool = True, **kwargs) -> Array:  # noqa shadows name copy
     """Create a new array with the same parameters as the input, and initialize it with 'data'
 
     Args:

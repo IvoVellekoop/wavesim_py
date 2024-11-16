@@ -45,14 +45,30 @@ class ax_:  # noqa. A special class name is ok for this special class
         return all_slices
 
 
-def slices_to_pos(slices: Sequence[slice_entry], shape: shape_like) -> tuple[tuple[int, ...], tuple[int, ...]]:
+def slices_to_pos(slices: indexing_type, shape: shape_like) -> tuple[np.array, np.array]:
     """Convert a tuple of slices to start and end position
 
     This function processes integer indices, slices with positive, negative and None entries, and ax_ objects.
+    Note that integer indices are converted to size-1 slices,
+    which differs from the numpy behavior (which collapses the axis for integer indices)
+
+    Args:
+        slices: indexing indicators. May be a single integer or slice, a tuple of integer/slice objects, or an ax_ object.
+        shape: shape of the array, used to convert negative indices to positions counted from the end of the array
+    Returns:
+        tuple of start position (inclusive) and end position (exclusive)
+    Raises:
+        ValueError: if the number of slices does not match the number of dimensions of the array
+        IndexError: if the slice is out of bounds for the array
     """
     ndim = len(shape)
+    if isinstance(slices, ax_):
+        slices = slices.generate(ndim)
+    elif not isinstance(slices, Iterable):
+        slices = (slices,)
     if len(slices) != ndim:
         raise ValueError(f"The number of slices should match the dimensionality of the array {ndim}")
+
     slice_start = np.zeros(ndim, dtype=int)
     slice_stop = np.ones(ndim, dtype=int)
     for d, s in enumerate(slices):
@@ -70,14 +86,14 @@ def slices_to_pos(slices: Sequence[slice_entry], shape: shape_like) -> tuple[tup
             slice_start[d] = _process_index(s.start, shape=shape[d], default=0)
             slice_stop[d] = _process_index(s.stop, shape=shape[d], default=shape[d])
             if slice_stop[d] < slice_start[d]:
-                raise ValueError(f"Invalid slice {s} for shape {shape}")
+                raise IndexError(f"Invalid slice {s} for shape {shape}")
         else:  # int
             slice_start[d] = _process_index(s, shape=shape[d], default=shape[d])
             slice_stop[d] = slice_start[d] + 1
         if slice_start[d] < 0 or slice_stop[d] > shape[d] + 1:
             raise IndexError(f"Slice {s} out of bounds for shape {shape}")
 
-    return tuple(slice_start), tuple(slice_stop)
+    return slice_start, slice_stop
 
 
 def _process_index(index: SupportsIndex | None, shape: int, default: int) -> int:

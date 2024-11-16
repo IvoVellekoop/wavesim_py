@@ -34,8 +34,8 @@ class ConstantArray(Array):
         from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
         return ConstantArray(self.value, shape=shape)
 
-    def _slice(self, slices: tuple[slice, ...]) -> Array:
-        return ConstantArray(self.value, shape=[s.stop - s.start for s in slices])
+    def _slice(self, start: np.array, stop: np.array) -> "ConstantArray":
+        return ConstantArray(self.value, shape=stop - start)
 
     def __repr__(self):
         return super().__repr__() + f", value={self.value})"

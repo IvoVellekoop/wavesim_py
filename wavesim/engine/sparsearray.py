@@ -4,7 +4,7 @@ import numpy as np
 from .array import Array, copy, scalar, scale, Factory
 from .constantarray import ConstantArray
 from .dispatcher import dispatch
-from .index_utils import shape_like, slices_to_pos, pos_to_slices
+from .index_utils import shape_like, pos_to_slices
 from .numpyarray import NumpyArray
 
 
@@ -23,7 +23,7 @@ class SparseArray(Array):
             raise ValueError("The number of arrays and positions must match")
         if len(self.data) > 0:
             dtype = self.data[0].dtype
-        elif dtype == None:
+        elif dtype is None:
             raise ValueError("dtype must be specified when no arrays are provided")
 
         # all arrays must have the same number of dimensions and data type
@@ -46,20 +46,19 @@ class SparseArray(Array):
         copy(self, out=result)
         return result.gather()
 
-    def _slice(self, slices: tuple[slice, ...]) -> Array:
+    def _slice(self, start: np.array, stop: np.array) -> Array:
         data = []
         at = []
-        start, stop = slices_to_pos(slices, self.shape)
         for a, pos in zip(self.data, self.positions):
             # convert to array-relative position and crop slices to fit within the array
             pos = np.asarray(pos)
             relative_start = np.maximum(start - pos, 0)
             relative_stop = np.minimum(stop - pos, a.shape)
-            if all(relative_start < relative_stop):
-                data.append(a[pos_to_slices(relative_start, relative_stop)])
+            if all(relative_start < relative_stop):  # noqa
+                data.append(a._slice(relative_start, relative_stop))
                 at.append(tuple(np.maximum(pos - start, 0)))
 
-        shape = [s.stop - s.start for s in slices]
+        shape = stop - start
         if len(data) == 0:
             return ConstantArray(0.0, shape=shape)
         return SparseArray(data, at=at, shape=shape)
@@ -80,7 +79,9 @@ class SparseArray(Array):
         return SparseArray(data, at=positions, shape=shape)
 
     def blocked(self):
-        """Generator that iterates over all blocks, returning slice, block for each block"""
+        """Generator that iterates over all blocks, returning slice, block for each block
+        todo: rewrite, as in BlockArray
+        """
         for a, pos in zip(self.data, self.positions):
             yield pos_to_slices(pos, np.add(pos, a.shape)), a
 
@@ -162,7 +163,7 @@ def inner_product(a: SparseArray | Array, b: SparseArray | Array, /) -> complex:
 
 
 @dispatch
-def copy(value: np.ndarray | scalar, /, *, out: SparseArray):
+def copy(value: np.ndarray | scalar, /, *, out: SparseArray):  # noqa unused arguments
     """Copies data from a numpy array into this Array."""
     raise ValueError("Copying data into a SparseArray is not supported")
 

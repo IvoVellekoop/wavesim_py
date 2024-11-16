@@ -133,9 +133,8 @@ class _Dispatcher:
         """Print the function signatures."""
         print(f"Function {self.name}")
         for sig, func in self.functions.items():
-            print(
-                f"{self.name}({', '.join(arg.__name__ for arg in sig)}) -> {func.__code__.co_filename}:{func.__code__.co_firstlineno}"
-            )
+            arguments = ", ".join(arg.__name__ for arg in sig)
+            print(f"{self.name}({arguments}) -> {func.__code__.co_filename}:{func.__code__.co_firstlineno}")
 
     def lookup(self, *args, **kwargs) -> Callable:
         """
@@ -169,9 +168,12 @@ class _Dispatcher:
                     candidate = (sig_key, func)
 
         if candidate is None:
+            # No candidate was found, print all function signatures for debugging and raise an error
             self.print()
+            arguments = [type(arg) for arg in args]
+            keyword_arguments = {name: type(value) for name, value in kwargs.items()}
             raise NotImplementedError(
-                f"No function {self.name} found for signature {[type(arg) for arg in args]}, /, *, {[name + ':' + str (type(value)) for name, value in kwargs.items()]}"
+                f"No function {self.name} found for signature {arguments}, /, *, {keyword_arguments}"
             )
 
         # also register the function with this specific argument types, so that we don't need to look it up again

@@ -102,10 +102,7 @@ def plot_difference(a: np.ndarray, b: np.ndarray, tolerance: float):
 
 
 def domain_operator(domain: Domain, function: str, **kwargs):
-    """Constructs various operators by combining calls to 'medium', 'propagator', etc.
-
-    todo: this is currently very inefficient because of the overhead of copying data to and from the device
-    """
+    """Constructs various operators by combining calls to 'medium', 'propagator', etc."""
     buffers = domain.allocate_buffers()
 
     def potential_(dom, x, *, out):

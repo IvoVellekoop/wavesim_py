@@ -158,7 +158,6 @@ def inner_product(a: SparseArray | Array, b: SparseArray | Array, /) -> complex:
             a_ = a[slices] if isinstance(a, Array) else a
             inner += inner_product(a_, b_)
 
-    # todo: optimize for a==b
     return inner.real if a is b else inner  # remove small imaginary part if present
 
 

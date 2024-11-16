@@ -239,7 +239,6 @@ def inner_product(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar
     for a_, b_ in blocked((a, b)):
         inner += inner_product(a_, b_)
 
-    # todo: optimize for a==b
     return inner.real if a is b else inner  # remove small imaginary part if present
 
 

@@ -309,7 +309,6 @@ def _laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
     # return -self.coordinates_f(dim) ** 2
 
     # new way: uses exact Laplace kernel in real space, and returns Fourier transform of that
-    # todo: step at array boundary may cause artifacts
     x = np.fft.ifftshift(np.arange(-np.floor(length / 2), np.ceil(length / 2), dtype=np.float64)) * np.pi
     if x.size == 1:
         return x  # = [0.0]

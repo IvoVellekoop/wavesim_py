@@ -101,7 +101,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
     also implement the 'inverse propagator L+1', which is basically the homogeneous part of the forward operator A.
 
     This test checks that the forward and inverse propagator are consistent, namely (L+1)^(-1) (L+1) x = x.
-    todo: check if the operators are actually correct (not just consistent)
+
     Note that the propagator is domain-local, so the wrapping correction and domain
     transfer functions are not tested here.
     """

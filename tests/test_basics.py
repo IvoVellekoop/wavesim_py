@@ -111,7 +111,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
     domain = construct_domain(permittivity, n_domains, periodic=(False, True, True))
 
     # assert that (L+1) (L+1)^-1 x = x
-    x_orig = random_vector(n_size)
+    x_orig = domain.allocate(random_vector(n_size))
     x = empty_like(x_orig)
     ulptol = 3 * np.sqrt(np.log2(x.size))  # tolerance for fft
     copy(x_orig, out=x)

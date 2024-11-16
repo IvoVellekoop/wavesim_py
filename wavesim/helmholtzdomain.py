@@ -1,28 +1,28 @@
 import numpy as np
+import numba
+
 from .domain import Domain
 from wavesim.engine import (
     Array,
     fft,
     scale,
     dispatch,
-    convolve,
-    deconvolve,
     multiply,
     ConstantArray,
     BlockArray,
     new_like,
-    zeros_like,
     add,
-    divide,
-    as_type,
     empty_like,
     matmul,
     copy,
     subtract,
     as_complex,
     block_edges,
-    block_map,
     block_shape,
+    block_iter,
+    block_enumerate,
+    ifft,
+    NumpyArray,
 )
 
 
@@ -111,9 +111,7 @@ class HelmholtzDomain(Domain):
         self.boundary_widths = np.full((self.ndim, 2), boundary_width, dtype=int)
         self.boundary_widths[self.local_periodic, :] = 0
         self._wrap_correction_count = 2 * (self.ndim - sum(self.local_periodic))
-        self._transfer_correction_count = (
-            2 * self.ndim - 2 * sum(self._no_transfer) - sum(self._reduced_transfer)
-        )  # noqa type inference bug
+        self._transfer_correction_count = 2 * (self.ndim - sum(self._no_transfer)) - sum(self._reduced_transfer)  # noqa
         self._total_correction_count = self._wrap_correction_count + self._transfer_correction_count
         if not all(self.local_periodic) and boundary_width == 0:
             raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
@@ -125,25 +123,31 @@ class HelmholtzDomain(Domain):
         # Determine optimum shift to reduce ||V|| and scale so that ||V|| = 0.95
         self.shift, v_scat_norm = _center(permittivity)
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm * self._total_correction_count)
+        scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift = scale * shift + 1
 
         # Construct the propagator kernel
         # Due to the way we construct it, there may be a small offset at k=0
         # which we need to remove.
         # This same offset needs to be removed from V_wrap, so that the wrapping correction is correct.
-        def distribute_v_wrap(x):
-            offset = x[0, 0, 0].gather().real.item() / x.size
-            x[0, 0, 0] = 0.0
-            return new_like(x, self.scale * (v_wrap - offset))
+        self.kernels = np.empty((*n_subdomains, self.ndim), dtype=object)
+        self.v_wrap = np.empty((*n_subdomains, self.ndim, 2), dtype=object)
+        for template, shift, v_wrap_, kernels_ in block_iter(permittivity, self.shift, self.v_wrap, self.kernels):
+            offset = 0.0
+            for d in range(self.ndim):
+                kernel_1d = _laplace_kernel_1d(self.pixel_size, template.shape[d])
+                kernel_1d = np.fft.fft(kernel_1d).real
+                offset += kernel_1d[0] / kernel_1d.size
+                kernel_1d[0] = 0.0
+                kernel_1d = self.scale * kernel_1d
+                if d == 0:
+                    kernel_1d = kernel_1d + shift.value
+                kernels_[d] = new_like(template, kernel_1d)
 
-        kernel = _laplace_fourier_kernel(pixel_size, permittivity)  # ≈ -px² -py² -pz²
-        self.V_wrap = block_map(kernel, distribute_v_wrap)
-        scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift = scale * shift + 1
+            v_wrap_[:, 0] = new_like(template, self.scale * (v_wrap - offset))
+            v_wrap_[:, 1] = v_wrap_[0, 0].transpose((1, 0))
+
         scale(-self.scale, permittivity, offset=self.shift, out=permittivity)  # 1-V_scat
-        scale(self.scale, kernel, offset=self.shift, out=kernel)  # L+1
-        divide(1.0, kernel, out=kernel)  # (L+1)⁻¹
-
         self.B_scat = permittivity
-        self.propagator_kernel = as_type(kernel, dtype=permittivity.dtype)
 
     def allocate_buffers(self) -> dict:
         """Allocate memory for incoming and outgoing edge corrections. These are used in the medium() function."""
@@ -158,22 +162,17 @@ class HelmholtzDomain(Domain):
         # store the edges such that:
         # * zip(edges_out, wrapping_in) gives the corrects combination for wrapping correction.
         # * zip(edges_out, transfer_out) gives the correct combinations for transfer
+        #
         edge_templates = block_edges(self.B_scat, widths=self.boundary_widths, empty_as_none=True)
         edges_out = np.empty_like(edge_templates)
         transfer_in = np.empty_like(edge_templates)
-
-        # allocate buffers for storing the computed edge corrections
-        # and for receiving the edge corrections from the neighbors
         for idx, template in np.ndenumerate(edge_templates):
             if template is None:
                 continue  # no edge corrections needed
 
             d, side = idx[-2:]
             edges_out[idx] = empty_like(template)
-            if side == 0:
-                is_edge = idx[d] == 0 and not self.periodic[d]
-            else:
-                is_edge = idx[d] == edge_templates.shape[d] - 1 and not self.periodic[d]
+            is_edge = idx[d] == (0 if side == 0 else edge_templates.shape[d] - 1) and not self.periodic[d]
             transfer_in[idx] = None if is_edge else empty_like(template)
 
         # store references to the edges_out buffers in swapped format so that they can be used
@@ -187,14 +186,6 @@ class HelmholtzDomain(Domain):
             transfer_out[..., d, 0] = np.roll(transfer_in[..., d, 1], shift=1, axis=d)
             transfer_out[..., d, 1] = np.roll(transfer_in[..., d, 0], shift=-1, axis=d)
 
-        # wrap_correction_count = np.max(np.sum(wrapping_in != None, axis=(-1, -2)))
-        # transfer_correction_count = np.max(np.sum(transfer_in != None, axis=(-1, -2)))
-        # assert (
-        #     wrap_correction_count == self._wrap_correction_count
-        # ), f"{wrap_correction_count} != {self._wrap_correction_count}"
-        # assert (
-        #     transfer_correction_count == self._transfer_correction_count
-        # ), f"{transfer_correction_count} != {self._transfer_correction_count}"
         return {
             "edges_out": edges_out,
             "transfer_in": transfer_in,
@@ -210,36 +201,39 @@ class HelmholtzDomain(Domain):
             the wrapping correction is applied by the medium() function of the multi-domain object
             and this function should not be called directly.
         """
-        x_edges = block_edges(x, widths=self.boundary_widths, empty_as_none=True)
         edges_out = buffers["edges_out"]
         transfer_in = buffers["transfer_in"]
         transfer_out = buffers["transfer_out"]
         wrapping_in = buffers["wrapping_in"]
 
         # compute edge correction and copy to neighbors input buffer
-        for idx, x_edge in np.ndenumerate(x_edges):
-            if x_edge is None:
-                continue  # no edge correction needed along this dimension
-            d, side = idx[-2:]
-            v_wrap: Array = self.V_wrap[idx[:-2]]
-            if side == 1:
-                v_wrap = v_wrap.transpose((1, 0))
-            matmul(v_wrap, x_edges[idx], axis=d, out=edges_out[idx])
-            if transfer_out[idx] is not None:
-                copy(edges_out[idx], out=transfer_out[idx])
+        x_edges = block_edges(x, widths=self.boundary_widths, empty_as_none=True)
+        o_edges = block_edges(out, widths=self.boundary_widths, empty_as_none=True)
+        for idx, x_, v_wrap_, out_, t_out_ in block_enumerate(x_edges, self.v_wrap, edges_out, transfer_out):
+            if x_ is not None:
+                matmul(v_wrap_, x_, axis=idx[-2], out=out_)
+                if t_out_ is not None:
+                    copy(out_, out=t_out_)
 
         multiply(x, self.B_scat, out=out)
 
-        o_edges = block_edges(out, widths=self.boundary_widths, empty_as_none=True)
-        for idx, o_edge in np.ndenumerate(o_edges):
-            if transfer_in[idx] is not None:
-                subtract(o_edge, transfer_in[idx], out=o_edge)  # or add?
-            if wrapping_in[idx] is not None:
-                add(o_edge, wrapping_in[idx], out=o_edge)
+        for t_in_, w_in_, out_ in block_iter(transfer_in, wrapping_in, o_edges):
+            if t_in_ is not None:
+                subtract(out_, t_in_, out=out_)
+            if w_in_ is not None:
+                add(out_, w_in_, out=out_)
 
     def propagator(self, x: Array, out: Array):
         """Applies the operator (L+1)^-1 x."""
-        convolve(x, self.propagator_kernel, out=out)
+        if not x.is_full:
+            copy(x, out=out)
+            x = out
+
+        axes = tuple(range(x.ndim))
+        for x_, out_, kernels_ in block_iter(x, out, self.kernels):
+            fft(x_, axes=axes, out=out_)
+            _helmholtz_kernel(out_, *tuple(kernels_), out=out_)
+            ifft(out_, axes=axes, out=out_)
 
     def inverse_propagator(self, x: Array, out: Array):
         """Applies the operator (L+1) x .
@@ -247,7 +241,15 @@ class HelmholtzDomain(Domain):
         This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,
         and can be used to evaluate the residue of the solution.
         """
-        deconvolve(x, self.propagator_kernel, out=out)
+        if not x.is_full:
+            copy(x, out=out)
+            x = out
+
+        axes = tuple(range(x.ndim))
+        for x_, out_, kernels_ in block_iter(x, out, self.kernels):
+            fft(x_, axes=axes, out=out_)
+            _inverse_helmholtz_kernel(out_, *tuple(kernels_), out=out_)
+            ifft(out_, axes=axes, out=out_)
 
 
 def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:
@@ -266,34 +268,29 @@ def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:
     # construct a non-cyclic convolution matrix that computes the wrapping artifacts only
     wrap_matrix = np.zeros((n_boundary, n_boundary), dtype=np.float64)
     for r in range(n_boundary):
-        size = r  # + 1
+        size = r
         wrap_matrix[r, :] = kernel_section[n_boundary - size : 2 * n_boundary - size]
 
     return wrap_matrix
 
 
-@dispatch
-def _center(x: Array, /) -> tuple[Array, float]:
+def _center(x: Array) -> tuple[Array, float]:
     """Computes the shift to minimize the norm of x
 
     Returns an Array that represents the shift, and the norm of the shifted
     potential. When ``x`` is an ordinary Array, the returned shift array is just a ConstantArray.
     When ``x`` is a block Array, the returned shift array is a block Array with the same structure as ``x``,
     holding a ConstantArray that represents the shift for each block.
+    For block arrays, computes a shift for each block independently.
     """
-    c, r = x.enclosing_circle()
-    return ConstantArray(c, dtype=x.dtype, shape=x.shape), r
-
-
-@dispatch
-def _center(x: BlockArray, /) -> tuple[Array, float]:
-    """Version of _center for block arrays, computes a shift for each block independently."""
-    shifted_blocks = np.empty_like(x.blocks)
     r_max = 0.0
-    for block_index, block in np.ndenumerate(x.blocks):
-        shifted_blocks[block_index], r = _center(block)
+    shifted_blocks = np.empty(block_shape(x), dtype=object)
+    for idx, block in block_enumerate(x):
+        c, r = block.enclosing_circle()
+        shifted_blocks[idx] = ConstantArray(c, dtype=block.dtype, shape=block.shape)  # todo: constant like
         r_max = max(r_max, r)
-
+    if shifted_blocks.size == 1:
+        return shifted_blocks.item(), r_max
     return BlockArray(shifted_blocks), r_max
 
 
@@ -322,27 +319,40 @@ def _laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
 
 
 @dispatch
-def _laplace_fourier_kernel(pixel_size: float, template: Array, /) -> Array:
-    """Compute the kernel for the Laplace operator
-
-    Returns:
-        The kernel for the Laplace operator in real space.
-        The elements at negative positions are wrapped to the end of the array.
-    """
-    # todo: implement separable array
-    ndim = template.ndim
-    kernel_3d = zeros_like(template)
-    for d, s in enumerate(template.shape):
-        kernel_1d = new_like(template, _laplace_kernel_1d(pixel_size, s))
-        fft(kernel_1d, axes=(0,), out=kernel_1d)
-        add(kernel_3d, kernel_1d.transpose(0, to=d, ndim=ndim), out=kernel_3d)
-    return kernel_3d
+def _helmholtz_kernel(
+    x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
+):
+    """Applies the operator (L+1)^-1 x."""
+    if kernel_x.shape != (x.shape[0],) or kernel_y.shape != (x.shape[1],) or kernel_z.shape != (x.shape[2],):
+        raise ValueError("Kernel sizes do not match the input array size")
+    _numba_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
 
 @dispatch
-def _laplace_fourier_kernel(pixel_size: float, template: BlockArray, /) -> BlockArray:
-    """Version of _laplace_kernel for block arrays, computes the kernel for each block independently."""
-    kernel_blocks = np.empty_like(template.blocks)
-    for block_index, block in np.ndenumerate(template.blocks):
-        kernel_blocks[block_index] = _laplace_fourier_kernel(pixel_size, block)
-    return BlockArray(kernel_blocks)
+def _inverse_helmholtz_kernel(
+    x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
+):
+    """Applies the operator (L+1) x."""
+    _numba_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
+
+
+@numba.njit
+def _numba_helmholtz_kernel(
+    x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, out: np.ndarray
+):
+    """Applies the operator (L+1)^-1 x."""
+    for i in range(x.shape[0]):
+        for j in range(x.shape[1]):
+            for k in range(x.shape[2]):
+                out[i, j, k] = x[i, j, k] / (kernel_x[i] + kernel_y[j] + kernel_z[k])
+
+
+@numba.njit
+def _numba_inverse_helmholtz_kernel(
+    x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, out: np.ndarray
+):
+    """Applies the operator (L+1) x."""
+    for i in range(x.shape[0]):
+        for j in range(x.shape[1]):
+            for k in range(x.shape[2]):
+                out[i, j, k] = x[i, j, k] * (kernel_x[i] + kernel_y[j] + kernel_z[k])

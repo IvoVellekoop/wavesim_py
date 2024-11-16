@@ -13,8 +13,8 @@ class Domain(metaclass=ABCMeta):
     This base class defines the interface for operations that are common for all simulation types,
     and for single or multi domain simulations.
 
-    Domain provides an interface for algorithms to use, without knowing anything about the type of simulation (e.g. Helmholtz or Maxwell),
-    the domain size, decomposition, floating point accuracy, etc.
+    Domain provides an interface for algorithms to use, without knowing anything about the type of simulation
+     (e.g. Helmholtz or Maxwell), the domain size, decomposition, floating point accuracy, etc.
     """
 
     def __init__(

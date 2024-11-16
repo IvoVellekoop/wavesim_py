@@ -9,8 +9,10 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
 
     Args:
         permittivity: The permittivity array
-        strength: Strength of the absorbing boundaries. This is the largest imaginary part of the curve that is added to the permittivity
-        boundary_widths: Width of the absorbing boundaries as a tuple of tuples (boundary_left, boundary_right) for each dimension, or a scalar to indicate all boundaries have the same width
+        strength: Strength of the absorbing boundaries.
+            This is the largest imaginary part of the curve that is added to the permittivity
+        boundary_widths: Width of the absorbing boundaries as an array of shape (ndim, 2) or a
+            tuple of tuples (boundary_left, boundary_right), or a scalar to indicate all boundaries have the same width
     """
     ndim = permittivity.ndim
     permittivity = as_complex(permittivity)  # ensure permittivity has a complex data type

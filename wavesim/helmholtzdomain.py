@@ -87,7 +87,6 @@ class HelmholtzDomain(Domain):
         if permittivity.gather().imag.min() < 0:
             raise ValueError("Permittivity cannot contain gain")
         permittivity = as_complex(permittivity)
-        n_subdomains = np.asarray(block_shape(permittivity))
 
         super().__init__(
             pixel_size=pixel_size,
@@ -105,20 +104,23 @@ class HelmholtzDomain(Domain):
         # A wrapping correction is always needed, unless we only have a single subdomain along the axis and that
         # subdomain is periodic.
         # A transfer correction is needed if we have more than one subdomain along the axis.
+        n_subdomains = np.array(block_shape(permittivity))
         self.local_periodic = (n_subdomains == 1) & np.asarray(periodic)
         self._reduced_transfer = (n_subdomains == 2) & ~np.asarray(periodic)
         self._no_transfer = n_subdomains == 1
         self.boundary_widths = np.full((self.ndim, 2), boundary_width, dtype=int)
         self.boundary_widths[self.local_periodic, :] = 0
         self._wrap_correction_count = 2 * (self.ndim - sum(self.local_periodic))
-        self._transfer_correction_count = 2 * self.ndim - 2 * sum(self._no_transfer) - sum(self._reduced_transfer)
+        self._transfer_correction_count = (
+            2 * self.ndim - 2 * sum(self._no_transfer) - sum(self._reduced_transfer)
+        )  # noqa type inference bug
         self._total_correction_count = self._wrap_correction_count + self._transfer_correction_count
         if not all(self.local_periodic) and boundary_width == 0:
             raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
 
         # compute wrapping matrix and its norm
-        V_wrap = _make_wrap_matrix(pixel_size, boundary_width)
-        v_wrap_norm = np.linalg.norm(V_wrap, ord=2).item() if V_wrap.size > 0 else 0.0
+        v_wrap = _make_wrap_matrix(pixel_size, boundary_width)
+        v_wrap_norm = np.linalg.norm(v_wrap, ord=2).item() if v_wrap.size > 0 else 0.0
 
         # Determine optimum shift to reduce ||V|| and scale so that ||V|| = 0.95
         self.shift, v_scat_norm = _center(permittivity)
@@ -128,13 +130,13 @@ class HelmholtzDomain(Domain):
         # Due to the way we construct it, there may be a small offset at k=0
         # which we need to remove.
         # This same offset needs to be removed from V_wrap, so that the wrapping correction is correct.
-        def distribute_V_wrap(x):
+        def distribute_v_wrap(x):
             offset = x[0, 0, 0].gather().real.item() / x.size
             x[0, 0, 0] = 0.0
-            return new_like(x, self.scale * (V_wrap - offset))
+            return new_like(x, self.scale * (v_wrap - offset))
 
         kernel = _laplace_fourier_kernel(pixel_size, permittivity)  # ≈ -px² -py² -pz²
-        self.V_wrap = block_map(kernel, distribute_V_wrap)
+        self.V_wrap = block_map(kernel, distribute_v_wrap)
         scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift = scale * shift + 1
         scale(-self.scale, permittivity, offset=self.shift, out=permittivity)  # 1-V_scat
         scale(self.scale, kernel, offset=self.shift, out=kernel)  # L+1
@@ -299,7 +301,8 @@ def _laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
     """Compute the kernel for the Laplace operator
 
     Returns:
-        The kernel for the Laplace operator in real space, the elements at negative positions are wrapped to the end of the array.
+        The kernel for the Laplace operator in real space.
+        The elements at negative positions are wrapped to the end of the array.
     """
 
     # original way (introduces wrapping artifacts in the kernel)
@@ -324,7 +327,8 @@ def _laplace_fourier_kernel(pixel_size: float, template: Array, /) -> Array:
     """Compute the kernel for the Laplace operator
 
     Returns:
-        The kernel for the Laplace operator in real space, the elements at negative positions are wrapped to the end of the array.
+        The kernel for the Laplace operator in real space.
+        The elements at negative positions are wrapped to the end of the array.
     """
     # todo: implement separable array
     ndim = template.ndim

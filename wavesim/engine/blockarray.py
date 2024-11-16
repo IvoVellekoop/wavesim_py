@@ -22,7 +22,7 @@ class BlockArray(Array):
         data: array_like | Array | NDArray[Array] | None,
         /,
         *,
-        copy: bool = False,
+        copy: bool = False,  # noqa shadows name copy
         boundaries: Sequence[Sequence[int]] | None = None,
         shape: shape_like | None = None,
         engine=NumpyArray,
@@ -146,11 +146,13 @@ class BlockArray(Array):
             shapes[block_index] = block.shape
             if block.dtype != dtype:
                 raise ValueError(
-                    f"Blocks must all have the same dtype {dtype}, found block at {block_index} with dtype {block.dtype}"
+                    f"Blocks must all have the same dtype {dtype},"
+                    f"found block at {block_index} with dtype {block.dtype}"
                 )
             if block.ndim != ndim:
                 raise ValueError(
-                    f"Blocks must all have the same number of dimensions {ndim}, found block at {block_index} with {block.ndim} dimensions"
+                    f"Blocks must all have the same number of dimensions {ndim},"
+                    f"found block at {block_index} with {block.ndim} dimensions"
                 )
 
         # verify that along dimension 'd', the blocks are aligned with the boundaries
@@ -167,7 +169,9 @@ class BlockArray(Array):
         return tuple(b[:-1] for b in boundaries), tuple(b[-1] for b in boundaries), dtype
 
     @staticmethod
-    def _partition(data: Array, boundaries: Sequence[Sequence[int]], copy: bool) -> np.ndarray:
+    def _partition(
+        data: Array, boundaries: Sequence[Sequence[int]], copy: bool
+    ) -> np.ndarray:  # noqa shadows name copy
         """Partition the data into blocks according to the boundaries."""
         if data.ndim != len(boundaries):
             raise ValueError("Number of boundaries must match the number of dimensions of the data")

@@ -58,7 +58,7 @@ def combine(x: BlockArray) -> NumpyArray:
     return NumpyArray(x.gather())
 
 
-def partition(x: Array, n_domains: shape_like, copy: bool = False) -> BlockArray:
+def partition(x: Array, n_domains: shape_like, copy: bool = False) -> BlockArray:  # noqa shadows name copy
     """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes.
     Returns the subarrays as a BlockArray.
     """
@@ -80,11 +80,10 @@ def partition(x: Array, n_domains: shape_like, copy: bool = False) -> BlockArray
 def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool = False) -> Array:
     """Pad the array with the specified widths along each dimension
 
-    The padded array is shifted by the padding width, so that the `pos` of the padded data is equal to the `pos` of the input.
-
     Args:
         x: Array to pad
-        widths: sequence of (before, after) padding width along each dimension, or an integer to use the same padding for all edges
+        widths: sequence of (before, after) padding width along each dimension,
+            or an integer to use the same padding for all edges
         mode: padding mode ('zero' or 'edge')
         block_array:
             if True, return a BlockArray with the padded data. The original data is not copied.
@@ -141,7 +140,7 @@ def edges(x: Array, widths: boundary_spec, empty_as_none: bool = False) -> NDArr
     Args:
         x: Array to extract the edges from
         widths: widths of the edges along each dimension.
-        empty_as_none: If True, return None for empty edges. Otherwise, return an zero-sized array.
+        empty_as_none: If True, return None for empty edges. Otherwise, return a zero-sized array.
     Returns:
         x.ndim × 2 object array views of the edges of the array
     """

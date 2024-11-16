@@ -42,6 +42,8 @@ def preconditioned_richardson(
     Returns:
         tuple: u, iteration count, residuals
     """
+    if max_iterations <= 0:
+        raise ValueError("max_iterations must be positive")
 
     # Reset the field u to zero
     x = domain.allocate(0.0)
@@ -80,10 +82,10 @@ def preconditioned_richardson(
             break
 
     if callback:
-        callback(domain, -1, x, residual_norm=residual_norm, **callback_kwargs)
+        callback(domain, -1, x, residual_norm=residual_norm, **callback_kwargs)  # noqa
 
     # return u and u_iter cropped to roi, residual arrays, and state object with information on run
-    return x.gather(), (i + 1), residuals if full_residuals else residual_norm
+    return x.gather(), (i + 1), residuals if full_residuals else residual_norm  # noqa
 
 
 def preconditioned_iteration(

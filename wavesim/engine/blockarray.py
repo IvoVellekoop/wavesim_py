@@ -86,8 +86,8 @@ class BlockArray(Array):
         from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
 
         blocks = np.expand_dims(self.blocks.copy().transpose(from_axes), new_axes)
-        for idx in np.ndindex(blocks.shape):
-            blocks[idx] = blocks[idx].transpose(axes, to=to, ndim=ndim)  # noqa
+        for block in np.nditer(blocks):
+            block = block.transpose(axes, to=to, ndim=ndim)  # noqa
 
         return new_like(self, data=blocks, copy=False, boundaries=None, shape=None)
 
@@ -309,6 +309,31 @@ def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
         yield tuple(a._slice(start, stop) if isinstance(a, Array) else a for a in args)
 
 
+def _as_ndarray(x):
+    if isinstance(x, BlockArray):
+        return x.blocks
+    elif isinstance(x, Array):
+        return np.array(x, dtype=object).reshape((1,) * x.ndim)
+    else:
+        return x
+
+
+def block_iter(*args):
+    # arguments are BlockArray, Array or NDArray[Array]
+    args = [_as_ndarray(x) for x in args]
+    for idx in np.ndindex(args[0].shape):
+        if len(args) == 1:
+            yield args[0][idx]
+        yield tuple(a[idx] for a in args)
+
+
+def block_enumerate(*args):
+    # arguments are BlockArray, Array or NDArray[Array]
+    args = [_as_ndarray(x) for x in args]
+    for idx in np.ndindex(args[0].shape):
+        yield idx, *tuple(a[idx] for a in args)
+
+
 def block_map(x: Array | NDArray[Array], func: callable) -> np.ndarray:
     """Map a function over all blocks of a BlockArray
     Args:
@@ -317,10 +342,7 @@ def block_map(x: Array | NDArray[Array], func: callable) -> np.ndarray:
     Returns:
         np.ndarray of objects with the results.
     """
-    if isinstance(x, Array) and not isinstance(x, BlockArray):
-        return np.array(func(x), dtype=object).reshape((1,) * x.ndim)
-
-    x = x.blocks if isinstance(x, BlockArray) else x
+    x = _as_ndarray(x)
     blocks = np.empty_like(x, dtype=object)
     for idx, block in np.ndenumerate(x):
         blocks[idx] = func(block)
@@ -336,7 +358,4 @@ def block_shape(x: Array) -> tuple[int, ...]:
     Returns:
         tuple with the number of blocks in each dimension
     """
-    if isinstance(x, BlockArray):
-        return x.blocks.shape
-    else:
-        return (1,) * x.ndim
+    return _as_ndarray(x).shape

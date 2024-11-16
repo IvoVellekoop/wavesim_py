@@ -5,7 +5,7 @@ from numpy.typing import NDArray
 from .array import Array, multiply, divide, copy, empty_like, zeros_like, fft, ifft
 from .index_utils import ax_, shape_like
 from .numpyarray import NumpyArray
-from .blockarray import BlockArray
+from .blockarray import BlockArray, block_shape, block_enumerate, block_iter
 
 boundary_spec = SupportsIndex, Sequence[tuple[SupportsIndex | SupportsIndex]]
 
@@ -165,12 +165,8 @@ def block_edges(x: Array, widths: boundary_spec, *, empty_as_none: bool = False)
         An array containing views for the external and internal edges of the x.
         It has dimension (*x.blocks.shape, x.ndim, 2), where the last axis contains the left and right edges.
     """
-    if not isinstance(x, BlockArray):
-        return np.expand_dims(edges(x, widths, empty_as_none=empty_as_none), axis=tuple(range(x.ndim)))
-
-    all_edges = np.empty(shape=(*x.blocks.shape, x.ndim, 2), dtype=object)
-    for idx, block in np.ndenumerate(x.blocks):
-        e = edges(block, widths, empty_as_none=empty_as_none)
-        all_edges[*idx, :, :] = e
+    all_edges = np.empty(shape=(*block_shape(x), x.ndim, 2), dtype=object)
+    for block, edges_ in block_iter(x, all_edges):
+        edges_[:, :] = edges(block, widths, empty_as_none=empty_as_none)
 
     return all_edges

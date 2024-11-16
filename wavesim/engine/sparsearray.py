@@ -4,7 +4,7 @@ import numpy as np
 from .array import Array, copy, scalar, scale, Factory
 from .constantarray import ConstantArray
 from .dispatcher import dispatch
-from .index_utils import shape_like, pos_to_slices
+from .index_utils import shape_like
 from .numpyarray import NumpyArray
 
 
@@ -18,7 +18,7 @@ class SparseArray(Array):
             data = (data,)
             at = (at,)
         self.data = tuple(data)
-        self.positions = tuple(at)
+        self.positions = np.asarray(at).reshape(-1, len(shape))
         if len(self.data) != len(self.positions):
             raise ValueError("The number of arrays and positions must match")
         if len(self.data) > 0:
@@ -29,8 +29,7 @@ class SparseArray(Array):
         # all arrays must have the same number of dimensions and data type
         # they should also fit within the specified shape
         for a, pos in zip(self.data, self.positions):
-            pos = np.asarray(pos)
-            if any(pos < 0) or any(pos + a.shape > shape):
+            if any(pos < 0) or any(pos + a.shape > shape):  # noqa type inference bug
                 raise ValueError(
                     f"Array of shape {a.shape} at position {pos} does not fit within the specified shape {shape}"
                 )
@@ -51,7 +50,6 @@ class SparseArray(Array):
         at = []
         for a, pos in zip(self.data, self.positions):
             # convert to array-relative position and crop slices to fit within the array
-            pos = np.asarray(pos)
             relative_start = np.maximum(start - pos, 0)
             relative_stop = np.minimum(stop - pos, a.shape)
             if all(relative_start < relative_stop):  # noqa
@@ -78,19 +76,10 @@ class SparseArray(Array):
         positions = [transpose_position(p) for p in self.positions]
         return SparseArray(data, at=positions, shape=shape)
 
-    def blocked(self):
-        """Generator that iterates over all blocks, returning slice, block for each block
-        todo: rewrite, as in BlockArray
-        """
-        for a, pos in zip(self.data, self.positions):
-            yield pos_to_slices(pos, np.add(pos, a.shape)), a
-
     def __add__(self, other: "SparseArray"):
         """Combines two sparse arrays into a new one containing the blocks of both arrays."""
-        if self.shape != other.shape or self.dtype != other.dtype:
-            raise ValueError("The arrays must have the same shape and dtype")
         data = self.data + other.data
-        positions = self.positions + other.positions
+        positions = np.concat((self.positions, other.positions))
         return SparseArray(data, at=positions, shape=self.shape)
 
     @property
@@ -122,11 +111,11 @@ def mix(
 
     # then add the sparse parts
     if isinstance(a, SparseArray):
-        for slices, a_ in a.blocked():
-            mix(alpha, a_, 1.0, out[slices], out=out[slices])
+        for a_, out_ in blocked(a, out):
+            scale(alpha, a_, offset=out_, out=out_)
     if isinstance(b, SparseArray):
-        for slices, b_ in b.blocked():
-            mix(1.0, out[slices], beta, b_, out=out[slices])
+        for b_, out_ in blocked(b, out):
+            scale(beta, b_, offset=out_, out=out_)
 
 
 @dispatch
@@ -137,39 +126,39 @@ def multiply(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /
 
     copy(0.0, out=out)
     if isinstance(a, SparseArray):
-        for slices, a_ in a.blocked():
-            b_ = b[slices] if isinstance(b, Array) else b  # todo include in 'blocked'
-            multiply(a_, b_, out=out[slices])
-    else:
-        for slices, b_ in b.blocked():
-            a_ = a[slices] if isinstance(a, Array) else a
-            multiply(a_, b_, out=out[slices])
+        for a_, b_, out_ in blocked(a, b, out):
+            multiply(a_, b_, out=out_)
+    else:  # isinstance(b, SparseArray):
+        for b_, a_, out_ in blocked(b, a, out):
+            multiply(a_, b_, out=out_)
 
 
 @dispatch
 def inner_product(a: SparseArray | Array, b: SparseArray | Array, /) -> complex:
     inner = 0.0
     if isinstance(a, SparseArray):
-        for slices, a_ in a.blocked():
-            b_ = b[slices] if isinstance(b, Array) else b
+        for a_, b_, out_ in blocked(a, b):
             inner += inner_product(a_, b_)
-    elif isinstance(b, SparseArray):
-        for slices, b_ in b.blocked():
-            a_ = a[slices] if isinstance(a, Array) else a
+    else:  # isinstance(b, SparseArray):
+        for b_, a_, out_ in blocked(b, a):
             inner += inner_product(a_, b_)
 
     return inner.real if a is b else inner  # remove small imaginary part if present
 
 
 @dispatch
-def copy(value: np.ndarray | scalar, /, *, out: SparseArray):  # noqa unused arguments
-    """Copies data from a numpy array into this Array."""
-    raise ValueError("Copying data into a SparseArray is not supported")
-
-
-@dispatch
 def copy(value: SparseArray, /, *, out: Array):
     """Copies data from a SparseArray into another Array."""
     copy(0.0, out=out)
-    for slices, block in value.blocked():
-        copy(block, out=out[slices])
+    for value_, out_ in blocked(value, out):
+        copy(value_, out=out_)
+
+
+def blocked(*args):
+    """Generator that iterates over all blocks, returning slice, block for each block
+    Args:
+        args: Arrays to iterate over. The first array should be a sparsearray
+    """
+    for a, pos in zip(args[0].data, args[0].positions):
+        stop = np.add(pos, a.shape)
+        yield a, *tuple(b._slice(pos, stop) if isinstance(b, Array) else b for b in args[1:])

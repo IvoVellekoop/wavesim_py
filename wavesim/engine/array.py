@@ -283,6 +283,14 @@ def copy(value: int, /, *, out: Array):
 
 
 # region Functions that should be implemented by the backend
+
+
+@dispatch
+def copy(value: np.ndarray | scalar, /, *, out: Array):
+    """Stores a numpy array or scalar in the array"""
+    raise NotImplementedError(f"copy not implemented for {type(value)}->{type(out)}")
+
+
 @dispatch
 def mix(alpha: scalar, a: Array | scalar, beta: scalar, b: Array | scalar, /, *, out: Array):  # noqa unused arguments
     """Computes out = α·a + β·b"""

@@ -125,9 +125,7 @@ class BlockArray(Array):
             # proceed to the next dimension
             blocks = np.moveaxis(blocks, 0, -1)
 
-        if blocks.size == 1:
-            return blocks.flat[0]
-        return new_like(self, blocks, copy=False, boundaries=None)
+        return BlockArray.new(blocks)
 
     @staticmethod
     def _verify_pre_split_data(blocks: np.ndarray) -> tuple[tuple[tuple[int, ...], ...], tuple[int, ...], np.dtype]:
@@ -189,6 +187,20 @@ class BlockArray(Array):
             blocks[block_index] = data._slice(start, stop) if not copy else clone(data._slice(start, stop))
 
         return blocks
+
+    @staticmethod
+    def new(blocks: NDArray[Array]) -> Array:
+        """Create a new BlockArray from an array of blocks.
+
+        The data is not copied.
+        If there is only one block, the block is returned directly.
+
+        Args:
+            blocks: The blocks to use for the new BlockArray.
+        """
+        if blocks.size == 1:
+            return blocks.item()
+        return BlockArray(blocks)
 
 
 @dispatch

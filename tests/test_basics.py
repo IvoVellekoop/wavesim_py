@@ -15,7 +15,8 @@ from wavesim.engine import (
     subtract,
     clone,
 )
-from wavesim.helmholtzdomain import HelmholtzDomain, Domain, _laplace_kernel_1d
+from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.utilities import laplace_kernel_1d
 from . import all_close, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
@@ -28,16 +29,6 @@ def construct_domain(permittivity, n_domains, periodic, boundary_width=8):
     return HelmholtzDomain(
         permittivity=permittivity, periodic=periodic, boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
     )
-
-
-def construct_source(domain: Domain):
-    """Construct a sparse-matrix source with some points at the corners and in the center"""
-    # each source is a combination of position and data (scalar or 3-D array
-    s1 = ([domain.shape[0] // 2, 0, 0], 1.0)
-    s2 = ([domain.shape[0] // 2, domain.shape[1] - 1, 0], 1.0)
-    s3 = ([0, 0, domain.shape[2] // 2], np.array([[[1.0], [1.0]]]))
-    domain.allocate(0.0)
-    return domain.sparse((s1, s2, s3))
 
 
 @pytest.mark.parametrize("shape", [(128, 100, 93), (50, 49, 1)])
@@ -85,7 +76,7 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
 @pytest.mark.parametrize("pixel_size", [1.0, 0.25])
 def test_laplace_kernel(pixel_size):
     size = 1024
-    kernel = as_complex(NumpyArray(_laplace_kernel_1d(pixel_size, size)))
+    kernel = as_complex(NumpyArray(laplace_kernel_1d(pixel_size, size)))
     fft(kernel, axes=(0,), out=kernel)
     correct_kernel = -((2 * np.pi * np.fft.fftfreq(size, pixel_size)) ** 2)
     assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01)

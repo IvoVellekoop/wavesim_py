@@ -24,6 +24,7 @@ class Domain(metaclass=ABCMeta):
         shape: shape_like,
         engine: Factory,
         periodic: Iterable[bool],
+        wavelength: float,
     ):
         self.pixel_size = float(pixel_size)
         self.scale = 0.0
@@ -31,6 +32,8 @@ class Domain(metaclass=ABCMeta):
         self.shape = tuple(shape)
         self._engine = engine
         self.periodic = tuple(periodic)
+        self.wavelength = wavelength
+        self.k02 = (2.0 * np.pi / self.wavelength) ** 2
 
     @property
     def ndim(self) -> int:

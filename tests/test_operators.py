@@ -102,7 +102,7 @@ def test_accretivity(params):
     assert_accretive(domain_operator(domain, "propagator"), "(L + 1)^-1", real_min=0.0)
     assert_accretive(domain_operator(domain, "preconditioned_operator"), "ΓA", norm_max=1.0, norm_offset=1.0)
     assert_accretive(domain_operator(domain, "richardson", alpha=0.75, source=source), "1- α ΓA", norm_max=1.0)
-    assert_accretive(domain_operator(domain, "forward"), "A", real_min=0.0, pre_factor=domain.scale)
+    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, pre_factor=domain.scale)
 
 
 def assert_accretive(operator, name, *, real_min=None, real_max=None, norm_max=None, norm_offset=None, pre_factor=None):

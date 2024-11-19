@@ -1,3 +1,5 @@
+from typing import Callable
+
 import numpy as np
 
 from wavesim.domain import Domain
@@ -21,6 +23,7 @@ from wavesim.engine import (
     ConstantArray,
     BlockArray,
 )
+from wavesim.engine.array import Factory
 from wavesim.utilities import laplace_kernel_1d
 
 
@@ -32,14 +35,16 @@ class WrapCorrectedDomain(Domain):
 
     def __init__(
         self,
-        propagator_kernel,
-        inverse_propagator_kernel,
         *,
+        shape: tuple[int, ...],
+        propagator_kernel: Callable,
+        inverse_propagator_kernel: Callable,
         permittivity: Array,
         pixel_size: float,
         wavelength: float,
-        periodic: tuple[bool, bool, bool] = (False, False, False),
-        boundary_width: int = 8,
+        allocator: Factory,
+        periodic: tuple[bool, ...],
+        boundary_width: int,
     ):
         """Construct a domain object with the given permittivity and allocate memory.
 
@@ -58,44 +63,42 @@ class WrapCorrectedDomain(Domain):
             periodic: tuple of 3 booleans indicating whether the domain is periodic in each dimension.
             boundary_width: Number of pixels used for the boundary correction.
         """
+        super().__init__(
+            pixel_size=pixel_size,
+            shape=shape,
+            periodic=periodic,
+            allocator=allocator,
+            wavelength=wavelength,
+        )
+
         # parameter validation
-        permittivity = as_complex(permittivity)
-        if any(boundary_width > 0.5 * permittivity.shape[d] for d, p in enumerate(periodic) if p is False):
+        if any(boundary_width > 0.5 * shape[d] for d, p in enumerate(periodic) if p is False):
             raise ValueError(
                 f"Domain boundary of {boundary_width} is too large for the given domain size {permittivity.shape}"
             )
         if boundary_width < 0:
             raise ValueError("boundary_width must be non-negative")
 
-        # todo: change to something more efficient
-        if permittivity.gather().imag.min() < 0:
-            raise ValueError("Permittivity cannot contain gain")
-
-        super().__init__(
-            pixel_size=pixel_size,
-            shape=permittivity.shape,
-            periodic=periodic,
-            engine=permittivity.factory(),
-            wavelength=wavelength,
-        )
         self.propagator_kernel = propagator_kernel
         self.inverse_propagator_kernel = inverse_propagator_kernel
 
         # Compute along which axes to apply wrapping and transfer corrections
+        # 2 wrap corrections, except for periodic axes with a single domain
+        # 0 transfer corrections for axes with 1 domain
+        # 1 transfer corrections for non-periodic axes with 2 domains
+        # 2 otherwise
+        n_subdomains = np.array(block_shape(permittivity))
+        correction_count = 2 * ~((n_subdomains == 1) & np.asarray(periodic))  # wrap correction
+        correction_count += 2 * (n_subdomains > 1)  # transfer correction
+        correction_count -= 1 * ((n_subdomains == 2) & ~np.asarray(periodic))  # special case
+
         # A wrapping correction is always needed, unless we only have a single subdomain along the axis and that
         # subdomain is periodic.
         # A transfer correction is needed if we have more than one subdomain along the axis.
-        n_subdomains = np.array(block_shape(permittivity))
-        self.local_periodic = (n_subdomains == 1) & np.asarray(periodic)
-        self._reduced_transfer = (n_subdomains == 2) & ~np.asarray(periodic)
-        self._no_transfer = n_subdomains == 1
-        self.boundary_widths = np.full((self.ndim, 2), boundary_width, dtype=int)
-        self.boundary_widths[self.local_periodic, :] = 0
-        self._wrap_correction_count = 2 * (self.ndim - sum(self.local_periodic))
-        self._transfer_correction_count = 2 * (self.ndim - sum(self._no_transfer)) - sum(self._reduced_transfer)  # noqa
-        self._total_correction_count = self._wrap_correction_count + self._transfer_correction_count
-        if not all(self.local_periodic) and boundary_width == 0:
+        if any(correction_count) and boundary_width == 0:
             raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
+        self.boundary_widths = np.full((self.ndim, 2), boundary_width, dtype=int)
+        self.boundary_widths[correction_count == 0, :] = 0
 
         # compute wrapping matrix and its norm
         v_wrap = _make_wrap_matrix(pixel_size, boundary_width)
@@ -105,8 +108,9 @@ class WrapCorrectedDomain(Domain):
         # Note that the permittivity needs to be scaled with k0² to get the potential
         scale(self.k02, permittivity, out=permittivity)  # permittivity = k0² * permittivity
         self.shift, v_scat_norm = _center(permittivity)
-        self.scale = -0.95j / (v_scat_norm + v_wrap_norm * self._total_correction_count)
+        self.scale = -0.95j / (v_scat_norm + v_wrap_norm * np.sum(correction_count))
         scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift = scale * shift + 1
+        permittivity = as_complex(permittivity)
 
         # Construct the propagator kernels
         # Due to the way we construct it, there may be a small offset at k=0
@@ -266,6 +270,9 @@ def _center(x: Array) -> tuple[Array, float]:
     holding a ConstantArray that represents the shift for each block.
     For block arrays, computes a shift for each block independently.
     """
+    if x.gather().imag.min() < 0:  # todo: change to something more efficient
+        raise ValueError("Permittivity cannot contain gain")
+
     r_max = 0.0
     shifted_blocks = np.empty(block_shape(x), dtype=object)
     for idx, block in block_enumerate(x):

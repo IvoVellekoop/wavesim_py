@@ -22,7 +22,7 @@ class Domain(metaclass=ABCMeta):
         *,
         pixel_size: float,
         shape: shape_like,
-        engine: Factory,
+        allocator: Factory,
         periodic: Iterable[bool],
         wavelength: float,
     ):
@@ -30,7 +30,7 @@ class Domain(metaclass=ABCMeta):
         self.scale = 0.0
         self.shift = None
         self.shape = tuple(shape)
-        self._engine = engine
+        self.allocator = allocator
         self.periodic = tuple(periodic)
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
@@ -40,7 +40,7 @@ class Domain(metaclass=ABCMeta):
         return len(self.shape)
 
     def allocate(self, data: array_like | None = None, **kwargs) -> Array:
-        return self._engine.new(data, copy=True, **kwargs)
+        return self.allocator.new(data, copy=True, **kwargs)
 
     @abstractmethod
     def medium(self, x: Array, /, *, buffers: dict, out: Array):

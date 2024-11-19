@@ -185,6 +185,19 @@ class Factory:
         arguments = {**self.arguments, **kwargs}
         return self.constructor(data, **arguments)
 
+    def to_complex(self):
+        """Return a factory object that creates complex arrays"""
+        dtype = self.arguments["dtype"]
+        if dtype == np.complex64 or dtype == np.complex128:
+            return self
+        if dtype == np.float32:
+            dtype = np.complex64
+        elif dtype == np.float64:
+            dtype = np.complex128
+        else:
+            raise ValueError(f"Cannot convert array of dtype {dtype} to complex")
+        return Factory(self.constructor, self.arguments["shape"], dtype, self.arguments)
+
 
 # region scalar implementations (should be the first in the list)
 @dispatch

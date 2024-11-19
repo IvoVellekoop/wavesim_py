@@ -30,15 +30,16 @@ from wavesim.engine import (
     clone,
     ConstantArray,
     matmul,
+    CupyArray,
 )
 from . import all_close
 
 
 def vector_generator(
     *,
+    backend,
     for_output=False,
     shape: tuple[int, int, int] = (3, 4, 5),
-    engine=NumpyArray,
 ) -> tuple[Array, ...]:
     """Helper function to generate different types vectors for testing the basic operations.
 
@@ -49,8 +50,8 @@ def vector_generator(
     data = np.random.normal(scale=np.sqrt(0.5), size=shape) + 1.0j * np.random.normal(scale=np.sqrt(0.5), size=shape)
     data.setflags(write=False)
     data = data.astype(np.complex64)
-    a1 = engine(data, copy=True)
-    a2 = partition(engine(data, copy=True), (1, 2, 3, 1, 2, 3, 1, 2)[: len(shape)])
+    a1 = backend(data, copy=True)
+    a2 = partition(backend(data, copy=True), (1, 2, 3, 1, 2, 3, 1, 2)[: len(shape)])
     # a3 = partition(engine(data), (3, 1, 3, 2, 1, 2, 1, 2)[: len(shape)])  # different partitioning
 
     if for_output:  # don't return the sparse array since it cannot be used for output operations
@@ -92,22 +93,23 @@ def vectors(input_count: int, **kwargs):
     Returns: a tuple or Arrays of the vectors, with the output array at the end.
     """
     # first generate the input vectors
-    inputs = tuple(vector_generator(**kwargs) for _ in range(input_count))
-    outputs = vector_generator(for_output=True, **kwargs)
+    for backend in [NumpyArray, CupyArray]:
+        inputs = tuple(vector_generator(backend=backend, **kwargs) for _ in range(input_count))
+        outputs = vector_generator(for_output=True, backend=backend, **kwargs)
 
-    # create all combinations of input/output vectors
-    for combination in itertools.product(*inputs, outputs):
-        yield combination
+        # create all combinations of input/output vectors
+        for combination in itertools.product(*inputs, outputs):
+            yield combination
 
-        # also test in-place operations, using one of the inputs as an output
-        # this requires cloning the input data to avoid it being overwritten
-        for i, array in enumerate(combination[:-1]):
-            if array.is_full:
-                array_clone = clone(array)
-                in_place_combination = list(combination)
-                in_place_combination[i] = array_clone
-                in_place_combination[-1] = array_clone
-                yield tuple(in_place_combination)
+            # also test in-place operations, using one of the inputs as an output
+            # this requires cloning the input data to avoid it being overwritten
+            for i, array in enumerate(combination[:-1]):
+                if array.is_full:
+                    array_clone = clone(array)
+                    in_place_combination = list(combination)
+                    in_place_combination[i] = array_clone
+                    in_place_combination[-1] = array_clone
+                    yield tuple(in_place_combination)
 
 
 @pytest.mark.parametrize("output", list(vectors(0)), ids=ids)
@@ -136,7 +138,9 @@ def test_set_with_array(output, case):
     elif case == "scalar":
         new_data = 5.0
     else:  # case == "different_dtype":
-        new_data = NumpyArray(y.astype(np.complex128))
+        # in this case, the copy should convert from float64 to float32
+        new_data = new_like(original, y, dtype=np.float64)
+        assert new_data.dtype == np.float64
 
     copy(new_data, out=original)
     odata = original.gather()

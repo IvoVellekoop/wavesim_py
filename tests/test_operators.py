@@ -22,12 +22,13 @@ parameters = [
     {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params9
     {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 3, "periodic": (False, True, True)},  # params10
     {"n_size": (1, 5, 19), "n_domains": (1, 1, 2), "n_boundary": 3, "periodic": (True, True, True)},  # params11
-    {"n_size": (1, 14, 19), "n_domains": (1, 2, 2), "n_boundary": 3, "periodic": (True, False, True)},  # params12
-    {"n_size": (17, 30, 1), "n_domains": (2, 3, 1), "n_boundary": 3, "periodic": (True, True, True)},  # params13
-    {"n_size": (8, 8, 8), "n_domains": (2, 2, 2), "n_boundary": 2, "periodic": (False, False, True)},  # params14
-    {"n_size": (8, 12, 8), "n_domains": (2, 3, 2), "n_boundary": 2, "periodic": (True, True, True)},  # params15
+    {"n_size": (1, 5, 19), "n_domains": (1, 1, 3), "n_boundary": 3, "periodic": (True, True, True)},  # params12
+    {"n_size": (1, 14, 19), "n_domains": (1, 2, 2), "n_boundary": 3, "periodic": (True, False, True)},  # params13
+    {"n_size": (8, 12, 8), "n_domains": (2, 3, 2), "n_boundary": 2, "periodic": (True, True, True)},  # params14
     # these parameters are very slow for test_accretivity and should be run only when needed
-    # {'n_size': (12, 12, 12), 'n_domains': (2, 2, 2), 'n_boundary': 3, 'periodic': (False, False, True)},  # params16
+    # {"n_size": (12, 12, 12), "n_domains": (2, 2, 2), "n_boundary": 3, "periodic": (False, False, True)},  # params16
+    # {"n_size": (17, 30, 1), "n_domains": (2, 3, 1), "n_boundary": 3, "periodic": (True, True, True)},  # params14
+    # {"n_size": (8, 8, 8), "n_domains": (2, 2, 2), "n_boundary": 2, "periodic": (False, False, True)},  # params14
     # {'n_size': (18, 24, 18), 'n_domains': (2, 3, 2), 'n_boundary': 3, 'periodic': (True, True, True)}, # params17
     # {'n_size': (17, 23, 19), 'n_domains': (2, 3, 2), 'n_boundary': 3, 'periodic': (True, True, True)}, # params18
 ]
@@ -50,6 +51,7 @@ def test_operators(params):
     - preconditioned_operator = preconditioned(operator)
     - richardson = x + α (Γ⁻¹b - Γ⁻¹A x)
     """
+    np.random.seed(1234)
     domain = construct_domain(**params)
     x_orig = random_vector(domain.shape)
     x = clone(x_orig)

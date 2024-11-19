@@ -25,7 +25,7 @@ class BlockArray(Array):
         copy: bool = False,  # noqa shadows name copy
         boundaries: Sequence[Sequence[int]] | None = None,
         shape: shape_like | None = None,
-        engine=NumpyArray,
+        engine=None,
         **kwargs,
     ):
         """Constructs a new BlockArray.
@@ -55,6 +55,7 @@ class BlockArray(Array):
             # data is already split. Ignore shape and boundaries (derive from the data)
             self.boundaries, shape, dtype = BlockArray._verify_pre_split_data(data)
             self.blocks = data if not copy else block_map(data, lambda x: clone(x))
+            engine = block_map(data, lambda x: x.__class__)
         else:
             # data is not split. Make sure it is an Array (this will use 'shape' if data is a scalar)
             # then partition the data according to the boundaries
@@ -64,15 +65,16 @@ class BlockArray(Array):
             shape = data.shape
             self.blocks = BlockArray._partition(data, boundaries, copy=copy)
             self.boundaries = boundaries
-        super().__init__(shape=shape, dtype=dtype, boundaries=boundaries)
+        super().__init__(shape=shape, dtype=dtype, boundaries=boundaries, engine=engine)
 
     def gather(self) -> np.ndarray:
         """Combine the sub-arrays into a single array
 
         This is done by adding this array to a numpy zero array.
         """
-        total = NumpyArray(0, shape=self.shape, dtype=self.dtype)
-        add(self, total, out=total)
+        total = NumpyArray(None, shape=self.shape, dtype=self.dtype)
+        for out, block in blocked((total, self)):
+            copy(block, out=out)
         return total.gather()
 
     def __iter__(self) -> Iterable[Array]:

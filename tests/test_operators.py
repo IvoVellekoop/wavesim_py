@@ -38,7 +38,7 @@ def construct_domain(n_size, n_domains, n_boundary, periodic=(False, False, True
     """Construct a domain or multi-domain"""
     permittivity = random_permittivity(n_size)
     if n_domains is not None:
-        permittivity = partition(permittivity, n_domains)
+        permittivity = partition(permittivity, n_domains=n_domains)
     return HelmholtzDomain(
         permittivity=permittivity, periodic=periodic, pixel_size=0.25, boundary_width=n_boundary, wavelength=1.0
     )

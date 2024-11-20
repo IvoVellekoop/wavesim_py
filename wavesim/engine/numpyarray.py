@@ -31,16 +31,20 @@ class NumpyArray(Array):
                 If False (default) and the data is a ndarray of the correct type, the data array is stored directly.
                 if True, the data is copied into the new array. This value is ignored for scalars.
         """
-        if data is None or np.isscalar(data):
+        if data is None:
             if shape is None:
-                raise ValueError("shape must be specified when data is a scalar")
-            self.d = np.empty(shape, dtype=dtype) if data is None else np.full(shape, data, dtype=dtype)
+                raise ValueError("Shape must be specified when data is a scalar")
+            self.d = np.empty(shape, dtype=dtype)
+        elif np.isscalar(data):
+            if shape is None:
+                raise ValueError("Shape must be specified when data is a scalar")
+            self.d = np.full(shape, data, dtype=dtype)
         elif isinstance(data, Array):
-            self.d = np.array(data.gather(), dtype=dtype, copy=copy)
+            data = data.gather()
+            self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
         else:
-            self.d = np.array(data, dtype=dtype, copy=copy)
-            shape = self.d.shape
-        super().__init__(shape=shape, dtype=self.d.dtype)
+            self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
+        super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
     def _slice(self, start: np.array, stop: np.array) -> "NumpyArray":
         return NumpyArray(self.d[*pos_to_slices(start, stop)])

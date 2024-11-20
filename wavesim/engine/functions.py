@@ -3,9 +3,9 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .array import Array, multiply, divide, copy, empty_like, zeros_like, fft, ifft
-from .index_utils import ax_, shape_like
+from .index_utils import ax_
 from .numpyarray import NumpyArray
-from .blockarray import BlockArray, block_shape, block_enumerate, block_iter
+from .blockarray import BlockArray, block_shape, block_iter
 
 boundary_spec = SupportsIndex, Sequence[tuple[SupportsIndex | SupportsIndex]]
 
@@ -56,25 +56,6 @@ def deconvolve(x: Array, kernel: Array, *, out: Array):
 def combine(x: BlockArray) -> NumpyArray:
     """Concatenates a BlockArray into a single array"""
     return NumpyArray(x.gather())
-
-
-def partition(x: Array, n_domains: shape_like, copy: bool = False) -> BlockArray:  # noqa shadows name copy
-    """Split a 3-D array into a 3-D set of sub-arrays of approximately equal sizes.
-    Returns the subarrays as a BlockArray.
-    """
-    boundaries = []
-    for d, n in enumerate(n_domains):  # iterate over the dimensions of the domain splitting
-        length = x.shape[d]
-        if not (1 <= n <= length):
-            raise ValueError(f"Number of domains {n} must be between 1 and the length of the array {length}")
-
-        smaller_size = length // n
-        larger_count = length % n
-        smaller_count = n - larger_count
-        positions = np.cumsum((smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count)
-        boundaries.append(positions[:-1])
-
-    return BlockArray(x, boundaries=boundaries, copy=copy)
 
 
 def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool = False) -> Array:

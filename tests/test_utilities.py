@@ -13,7 +13,7 @@ from . import all_close, random_vector
 def test_partition_combine(size: shape_like, n_domains: shape_like):
     x = random_vector(size)
 
-    partitions = partition(x, n_domains)
+    partitions = partition(x, n_domains=n_domains)
     combined = combine(partitions)
     assert all_close(combined, x)
     assert partitions.blocks.shape == n_domains
@@ -26,11 +26,11 @@ def test_partition_slice(size: shape_like, n_domains: shape_like, width: int):
     # combining slicing and partitioning
     x = random_vector(size)
     x_sub = x[width:, width:-width, width:]
-    partitions_sub1 = partition(x_sub, n_domains)
+    partitions_sub1 = partition(x_sub, n_domains=n_domains)
     assert partitions_sub1.blocks.shape == n_domains
     assert partitions_sub1.shape == x_sub.shape
 
-    partitions_sub2 = partition(x, n_domains)[width:, width:-width, width:]
+    partitions_sub2 = partition(x, n_domains=n_domains)[width:, width:-width, width:]
     assert partitions_sub2.shape == x_sub.shape
     assert all_close(partitions_sub1, partitions_sub2)
 
@@ -39,7 +39,7 @@ def test_partition_slice(size: shape_like, n_domains: shape_like, width: int):
 def test_partition_with_invalid_input(n_domains: shape_like):
     array = random_vector((3, 3, 3))
     with pytest.raises(ValueError):
-        partition(array, n_domains)
+        partition(array, n_domains=n_domains)
 
 
 def test_edges():

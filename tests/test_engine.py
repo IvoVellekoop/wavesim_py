@@ -39,7 +39,7 @@ def vector_generator(
     *,
     backend,
     for_output=False,
-    shape: tuple[int, int, int] = (3, 4, 5),
+    shape: tuple[int, ...] = (3, 4, 5),
 ) -> tuple[Array, ...]:
     """Helper function to generate different types vectors for testing the basic operations.
 
@@ -51,7 +51,8 @@ def vector_generator(
     data.setflags(write=False)
     data = data.astype(np.complex64)
     a1 = backend(data, copy=True)
-    a2 = partition(backend(data, copy=True), (1, 2, 3, 1, 2, 3, 1, 2)[: len(shape)])
+    boundaries = ((2,), (1, 3), (2,)) + ((),) * (data.ndim - 2)
+    a2 = partition(backend(data, copy=True), boundaries=boundaries[: data.ndim])
     # a3 = partition(engine(data), (3, 1, 3, 2, 1, 2, 1, 2)[: len(shape)])  # different partitioning
 
     if for_output:  # don't return the sparse array since it cannot be used for output operations
@@ -132,15 +133,15 @@ def test_set_with_array(output, case):
     y = np.random.uniform(size=original_shape)
 
     if case == "same_type":
+        y = y.astype(original_dtype)
         new_data = new_like(original, y)
     elif case == "NumpyArray":
         new_data = NumpyArray(y)
     elif case == "scalar":
         new_data = 5.0
     else:  # case == "different_dtype":
-        # in this case, the copy should convert from float64 to float32
-        new_data = new_like(original, y, dtype=np.float64)
-        assert new_data.dtype == np.float64
+        # in this case, the copy should convert from float32 to complex64
+        new_data = new_like(original, y)
 
     copy(new_data, out=original)
     odata = original.gather()
@@ -151,7 +152,9 @@ def test_set_with_array(output, case):
 
 def block_engine(data, shape: shape_like = None, **kwargs):
     shape = data.shape if shape is None else shape
-    return BlockArray(data, boundaries=[(s // 2,) for s in shape], shape=shape, copy=True, **kwargs)
+    return partition(
+        data, boundaries=[(s // 2,) for s in shape], copy=True, shape=shape, factories=NumpyArray, **kwargs
+    )
 
 
 def numpy_engine(data, **kwargs):
@@ -170,6 +173,7 @@ def test_allocate(engine):
 
     # assign with constant value
     ax = engine(1.0, shape=x.shape)
+
     assert ax.shape == x.shape
     assert all_close(1.0, ax)
 

@@ -40,7 +40,7 @@ class Domain(metaclass=ABCMeta):
         return len(self.shape)
 
     def allocate(self, data: array_like | None = None, **kwargs) -> Array:
-        return self.allocator.new(data, copy=True, **kwargs)
+        return self.allocator.__call__(data, copy=True, **kwargs)
 
     @abstractmethod
     def medium(self, x: Array, /, *, buffers: dict, out: Array):

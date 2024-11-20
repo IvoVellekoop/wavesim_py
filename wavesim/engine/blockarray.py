@@ -1,8 +1,9 @@
+from itertools import chain, cycle
 from typing import Sequence, Iterable
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import scalar, Array, dispatch, array_like, add, new_like, clone
+from .array import scalar, Array, dispatch, array_like, add, new_like, clone, Factory
 from .index_utils import shape_like, ax_
 from .numpyarray import NumpyArray
 
@@ -19,53 +20,30 @@ class BlockArray(Array):
 
     def __init__(
         self,
-        data: array_like | Array | NDArray[Array] | None,
+        data: NDArray[Array],
         /,
         *,
         copy: bool = False,  # noqa shadows name copy
-        boundaries: Sequence[Sequence[int]] | None = None,
-        shape: shape_like | None = None,
-        engine=None,
-        **kwargs,
     ):
-        """Constructs a new BlockArray.
-
-        There are three ways to construct a BlockArray:
-        1. From raw data: data is a numpy array, scalar, or None.
-        2. From an Array: data is an Array object.
-        3. From a regular array of Arrays (i.e. data is already split).
-
-        In cases 1 and 2, the data is split into blocks according to the boundaries.
-        In case 3, the boundaries are used to check if the blocks are correctly aligned.
+        """Constructs a new BlockArray from an array of blocks.
 
         Args:
-            data: data to fill the BlockArray with. Can be another Array (which will be split into blocks,
-             where each block is a view on the original array)
-             or raw data in the form of a np.ndarray, scalar, or None (indicating the array will not be initialized)
+            data: np.ndarray of Array objects that make up the array.
+                The arrays should form a regular grid, and for each of the included
+                arrays the number of dimensions should equal data.ndim.
             copy: if True, the data is copied into the new array.
                 If False and the data is in the correct format, the data array is stored directly.
                 This value is ignored scalar input data.
-            boundaries: list of tuples with the internal boundaries of the blocks along each dimension.
-                The boundaries do not include the start (0) and end (shape) of the array.
-                If `data` is a pre-split array, the boundaries are ignored.
-            shape: the shape of the array. If `data` is a pre-split array, or an Array, shape is ignored.
-            engine: the class to use for the sub-arrays generated from the data. Not used if `x` is an Array.
         """
-        if isinstance(data, np.ndarray) and isinstance(data.flat[0], Array):
-            # data is already split. Ignore shape and boundaries (derive from the data)
-            self.boundaries, shape, dtype = BlockArray._verify_pre_split_data(data)
-            self.blocks = data if not copy else block_map(data, lambda x: clone(x))
-            engine = block_map(data, lambda x: x.__class__)
-        else:
-            # data is not split. Make sure it is an Array (this will use 'shape' if data is a scalar)
-            # then partition the data according to the boundaries
-            if not isinstance(data, Array):
-                data = engine(data, shape=shape, copy=copy, **kwargs)
-            dtype = data.dtype
-            shape = data.shape
-            self.blocks = BlockArray._partition(data, boundaries, copy=copy)
-            self.boundaries = boundaries
-        super().__init__(shape=shape, dtype=dtype, boundaries=boundaries, engine=engine)
+        self.boundaries, shape, dtype = BlockArray._verify_pre_split_data(data)
+        self.blocks = data if not copy else block_map(data, lambda x: clone(x))
+        factories = block_map(self.blocks, lambda x: x.factory())
+        super().__init__(shape=shape, dtype=dtype, factories=factories, boundaries=self.boundaries)
+
+    def factory(self) -> Factory:
+        f = Factory(self)
+        f.constructor = partition
+        return f
 
     def gather(self) -> np.ndarray:
         """Combine the sub-arrays into a single array
@@ -90,7 +68,7 @@ class BlockArray(Array):
         new_blocks = block_map(self.blocks, lambda x: x.transpose(axes, to=to, ndim=ndim))
         new_blocks = np.expand_dims(new_blocks.transpose(from_axes), new_axes)
 
-        return new_like(self, data=new_blocks, copy=False, boundaries=None, shape=None)
+        return BlockArray(new_blocks)
 
     def _slice(self, start: np.array, stop: np.array) -> Array:
         # remove all blocks that are completely outside the bounds
@@ -168,29 +146,6 @@ class BlockArray(Array):
         return tuple(b[:-1] for b in boundaries), tuple(b[-1] for b in boundaries), dtype
 
     @staticmethod
-    def _partition(
-        data: Array, boundaries: Sequence[Sequence[int]], copy: bool
-    ) -> np.ndarray:  # noqa shadows name copy
-        """Partition the data into blocks according to the boundaries."""
-        if data.ndim != len(boundaries):
-            raise ValueError("Number of boundaries must match the number of dimensions of the data")
-        blocks_shape = [len(b) + 1 for b in boundaries]
-        blocks = np.empty(blocks_shape, dtype=object)
-
-        # check if all boundaries are increasing and within the shape of the data
-        boundaries = [(0, *b, s) for b, s in zip(boundaries, data.shape)]
-        if any(any(b[i + 1] <= b[i] for i in range(len(b) - 1)) for b in boundaries):
-            raise ValueError(f"Invalid block boundaries {boundaries} for shape {data.shape}")
-
-        # fill block by block
-        for block_index in np.ndindex(blocks.shape):
-            start = np.array([b[i] for b, i in zip(boundaries, block_index)])
-            stop = np.array([b[i + 1] for b, i in zip(boundaries, block_index)])
-            blocks[block_index] = data._slice(start, stop) if not copy else clone(data._slice(start, stop))
-
-        return blocks
-
-    @staticmethod
     def new(blocks: NDArray[Array]) -> Array:
         """Create a new BlockArray from an array of blocks.
 
@@ -256,9 +211,16 @@ def inner_product(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar
 
 
 @dispatch
+def copy(value: Array, /, *, out: BlockArray):
+    """Copies data from another array into this BlockArray."""
+    for value_, out_ in blocked((value, out)):
+        copy(value_, out=out_)
+
+
+@dispatch
 def copy(value: np.ndarray, /, *, out: BlockArray):
     """Copies data from a numpy array into this Array."""
-    value = BlockArray(NumpyArray(value), boundaries=out.boundaries)
+    value = NumpyArray(value)
     for value_, out_ in blocked((value, out)):
         copy(value_, out=out_)
 
@@ -299,14 +261,14 @@ def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
     The blocks are defined such that they are all within one sub-block for all arrays,
     i.e. the slices do not cross a sub-block boundary for any of the input arrays
     """
-    arrays = [a for a in args if isinstance(a, BlockArray)]
-    ndim = len(arrays[0].boundaries)
+    block_arrays = [a for a in args if isinstance(a, BlockArray)]
+    ndim = len(block_arrays[0].boundaries)
 
     # determine the split points along all axes
     positions = []
     for d in range(ndim):
         p = {0}  # 0 is always a split point
-        for a in arrays:
+        for a in block_arrays:
             p.update(a.boundaries[d])  # all internal boundaries are split points
             if a.shape[d] != 1:  # the end of the array is a split point if the axis is not of length 1 (broadcast)
                 p.add(a.shape[d])
@@ -319,7 +281,7 @@ def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
     for sub_block_index in np.ndindex(sub_block_count):
         start = np.array([positions[d][i] for d, i in enumerate(sub_block_index)])
         stop = np.array([positions[d][i + 1] for d, i in enumerate(sub_block_index)])
-        yield tuple(a._slice(start, stop) if isinstance(a, Array) else a for a in args)
+        yield tuple(a.slice(start, stop) if isinstance(a, Array) else a for a in args)
 
 
 def _as_ndarray(x):
@@ -372,3 +334,70 @@ def block_shape(x: Array) -> tuple[int, ...]:
         tuple with the number of blocks in each dimension
     """
     return _as_ndarray(x).shape
+
+
+def partition(
+    x: Array | np.ndarray,
+    /,
+    *,
+    shape: shape_like | None = None,
+    dtype=None,
+    n_domains: shape_like | None = None,
+    boundaries: Sequence[Sequence[int]] | None = None,
+    factories: np.ndarray[Factory] | Sequence[Factory] | Factory | None = None,
+    copy: bool = False,
+) -> BlockArray:  # noqa shadows name copy
+    """Split an Array into sub-arrays.
+
+    Returns the subarrays as a BlockArray.
+
+    Args:
+        x: The Array to split
+        n_domains: The number of domains to split the array into along each dimension.
+            The domains will have approximately equal size. Should not be combined with ``boundaries``.
+        boundaries: The internal boundaries along which to split the array, specified as a sequence of integers for
+            each dimension. Should not be combined with ``n_domains``
+        copy: If True, the data is copied into the new array. If False, the data is stored directly.
+    """
+    if n_domains is not None:
+        if boundaries is not None:
+            raise ValueError("n_domains and boundaries cannot both be specified")
+
+        # divide over approximately equally sized domains
+        boundaries = []
+        for n, length in zip(n_domains, x.shape):
+            if not (1 <= n <= length):
+                raise ValueError(f"Number of domains {n} must be between 1 and the length of the array {length}")
+
+            smaller_size = length // n
+            larger_count = length % n
+            smaller_count = n - larger_count
+            positions = np.cumsum((smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count)
+            boundaries.append(positions[:-1])
+
+    if isinstance(x, np.ndarray):
+        x = NumpyArray(x, copy=False)
+
+    if isinstance(x, Array):
+        shape = x.shape
+
+    if len(shape) != len(boundaries):
+        raise ValueError("Number of boundaries must match the number of dimensions of the data")
+
+    # check if all boundaries are increasing and within the shape of the data
+    boundaries = [(0, *b, s) for b, s in zip(boundaries, shape)]
+    if any(any(b[i + 1] <= b[i] for i in range(len(b) - 1)) for b in boundaries):
+        raise ValueError(f"Invalid block boundaries {boundaries} for shape {shape}")
+
+    # process the factory input (if present)
+    factories = np.ravel(np.asarray(factories, dtype=object)) if factories is not None else (x.factory(),)
+
+    # Partition the data into blocks according to the boundaries.
+    blocks = np.empty([len(b) - 1 for b in boundaries], dtype=object)
+    for idx, factory in zip(np.ndindex(blocks.shape), cycle(factories)):
+        start = np.array([b[i] for b, i in zip(boundaries, idx)])
+        stop = np.array([b[i + 1] for b, i in zip(boundaries, idx)])
+        value = x.slice(start, stop) if isinstance(x, Array) else x
+        blocks[idx] = factory.__call__(value, copy=copy, dtype=dtype, shape=stop - start)
+
+    return BlockArray(blocks)

@@ -171,7 +171,7 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
     source = SparseArray.point(at=source_pos, shape=permittivity.shape)
 
     if n_domains is not None:
-        permittivity = partition(permittivity, n_domains)
+        permittivity = partition(permittivity, n_domains=n_domains)
     domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
 
     u_computed = preconditioned_richardson(domain, source, max_iterations=2000)[0].squeeze()

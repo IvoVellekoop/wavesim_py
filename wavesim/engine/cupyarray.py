@@ -16,7 +16,7 @@ class CupyArray(Array):
 
     def __init__(
         self,
-        data: array_like | Array | None,
+        data: array_like | cupy.ndarray | Array | None,
         *,
         device: cuda.Device | int | None = None,
         shape: shape_like | None = None,
@@ -33,18 +33,30 @@ class CupyArray(Array):
                 If False (default) and the data is a ndarray of the correct type, the data array is stored directly.
                 if True, the data is copied into the new array. This value is ignored for scalars.
         """
-        with cupy.cuda.Device(device):
-            if data is None or np.isscalar(data):
+        if isinstance(data, CupyArray):
+            data = data.d
+        with cupy.cuda.Device(device) as device:
+            if data is None:
                 if shape is None:
-                    raise ValueError("shape must be specified when data is a scalar")
-                self.d = cupy.empty(shape, dtype=dtype) if data is None else cupy.full(shape, data, dtype=dtype)
+                    raise ValueError("Shape must be specified when data is a scalar")
+                self.d = cupy.empty(shape, dtype=dtype)
+            elif np.isscalar(data):
+                if shape is None:
+                    raise ValueError("Shape must be specified when data is a scalar")
+                self.d = cupy.full(shape, data, dtype=dtype)
+            elif isinstance(data, cupy.ndarray):
+                if data.device == device:
+                    self.d = data.copy() if copy else data
+                else:
+                    self.d = cupy.empty_like(data)
+                    cupy.copyto(self.d, data)
             elif isinstance(data, Array):
-                # todo: implement fast copy from other GPU array (if used at all)
-                self.d = cupy.array(data.gather(), dtype=dtype, copy=copy)
+                data = data.gather()
+                self.d = cupy.array(data, dtype=dtype) if copy else cupy.asarray(data, dtype=dtype)
             else:
-                self.d = cupy.array(data, dtype=dtype, copy=copy)
-                shape = self.d.shape
-        super().__init__(shape=shape, dtype=self.d.dtype)
+                self.d = cupy.array(data, dtype=dtype) if copy else cupy.asarray(data, dtype=dtype)
+
+        super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
     def _slice(self, start: np.array, stop: np.array) -> "CupyArray":
         return CupyArray(self.d[*pos_to_slices(start, stop)])
@@ -81,16 +93,16 @@ class CupyArray(Array):
 
 # Kernels for the cupy engine.
 _cupy_mix = cupy.ElementwiseKernel(
-    "complex64 alpha, complex64 a, complex64 beta, complex64 b",
-    "complex64 out",
+    "T alpha, T a, T beta, T b",
+    "T out",
     "out = alpha * a + beta * b",
     "mix",
     no_return=True,
 )
 
 _cupy_lerp = cupy.ElementwiseKernel(
-    "T a, T b, T weight, T out",
-    "",
+    "T a, T b, T weight",
+    "T out",
     "out = a + weight * (b - a)",
     "lerp",
     no_return=True,
@@ -99,28 +111,25 @@ _cupy_lerp = cupy.ElementwiseKernel(
 
 @dispatch
 def divide(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
-    cupy.divide(_get_value(a), _get_value(b), out=out.d)
+    cupy.divide(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
 
 
 @dispatch
 def mix(alpha: scalar, a: CupyArray | scalar, beta: scalar, b: CupyArray | scalar, /, *, out: CupyArray):
     """Computes out->α·a + β·b."""
-    if a.dtype != b.dtype or a.dtype != b.dtype:
-        raise ValueError("Arrays must have the same shape and dtype")
-    alpha = cupy.array(alpha, dtype=a.dtype)
-    beta = cupy.array(beta, dtype=b.dtype)
-    _cupy_mix(alpha, _get_value(a), beta, _get_value(b), out.d)
+    dtype = out.dtype
+    _cupy_mix(_get_value(alpha, dtype), _get_value(a, dtype), _get_value(beta, dtype), _get_value(b, dtype), out.d)
 
 
 @dispatch
 def lerp(a: CupyArray | scalar, b: CupyArray | scalar, weight: CupyArray | scalar, /, *, out: CupyArray):
     """Computes out->a + weight·(b-a)."""
-    _cupy_lerp(_get_value(a), _get_value(b), _get_value(weight), out.d)
+    _cupy_lerp(_get_value(a, out.dtype), _get_value(b, out.dtype), _get_value(weight, out.dtype), out.d)
 
 
 @dispatch
 def multiply(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
-    cupy.multiply(_get_value(a), _get_value(b), out=out.d)
+    cupy.multiply(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
 
 
 @dispatch
@@ -169,7 +178,7 @@ def fft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
             f"Output array {x.shape, x.dtype} must have the same shape"
             f" and dtype as the input array {out.shape, out.dtype}, and both dtypes must be complex."
         )
-    out.d = cupy.fft.fftn(x.d, axes=axes, overwrite_x=(x is out))
+    out.d = cupy.fft.fftn(x.d, axes=axes)
 
 
 @dispatch
@@ -178,8 +187,18 @@ def ifft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
     # todo: prevent new memory allocation
     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
         raise ValueError("Output array must have the same shape and dtype as the input array")
-    out.d = cupy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out))
+    out.d = cupy.fft.ifftn(x.d, axes=axes)
 
 
-def _get_value(x: CupyArray | scalar) -> np.ndarray | scalar:
-    return x.d if isinstance(x, CupyArray) else x
+def _get_value(x: CupyArray | scalar, dtype) -> np.ndarray | scalar:
+    if isinstance(x, CupyArray):
+        if x.dtype != dtype:
+            raise ValueError(f"Expected dtype {dtype}, got {x.dtype}")
+        return x.d
+
+    if dtype.kind == "c":
+        return complex(x)
+    else:
+        if cupy.dtype(x).kind == "c":
+            raise ValueError(f"Expected real value, got complex value {x}")
+        return x

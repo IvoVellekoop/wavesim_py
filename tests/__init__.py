@@ -82,7 +82,8 @@ def _ulp(a: np.ndarray) -> float:
 def plot_difference(a: np.ndarray, b: np.ndarray, tolerance: float):
     """Plot the difference between two arrays and the tolerance"""
     section = list(s // 2 for s in a.shape)
-    section[0] = slice(None)
+    if len(section) > 0:
+        section[0] = slice(None)
     a = a[*section]
     b = b[*section]
     tolerance = tolerance[*section]

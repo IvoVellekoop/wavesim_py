@@ -1,6 +1,6 @@
 import math
 from abc import ABC, abstractmethod
-from typing import Sequence
+from typing import Sequence, Iterable
 
 import numpy as np
 
@@ -51,6 +51,23 @@ class Array(ABC):
             IndexError: if the slice is out of bounds
         """
         return self._slice(*slices_to_pos(slices, self.shape))
+
+    def slice(self, start: Iterable[int], stop: Iterable[int]) -> "Array":
+        """Return a view of the array with the specified slices.
+
+        The specified start and stop point must lie within the array boundaries,
+        except for broadcast axes, for which the start and stop points are ignored
+        and an axis of size 1 is returned.
+
+        Args:
+            start: start position for each axis
+            stop: stop position for each axis
+                The slices are all guaranteed lie inside the array boundaries:
+                0 ≤ start ≤ stop ≤ shape
+        """
+        start = np.fromiter((start_ if sz != 1 else 0 for start_, sz in zip(start, self.shape)), dtype=int)
+        stop = np.fromiter((stop_ if sz != 1 else 1 for stop_, sz in zip(stop, self.shape)), dtype=int)
+        return self._slice(start, stop)
 
     def __setitem__(self, slices: indexing_type, value):
         """Set the data of the array with the specified slices.
@@ -169,17 +186,17 @@ class Array(ABC):
 
     def factory(self) -> "Factory":
         """Returns a factory object that can be used to create new arrays with properties equal to the current array."""
-        return Factory(self.__class__, self.shape, self.dtype, self._kwargs)
+        return Factory(self)
 
 
 class Factory:
-    def __init__(self, constructor: callable, shape: shape_like, dtype, kwargs: dict):
-        self.constructor = constructor
-        self.arguments = kwargs.copy()
-        self.arguments["shape"] = shape
-        self.arguments["dtype"] = dtype
+    def __init__(self, template):
+        self.constructor = template.__class__
+        self.arguments = template._kwargs.copy()
+        self.arguments["shape"] = template.shape
+        self.arguments["dtype"] = template.dtype
 
-    def new(self, data: array_like | None = None, **kwargs):
+    def __call__(self, data: array_like | None = None, **kwargs):
         """Return an empty array with the same shape, position, and data type as this array, unless overridden."""
         # use defaults for missing arguments
         arguments = {**self.arguments, **kwargs}
@@ -372,7 +389,7 @@ def new_like(x: Array, data, *, copy: bool = True, **kwargs) -> Array:  # noqa s
         copy: when True, always copies the input data to a newly allocated array. When False, just wraps the data
         kwargs: optional parameters to change in the new array, such as shape or pos
     """
-    return x.factory().new(data, copy=copy, **kwargs)
+    return x.factory().__call__(data, copy=copy, **kwargs)
 
 
 def empty_like(x: Array, **kwargs) -> Array:

@@ -9,7 +9,10 @@ from .numpyarray import NumpyArray
 
 
 class SparseArray(Array):
-    """A sparse array that can be used to represent a sum of arrays at different positions."""
+    """A sparse array that can be used to represent a sum of arrays at different positions.
+
+    Note: for the included arrays, a size of 1 is not broadcast to the full shape.
+    """
 
     def __init__(
         self, data: Array | Sequence[Array], /, *, at: shape_like | Sequence[shape_like], shape: shape_like, dtype=None

@@ -6,6 +6,7 @@ import numpy as np
 
 from .dispatcher import dispatch
 from .index_utils import slices_to_pos, shape_like, indexing_type
+from copy import copy as object_copy
 
 # Define type aliases for better readability
 scalar = complex | float
@@ -204,6 +205,8 @@ class Factory:
 
     def to_complex(self):
         """Return a factory object that creates complex arrays"""
+        f = object_copy(self)
+        f.arguments = object_copy(f.arguments)
         dtype = self.arguments["dtype"]
         if dtype == np.complex64 or dtype == np.complex128:
             return self
@@ -213,7 +216,8 @@ class Factory:
             dtype = np.complex128
         else:
             raise ValueError(f"Cannot convert array of dtype {dtype} to complex")
-        return Factory(self.constructor, self.arguments["shape"], dtype, self.arguments)
+        f.arguments["dtype"] = dtype
+        return f
 
 
 # region scalar implementations (should be the first in the list)

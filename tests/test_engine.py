@@ -26,7 +26,6 @@ from wavesim.engine import (
     zeros_like,
     convolve,
     deconvolve,
-    partition,
     clone,
     ConstantArray,
     matmul,
@@ -52,7 +51,7 @@ def vector_generator(
     data = data.astype(np.complex64)
     a1 = backend(data, copy=True)
     boundaries = ((2,), (1, 3), (2,)) + ((),) * (data.ndim - 2)
-    a2 = partition(backend(data, copy=True), boundaries=boundaries[: data.ndim])
+    a2 = BlockArray(backend(data, copy=True), boundaries=boundaries[: data.ndim])
     # a3 = partition(engine(data), (3, 1, 3, 2, 1, 2, 1, 2)[: len(shape)])  # different partitioning
 
     if for_output:  # don't return the sparse array since it cannot be used for output operations
@@ -152,7 +151,7 @@ def test_set_with_array(output, case):
 
 def block_engine(data, shape: shape_like = None, **kwargs):
     shape = data.shape if shape is None else shape
-    return partition(
+    return BlockArray(
         data, boundaries=[(s // 2,) for s in shape], copy=True, shape=shape, factories=NumpyArray, **kwargs
     )
 

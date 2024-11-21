@@ -4,7 +4,7 @@ import pytest
 from wavesim.helmholtzdomain import HelmholtzDomain
 from tests import domain_operator, full_matrix
 from . import random_vector, random_permittivity, all_close
-from wavesim.engine import add, subtract, partition, clone, scale
+from wavesim.engine import add, subtract, BlockArray, clone, scale
 
 """ Performs checks on the operators represented as matrices (accretivity, norm)."""
 
@@ -38,7 +38,7 @@ def construct_domain(n_size, n_domains, n_boundary, periodic=(False, False, True
     """Construct a domain or multi-domain"""
     permittivity = random_permittivity(n_size)
     if n_domains is not None:
-        permittivity = partition(permittivity, n_domains=n_domains)
+        permittivity = BlockArray(permittivity, n_domains=n_domains)
     return HelmholtzDomain(
         permittivity=permittivity, periodic=periodic, pixel_size=0.25, boundary_width=n_boundary, wavelength=1.0
     )

@@ -3,7 +3,6 @@ import pytest
 from matplotlib import pyplot as plt
 
 from wavesim.engine import (
-    partition,
     NumpyArray,
     copy,
     empty_like,
@@ -25,7 +24,7 @@ from . import all_close, random_vector, random_permittivity
 def construct_domain(permittivity, n_domains, periodic, boundary_width=8):
     """Construct a domain or multi-domain"""
     if n_domains is not None:
-        permittivity = partition(permittivity, n_domains=n_domains)
+        permittivity = BlockArray(permittivity, n_domains=n_domains)
     return HelmholtzDomain(
         permittivity=permittivity, periodic=periodic, boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
     )
@@ -158,7 +157,7 @@ def test_basic_wrapping():
     n_domains = (2, 1, 1)
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape)
-    permittivity = partition(NumpyArray(1.0, shape=shape), n_domains=n_domains)
+    permittivity = BlockArray(1.0, shape=shape, n_domains=n_domains, factories=NumpyArray)
     domain = HelmholtzDomain(
         permittivity=permittivity,
         pixel_size=0.25,

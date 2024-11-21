@@ -22,7 +22,7 @@ from .array import (
     clone,
 )
 from .functions import convolve, deconvolve, pad, combine, edges, block_edges
-from .blockarray import BlockArray, block_map, block_shape, block_iter, block_enumerate, partition
+from .blockarray import BlockArray, block_map, block_shape, block_iter, block_enumerate
 from .numpyarray import NumpyArray
 from .cupyarray import CupyArray
 from .sparsearray import SparseArray

@@ -181,7 +181,7 @@ def test_allocate(engine):
         engine(1.0)  # missing shape
 
     # allocate non-initialized
-    ax = engine(None, shape=x.shape)
+    ax = engine(None, shape=x.shape, dtype=np.float32)
     assert ax.shape == x.shape
 
 

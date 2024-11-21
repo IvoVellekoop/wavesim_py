@@ -337,7 +337,7 @@ def block_shape(x: Array) -> tuple[int, ...]:
 
 
 def partition(
-    x: Array | np.ndarray,
+    x: Array | NDArray[Array],
     /,
     *,
     shape: shape_like | None = None,
@@ -349,21 +349,66 @@ def partition(
 ) -> BlockArray:  # noqa shadows name copy
     """Split an Array into sub-arrays.
 
-    Returns the subarrays as a BlockArray.
+    There are five ways to construct a BlockArray:
+        1. a un-initialized array. x = None. shape, dtype, and factories should be specified,
+            as well as either boundaries or n_domains.
+        2. a new array initialized with a scalar. x: scalar. Same requirements as 1.
+        3. from a regular ndarray or sequence (of sequences of) values. Factories should be specified.
+        4. from an Array object. x: Array. The dtype, and factories are taken from the Array,
+            unless specified explicitly. shape is always taken from the array, the input argument is ignored.
+            either boundaries or n_domains should be specified.
+        5. from an ndarray of Arrays. x: NDArray[Array]. The dtype, and factories are taken from the Arrays.
+            boundaries and n_domains are ignored (boundaries are taken from the Arrays). factories must be specified.
+
+
+    Returns the subarrays as a BlockArray. If copy=False, the BlockArray contains views of the original data, unless
+    for blocks that have different factory or dtype than the original data.
 
     Args:
-        x: The Array to split
+        x: The Array to split, None, or a scalar to fill the new array with, or an ndarray of Arrays for pre-split data.
         n_domains: The number of domains to split the array into along each dimension.
-            The domains will have approximately equal size. Should not be combined with ``boundaries``.
+            The domains will have approximately equal size. Takes precedence over ``boundaries``, ignored for pre-split data.
         boundaries: The internal boundaries along which to split the array, specified as a sequence of integers for
-            each dimension. Should not be combined with ``n_domains``
+            each dimension. Ignored for pre-split data or when ``n_domains`` is specified.
+        shape: The shape of the new array. Only used when x is a scalar or None, ignored otherwise.
+        dtype: The dtype of the new array. If None, the dtype of the input data is used.
+        factories: The factories to use for the new array. If None, the factories of the input array are used.
         copy: If True, the data is copied into the new array. If False, the data is stored directly.
     """
-    if n_domains is not None:
-        if boundaries is not None:
-            raise ValueError("n_domains and boundaries cannot both be specified")
+    if x is None:
+        # non-initialized data (case 1)
+        pass
+    elif np.isscalar(x):
+        # scalar data (case 2)
+        dtype = np.dtype(type(x)) if dtype is None else dtype
+    elif isinstance(x, Array):
+        # existing array (case 4)
+        shape = x.shape
+        factories = x.factory() if factories is None else factories
+        dtype = x.dtype if dtype is None else dtype
+    elif isinstance(x, np.ndarray) and x.dtype == object:
+        # pre-split data (case 5)
+        factories = block_map(x, lambda b: b.factory()) if factories is None else factories
+        boundaries, shape, dtype = BlockArray._verify_pre_split_data(x)
+        n_domains = None
+    else:
+        # regular ndarray data, or anything that can converted to it (case 3)
+        x = NumpyArray(x, dtype=dtype, shape=shape, copy=False)
+        shape = x.shape
+        dtype = x.dtype
 
+    # at this point, shape, dtype, and factories should be defined, as well as boundaries and/or n_domains
+    # x is an Array, a scalar, or None
+    if factories is None:
+        raise ValueError("Factories must be specified")
+    if shape is None:
+        raise ValueError("Shape must be specified")
+    if dtype is None:
+        raise ValueError("dtype must be specified")
+
+    if n_domains is not None:
         # divide over approximately equally sized domains
+        # this option overrides any boundaries that may have been specified
         boundaries = []
         for n, length in zip(n_domains, x.shape):
             if not (1 <= n <= length):
@@ -374,27 +419,20 @@ def partition(
             smaller_count = n - larger_count
             positions = np.cumsum((smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count)
             boundaries.append(positions[:-1])
+    else:
+        # check if all boundaries are increasing and within the shape of the data
+        if len(boundaries) != len(shape):
+            raise ValueError("The number of boundaries must match the number of dimensions of the data")
+        boundaries = [(0, *b, s) for b, s in zip(boundaries, shape)]
+        if any(any(b[i + 1] <= b[i] for i in range(len(b) - 1)) for b in boundaries):
+            raise ValueError(f"Invalid block boundaries {boundaries} for shape {shape}")
 
-    if isinstance(x, np.ndarray):
-        x = NumpyArray(x, copy=False)
-
-    if isinstance(x, Array):
-        shape = x.shape
-
-    if len(shape) != len(boundaries):
-        raise ValueError("Number of boundaries must match the number of dimensions of the data")
-
-    # check if all boundaries are increasing and within the shape of the data
-    boundaries = [(0, *b, s) for b, s in zip(boundaries, shape)]
-    if any(any(b[i + 1] <= b[i] for i in range(len(b) - 1)) for b in boundaries):
-        raise ValueError(f"Invalid block boundaries {boundaries} for shape {shape}")
-
-    # process the factory input (if present)
-    factories = np.ravel(np.asarray(factories, dtype=object)) if factories is not None else (x.factory(),)
+    # process the factory input (if present). Turn into one long repeating sequence of factories
+    factories = cycle(np.ravel(np.asarray(factories, dtype=object)))
 
     # Partition the data into blocks according to the boundaries.
     blocks = np.empty([len(b) - 1 for b in boundaries], dtype=object)
-    for idx, factory in zip(np.ndindex(blocks.shape), cycle(factories)):
+    for idx, factory in zip(np.ndindex(blocks.shape), factories):
         start = np.array([b[i] for b, i in zip(boundaries, idx)])
         stop = np.array([b[i + 1] for b, i in zip(boundaries, idx)])
         value = x.slice(start, stop) if isinstance(x, Array) else x

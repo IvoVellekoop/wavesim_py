@@ -277,6 +277,6 @@ def _center(x: Array) -> tuple[Array, float]:
     shifted_blocks = np.empty(block_shape(x), dtype=object)
     for idx, block in block_enumerate(x):
         c, r = block.enclosing_circle()
-        shifted_blocks[idx] = ConstantArray(c, dtype=block.dtype, shape=block.shape)  # todo: constant_like
+        shifted_blocks[idx] = ConstantArray(c, dtype=block.dtype, shape=block.shape)
         r_max = max(r_max, r)
     return BlockArray.new(shifted_blocks), r_max

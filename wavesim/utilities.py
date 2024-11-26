@@ -29,7 +29,6 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
 
     # pad the permittivity array (repeating the values at the edges)
     # then add a linear-ramp absorption profile to each of the boundaries
-    # todo: move padding and unpadding to domain object again?
     permittivity = pad(permittivity, boundary_widths, mode="edge", block_array=False)
     boundaries = edges(permittivity, boundary_widths)
 

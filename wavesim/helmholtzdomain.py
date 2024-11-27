@@ -114,7 +114,7 @@ _cupy_helmholtz_kernel = cupy.ElementwiseKernel(
     "helmholtz_kernel",
 )
 
-_cuda_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
+_cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
     "T x, T kernel_x, T kernel_y, T kernel_z, T out",
     "",
     "out = x * (kernel_x + kernel_y + kernel_z)",

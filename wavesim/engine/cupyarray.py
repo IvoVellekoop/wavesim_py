@@ -87,7 +87,7 @@ class CupyArray(Array):
         i_min = self.d.imag.min()
         i_max = self.d.imag.max()
         c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
-        r = (self.d - c).abs().max()
+        r = abs(self.d - c).max()
         return complex(c), float(r)
 
 

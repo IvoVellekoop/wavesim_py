@@ -51,7 +51,7 @@ class WrapCorrectedDomain(Domain):
         Note: the permittivity array is stored in one of the temporary memory slots and will be overwritten during
               processing. This means that no copy is kept (to save memory), and the data should not be used after
               calling this function.
-        Note: all operations performed on this domain will use the same pytorch device and data type as the
+        Note: all operations performed on this domain will use the same device and data type as the
               permittivity array.
 
         Args:

@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 from matplotlib import colors
 
 sys.path.append(".")
-from wavesim.engine import BlockArray
+from wavesim.engine import BlockArray, CupyArray, NumpyArray
 from __init__ import random_permittivity, construct_source
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.iteration import preconditioned_richardson
@@ -42,15 +42,17 @@ n_size = tuple(n_size.astype(int))  # Convert to integer for indexing
 
 permittivity = random_permittivity(n_size)
 permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=1.0)
+factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
+permittivity = factory(permittivity)
 
 # construct a source at the center of the domain
 source = construct_source(source_type='point', at=np.asarray(permittivity.shape) // 2, shape=permittivity.shape)
-# source = construct_source(source_type='plane_wave', at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape)
-# source = construct_source(source_type='gaussian_beam', at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape)
+# source = construct_source(source_type='plane_wave', at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape, factory=factory)
+# source = construct_source(source_type='gaussian_beam', at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape, factory=factory)
 
-n_domains = (1, 2, 1)  # number of domains in each direction
-if n_domains is not None:
-    permittivity = BlockArray(permittivity, n_domains=n_domains)
+n_domains = (1, 1, 1)  # number of domains in each direction
+if n_domains != (1, 1, 1):
+    permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
 domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
 
 start = time()
@@ -59,7 +61,6 @@ end = time() - start
 print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
 
 # %% Postprocessing
-n_domains = (1, 1, 1) if n_domains is None else n_domains
 
 file_name = "./logs/size"
 for i in range(n_dims):

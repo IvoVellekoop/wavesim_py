@@ -5,13 +5,12 @@ from scipy.signal.windows import gaussian
 from scipy.fft import fftn, ifftn, fftshift
 from PIL.Image import BILINEAR, fromarray, open
 
-from wavesim.utilities import normalize
-from wavesim.engine import Array, SparseArray
-from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.index_utils import shape_like
+from wavesim.engine import Array, CupyArray, NumpyArray, SparseArray
+from wavesim.utilities import normalize
 
 
-def random_permittivity(shape: shape_like) -> Array:
+def random_permittivity(shape: shape_like, factory=NumpyArray) -> Array:
     np.random.seed(0)  # Set the random seed for reproducibility
     n = (1.0 + np.random.rand(*shape).astype(np.float32) +
          0.03j * np.random.rand(*shape).astype(np.float32))  # Random refractive index
@@ -26,7 +25,7 @@ def random_permittivity(shape: shape_like) -> Array:
     n[-5:, :, :] = 1
     n[:, 0:5, :] = 1
     n[:, -5:, :] = 1
-    return NumpyArray(n ** 2)
+    return factory(n ** 2)
 
 
 def smooth_n(n, shape):
@@ -54,33 +53,33 @@ def window(x):
                            np.zeros((1, cr), dtype=np.complex64)), axis=1)
 
 
-def construct_source(source_type, at, shape):
+def construct_source(source_type, at, shape, factory=NumpyArray):
     if source_type == 'point':
         return SparseArray.point(at=at, shape=shape)
     elif source_type == 'plane_wave':
-        return source_plane_wave(at, shape)
+        return source_plane_wave(at, shape, factory)
     elif source_type == 'gaussian_beam':
-        return source_gaussian_beam(at, shape)
+        return source_gaussian_beam(at, shape, factory)
     else:
         raise ValueError(f"Unknown source type: {source_type}")
 
 
-def source_plane_wave(at, shape):
+def source_plane_wave(at, shape, factory=NumpyArray):
     """ Set up source, with size same as n + 2*boundary_widths, 
         and a plane wave source on one edge of the domain """
     # TODO: use CSR format instead?
-    data = NumpyArray(np.ones((1, shape[1], shape[2])))  # the source itself
+    data = factory(np.ones((1, shape[1], shape[2])))  # the source itself
     return SparseArray(data, at=at, shape=shape, dtype=np.float32)
 
 
-def source_gaussian_beam(at, shape):
+def source_gaussian_beam(at, shape, factory=NumpyArray):
     """ Set up source, with size same as n + 2*boundary_widths, 
         and a Gaussian beam source on one edge of the domain """
     # TODO: use CSR format instead?
     std = (shape[1] - 1) / (2 * 3)
     data = gaussian(shape[1], std)
     data = np.outer(gaussian(shape[2], std), data)
-    data = NumpyArray(data[None, ...], dtype=np.float32)
+    data = factory(data[None, ...], dtype=np.float32)
     return SparseArray(data, at=at, shape=shape, dtype=np.float32)
 
 

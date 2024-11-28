@@ -1,7 +1,3 @@
-<<<<<<< HEAD
-# wavesim_py_dev
-Private development repo. Changes will be merged into wavesim_py when ready to become public.
-=======
 <a id="root-label"></a>
 
 # Wavesim
@@ -227,4 +223,3 @@ inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of computa
 
 Gerwin Osnabrugge, Maaike Benedictus, and Ivo M Vellekoop. Ultra-thin boundary layer for high-accuracy simulations of
 light propagation. *Optics express*, 29(2):1649–1658, 2021. [doi:10.1364/OE.412833](https://doi.org/10.1364/OE.412833).
->>>>>>> opencl

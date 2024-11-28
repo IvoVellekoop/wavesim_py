@@ -1,0 +1,6 @@
+pytest
+numpy
+scipy
+matplotlib
+numba
+cupy-cuda12x

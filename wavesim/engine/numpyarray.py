@@ -112,13 +112,17 @@ def multiply(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArr
 
 @dispatch
 def matmul(matrix: NumpyArray, x: NumpyArray, /, *, axis: int, out: NumpyArray):
-    # create a view of both input and output, where the axis over which we don't multiply are
-    # squashed to one axis before 'axis', and one axis after 'axis'
-    d_in = x.d
-    d_shape = math.prod(d_in.shape[:axis]), -1, math.prod(d_in.shape[axis + 1 :])
-    d_in = d_in.reshape(d_shape)
-    d_out = out.d.reshape(d_shape)
-    np.einsum("ba,cad->cbd", matrix.d, d_in, out=d_out)
+    """Matrix multiplication along one axis.
+
+    The multiplication is performed along the specified axis, all other axes of the input are untouched.
+    All 1-D slices along the specified axis, are left-multiplied by ``matrix``, and stored in the corresponding
+    slice of the output array. Requires ``input.shape(axis) == matrix.shape(1)`` and ``output.shape(axis) == matrix.shape(0)``
+    """
+    # create a view of both input and output, where the axis over which we multiply are
+    # moved to second last axis
+    d_in = np.moveaxis(x.d, axis, x.d.ndim - 2)
+    d_out = np.moveaxis(out.d, axis, x.d.ndim - 2)
+    np.matmul(matrix.d, d_in, out=d_out)
 
 
 @dispatch

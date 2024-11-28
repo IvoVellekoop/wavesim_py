@@ -10,7 +10,15 @@ from .index_utils import shape_like
 class ConstantArray(Array):
     """Array that contains a constant value, not writable"""
 
-    def __init__(self, data: scalar, /, *, shape: shape_like, dtype=None):
+    def __init__(self, data: scalar, /, *, shape: shape_like, copy=True, dtype=None):
+        """
+
+        Args:
+            data:
+            shape:
+            copy: provided for compatibility of the signature only, data is always copied
+            dtype:
+        """
         if isinstance(data, float):
             dtype = dtype or np.float32
         elif isinstance(data, complex):

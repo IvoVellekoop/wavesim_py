@@ -1,5 +1,4 @@
-import math
-import cupy
+import cupy as cp
 from cupy import cuda
 from typing import Sequence
 import numpy as np
@@ -16,14 +15,14 @@ class CupyArray(Array):
 
     def __init__(
         self,
-        data: array_like | cupy.ndarray | Array | None,
+        data: array_like | cp.ndarray | Array | None,
         *,
         device: cuda.Device | int | None = None,
         shape: shape_like | None = None,
         copy: bool = False,
         dtype=None,
     ):
-        """Constructs a new Cupy.
+        """Constructs a new CupyArray.
         Args:
             data: numpy array to copy into the new array
             shape: shape of the array, only used when data is a scalar, ignored otherwise.
@@ -35,26 +34,26 @@ class CupyArray(Array):
         """
         if isinstance(data, CupyArray):
             data = data.d
-        with cupy.cuda.Device(device) as device:
+        with cp.cuda.Device(device) as device:
             if data is None:
                 if shape is None:
                     raise ValueError("Shape must be specified when data is a scalar")
-                self.d = cupy.empty(shape, dtype=dtype)
+                self.d = cp.empty(shape, dtype=dtype)
             elif np.isscalar(data):
                 if shape is None:
                     raise ValueError("Shape must be specified when data is a scalar")
-                self.d = cupy.full(shape, data, dtype=dtype)
-            elif isinstance(data, cupy.ndarray):
+                self.d = cp.full(shape, data, dtype=dtype)
+            elif isinstance(data, cp.ndarray):
                 if data.device == device:
                     self.d = data.copy() if copy else data
                 else:
-                    self.d = cupy.empty_like(data)
-                    cupy.copyto(self.d, data)
+                    self.d = cp.empty_like(data)
+                    cp.copyto(self.d, data)
             elif isinstance(data, Array):
                 data = data.gather()
-                self.d = cupy.array(data, dtype=dtype) if copy else cupy.asarray(data, dtype=dtype)
+                self.d = cp.array(data, dtype=dtype) if copy else cp.asarray(data, dtype=dtype)
             else:
-                self.d = cupy.array(data, dtype=dtype) if copy else cupy.asarray(data, dtype=dtype)
+                self.d = cp.array(data, dtype=dtype) if copy else cp.asarray(data, dtype=dtype)
 
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
@@ -73,7 +72,7 @@ class CupyArray(Array):
     ) -> Array:
 
         from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
-        d = cupy.expand_dims(self.d.transpose(from_axes), new_axes)
+        d = cp.expand_dims(self.d.transpose(from_axes), new_axes)
         return CupyArray(d, shape=shape)
 
     def enclosing_circle(self) -> tuple[complex, float]:
@@ -92,7 +91,7 @@ class CupyArray(Array):
 
 
 # Kernels for the cupy engine.
-_cupy_mix = cupy.ElementwiseKernel(
+_cupy_mix = cp.ElementwiseKernel(
     "T alpha, T a, T beta, T b",
     "T out",
     "out = alpha * a + beta * b",
@@ -100,7 +99,7 @@ _cupy_mix = cupy.ElementwiseKernel(
     no_return=True,
 )
 
-_cupy_lerp = cupy.ElementwiseKernel(
+_cupy_lerp = cp.ElementwiseKernel(
     "T a, T b, T weight",
     "T out",
     "out = a + weight * (b - a)",
@@ -111,7 +110,7 @@ _cupy_lerp = cupy.ElementwiseKernel(
 
 @dispatch
 def divide(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
-    cupy.divide(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
+    cp.divide(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
 
 
 @dispatch
@@ -129,38 +128,42 @@ def lerp(a: CupyArray | scalar, b: CupyArray | scalar, weight: CupyArray | scala
 
 @dispatch
 def multiply(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
-    cupy.multiply(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
+    cp.multiply(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
 
 
 @dispatch
 def matmul(matrix: CupyArray, x: CupyArray, /, *, axis: int, out: CupyArray):
-    # create a view of both input and output, where the axis over which we don't multiply are
-    # squashed to one axis before 'axis', and one axis after 'axis'
-    d_in = x.d
-    d_shape = math.prod(d_in.shape[:axis]), -1, math.prod(d_in.shape[axis + 1 :])
-    d_in = d_in.reshape(d_shape)
-    d_out = out.d.reshape(d_shape)
-    cupy.einsum("ba,cad->cbd", matrix.d, d_in, out=d_out)
+    """Matrix multiplication along one axis.
+
+    The multiplication is performed along the specified axis, all other axes of the input are untouched.
+    All 1-D slices along the specified axis, are left-multiplied by ``matrix``, and stored in the corresponding
+    slice of the output array. Requires ``input.shape(axis) == matrix.shape(1)`` and ``output.shape(axis) == matrix.shape(0)``
+    """
+    # create a view of both input and output, where the axis over which we multiply are
+    # moved to second last axis
+    d_in = cp.moveaxis(x.d, axis, x.d.ndim - 2)
+    d_out = cp.moveaxis(out.d, axis, x.d.ndim - 2)
+    cp.matmul(matrix.d, d_in, out=d_out)
 
 
 @dispatch
 def inner_product(a: CupyArray, b: CupyArray, /) -> complex:
-    retval = cupy.vdot(a.d, b.d)
+    retval = cp.vdot(a.d, b.d)
     return retval.real if a is b else retval  # remove small imaginary part if present
 
 
 @dispatch
-def copy(value: np.ndarray | cupy.ndarray, /, *, out: CupyArray):
+def copy(value: np.ndarray | cp.ndarray, /, *, out: CupyArray):
     """Copies data from a numpy array into this Array."""
     with out.d.device:
         out.d = None  # should release memory
-        out.d = cupy.array(value, dtype=out.dtype)
+        out.d = cp.array(value, dtype=out.dtype)
 
 
 @dispatch
 def copy(value: CupyArray, /, *, out: CupyArray):
     """Copies data from a numpy array into this Array."""
-    cupy.copyto(out.d, value.d)
+    cp.copyto(out.d, value.d)
 
 
 @dispatch
@@ -178,7 +181,7 @@ def fft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
             f"Output array {x.shape, x.dtype} must have the same shape"
             f" and dtype as the input array {out.shape, out.dtype}, and both dtypes must be complex."
         )
-    out.d = cupy.fft.fftn(x.d, axes=axes)
+    out.d = cp.fft.fftn(x.d, axes=axes)
 
 
 @dispatch
@@ -187,7 +190,7 @@ def ifft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
     # todo: prevent new memory allocation
     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
         raise ValueError("Output array must have the same shape and dtype as the input array")
-    out.d = cupy.fft.ifftn(x.d, axes=axes)
+    out.d = cp.fft.ifftn(x.d, axes=axes)
 
 
 def _get_value(x: CupyArray | scalar, dtype) -> np.ndarray | scalar:
@@ -199,6 +202,6 @@ def _get_value(x: CupyArray | scalar, dtype) -> np.ndarray | scalar:
     if dtype.kind == "c":
         return complex(x)
     else:
-        if cupy.dtype(x).kind == "c":
+        if cp.dtype(x).kind == "c":
             raise ValueError(f"Expected real value, got complex value {x}")
         return x

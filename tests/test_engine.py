@@ -344,6 +344,33 @@ def test_convolve(input):
             pytest.skip(f"convolve not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
 
 
+@pytest.mark.parametrize("input", vectors(2), ids=ids)
+def test_matmul(input):
+    """Tests matrix multiplication of two arrays"""
+    x, ax, y, ay, _, az_template = unpack(input)
+    if isinstance(ax, BlockArray):
+        pytest.skip("matmul not implemented for BlockArray in the first input.")
+    try:
+        for d in range(3):
+            o_shape = list(ax.shape)
+            o_shape[d] = 7
+            az = empty_like(az_template, shape=o_shape)
+            m = np.random.uniform(size=(7, x.shape[d]))
+            if isinstance(ax, ConstantArray):
+                m = 1.0
+            matrix = new_like(ax, m)
+            matmul(matrix, ax, axis=d, out=az)
+            if d == 0:
+                correct = np.einsum("ba,acd->bcd", m, x)
+            elif d == 1:
+                correct = np.einsum("ba,cad->cbd", m, x)
+            else:
+                correct = np.einsum("ba,cda->cdb", m, x)
+            assert all_close(correct, az)
+    except NotImplementedError:
+        pytest.skip(f"matmul not implemented for data types {type(ax)}, {type(az)}.")
+
+
 @pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
 def test_deconvolve(input):
     """Tests convolving two arrays"""

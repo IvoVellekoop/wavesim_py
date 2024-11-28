@@ -128,7 +128,7 @@ class WrapCorrectedDomain(Domain):
                 kernel_1d = self.scale * kernel_1d
                 if d == 0:
                     kernel_1d = kernel_1d + shift.value
-                kernels_[d] = new_like(template, kernel_1d)
+                kernels_[d] = new_like(template, kernel_1d).transpose(0, to=d, ndim=self.ndim)
 
             v_wrap_[:, 0] = new_like(template, self.scale * (v_wrap - offset))
             v_wrap_[:, 1] = v_wrap_[0, 0].transpose((1, 0))

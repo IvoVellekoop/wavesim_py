@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "wavesim"
-version = "0.1.0a1"
+version = "0.2.0a1"
 description = "A library for simulating wave propagation using the modified Born series"
 authors = ["Ivo Vellekoop <i.m.vellekoop@utwente.nl>", "Swapnil Mache <s.mache@utwente.nl>"]
 readme = "README.md"

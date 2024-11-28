@@ -8,7 +8,6 @@ from wavesim.engine import (
     Array,
     CupyArray,
 )
-from .engine.array import Factory
 from .wrapcorrecteddomain import WrapCorrectedDomain
 
 
@@ -53,8 +52,16 @@ class HelmholtzDomain(WrapCorrectedDomain):
 def _helmholtz_kernel(
     x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
 ):
-    """Applies the operator (L+1)^-1 x."""
-    if kernel_x.shape != (x.shape[0],) or kernel_y.shape != (x.shape[1],) or kernel_z.shape != (x.shape[2],):
+    """Applies the operator (L+1)^-1 x.
+
+    Args:
+        x: The input array. Must have shape (N_x, N_y, N_z).
+        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
+        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
+        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
+        out: The output array. Must have the same shape as x.
+    """
+    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
         raise ValueError("Kernel sizes do not match the input array size")
     _numba_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
@@ -63,8 +70,16 @@ def _helmholtz_kernel(
 def _helmholtz_kernel(
     x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray
 ):
-    """Applies the operator (L+1)^-1 x."""
-    if kernel_x.shape != (x.shape[0],) or kernel_y.shape != (x.shape[1],) or kernel_z.shape != (x.shape[2],):
+    """Applies the operator (L+1)^-1 x.
+
+    Args:
+        x: The input array. Must have shape (N_x, N_y, N_z).
+        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
+        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
+        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
+        out: The output array. Must have the same shape as x.
+    """
+    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
         raise ValueError("Kernel sizes do not match the input array size")
     _cupy_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
@@ -73,7 +88,17 @@ def _helmholtz_kernel(
 def _inverse_helmholtz_kernel(
     x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
 ):
-    """Applies the operator (L+1) x."""
+    """Applies the operator (L+1) x.
+
+    Args:
+        x: The input array. Must have shape (N_x, N_y, N_z).
+        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
+        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
+        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
+        out: The output array. Must have the same shape as x.
+    """
+    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
+        raise ValueError("Kernel sizes do not match the input array size")
     _numba_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
 
@@ -81,7 +106,17 @@ def _inverse_helmholtz_kernel(
 def _inverse_helmholtz_kernel(
     x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray
 ):
-    """Applies the operator (L+1) x."""
+    """Applies the operator (L+1) x.
+
+    Args:
+        x: The input array. Must have shape (N_x, N_y, N_z).
+        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
+        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
+        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
+        out: The output array. Must have the same shape as x.
+    """
+    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
+        raise ValueError("Kernel sizes do not match the input array size")
     _cupy_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
 
@@ -90,10 +125,7 @@ def _numba_helmholtz_kernel(
     x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, out: np.ndarray
 ):
     """Applies the operator (L+1)^-1 x."""
-    for i in range(x.shape[0]):
-        for j in range(x.shape[1]):
-            for k in range(x.shape[2]):
-                out[i, j, k] = x[i, j, k] / (kernel_x[i] + kernel_y[j] + kernel_z[k])
+    out[:] = x / (kernel_x + kernel_y + kernel_z)
 
 
 @numba.njit
@@ -101,22 +133,19 @@ def _numba_inverse_helmholtz_kernel(
     x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, out: np.ndarray
 ):
     """Applies the operator (L+1) x."""
-    for i in range(x.shape[0]):
-        for j in range(x.shape[1]):
-            for k in range(x.shape[2]):
-                out[i, j, k] = x[i, j, k] * (kernel_x[i] + kernel_y[j] + kernel_z[k])
+    out[:] = x * (kernel_x + kernel_y + kernel_z)
 
 
 _cupy_helmholtz_kernel = cupy.ElementwiseKernel(
-    "T x, T kernel_x, T kernel_y, T kernel_z, T out",
-    "",
+    "T x, T kernel_x, T kernel_y, T kernel_z",
+    "T out",
     "out = x / (kernel_x + kernel_y + kernel_z)",
     "helmholtz_kernel",
 )
 
 _cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
-    "T x, T kernel_x, T kernel_y, T kernel_z, T out",
-    "",
+    "T x, T kernel_x, T kernel_y, T kernel_z",
+    "T out",
     "out = x * (kernel_x + kernel_y + kernel_z)",
     "inverse_helmholtz_kernel",
 )

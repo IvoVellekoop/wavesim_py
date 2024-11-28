@@ -82,6 +82,7 @@ def laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
 
     # x_kernel = 2.0 * c / x**2 - 2.0 * s / x**3 + s / x
     # with all s=sin(x)=0
+    x[0] = 1  # prevent division by 0 warning
     x_kernel = 2.0 * np.cos(x) / x**2
     x_kernel[0] = 1.0 / 3.0  # remove singularity at x=0
     x_kernel *= -np.pi**2 / pixel_size**2

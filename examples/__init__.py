@@ -23,8 +23,6 @@ def random_permittivity(shape: shape_like, factory=NumpyArray) -> Array:
 
     n[0:5, :, :] = 1
     n[-5:, :, :] = 1
-    n[:, 0:5, :] = 1
-    n[:, -5:, :] = 1
     return factory(n ** 2)
 
 
@@ -68,8 +66,8 @@ def source_plane_wave(at, shape, factory=NumpyArray):
     """ Set up source, with size same as n + 2*boundary_widths, 
         and a plane wave source on one edge of the domain """
     # TODO: use CSR format instead?
-    data = factory(np.ones((1, shape[1], shape[2])))  # the source itself
-    return SparseArray(data, at=at, shape=shape, dtype=np.float32)
+    data = factory(np.ones((1, shape[1], shape[2]), dtype=np.complex64))  # the source itself
+    return SparseArray(data, at=at, shape=shape, dtype=np.complex64)
 
 
 def source_gaussian_beam(at, shape, factory=NumpyArray):
@@ -79,8 +77,8 @@ def source_gaussian_beam(at, shape, factory=NumpyArray):
     std = (shape[1] - 1) / (2 * 3)
     data = gaussian(shape[1], std)
     data = np.outer(gaussian(shape[2], std), data)
-    data = factory(data[None, ...], dtype=np.float32)
-    return SparseArray(data, at=at, shape=shape, dtype=np.float32)
+    data = factory(data[None, ...], dtype=np.complex64)
+    return SparseArray(data, at=at, shape=shape, dtype=np.complex64)
 
 
 def plot(x, x_ref, re=None, normalize_x=True):

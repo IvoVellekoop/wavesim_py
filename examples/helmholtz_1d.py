@@ -5,62 +5,61 @@ Test for 1D propagation through glass plate.
 Compare with reference solution (matlab repo result). 
 """
 
-import os
 import numpy as np
 from time import time
 from scipy.io import loadmat
 import sys
 
 sys.path.append(".")
-from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
-from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
-from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
+from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
 from wavesim.utilities import add_absorbing_boundaries
-from tests import relative_error
+from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
+from tests import all_close, relative_error
 from __init__ import plot
-
-if os.path.basename(os.getcwd()) == "examples":
-    os.chdir("..")
 
 # Parameters
 wavelength = 1.0  # wavelength in micrometer (um)
+periodic = (False, True, True)
+pixel_size = wavelength / 4  # pixel size in wavelength units
 n_size = (256, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction)
-n = np.ones(n_size, dtype=np.complex64)  # refractive index map
-n[99:130] = 1.5  # glass plate
-boundary_widths = 24  # width of the boundary in pixels
+boundary_width = 24  # width of the boundary in pixels
+boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
+boundary_widths[np.array(periodic)] = 0
 
-# return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
-n, boundary_array = add_absorbing_boundaries(n**2, boundary_widths)  # permittivity is n², but uses the same variable n
+permittivity = np.ones(n_size, dtype=np.complex64)  # permittivity of the domain
+permittivity[99:130] = 1.5  # glass plate
+permittivity = add_absorbing_boundaries(NumpyArray(permittivity**2), boundary_widths, strength=1.0)
+factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
+permittivity = factory(permittivity)
 
-# Source term. This way is more efficient than dense tensor
-indices = torch.tensor([[0 + boundary_array[i] for i, v in enumerate(n_size)]]).T  # Location: center of the domain
-values = torch.tensor([1.0])  # Amplitude: 1
-n_ext = tuple(np.array(n_size) + 2 * boundary_array)
-source = torch.sparse_coo_tensor(indices, values, n_ext, dtype=torch.complex64)
+# construct source
+source_pos = np.asarray(boundary_widths[:, 0])  # point source at the left boundary
+source = SparseArray.point(at=source_pos, shape=permittivity.shape)
 
-# Set up the domain operators (HelmholtzDomain() or MultiDomain() depending on number of domains)
-# 1-domain, periodic boundaries (without wrapping correction)
-periodic = (True, True, True)  # periodic boundaries, wrapped field.
-domain = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelength)
-# # OR. Uncomment to test domain decomposition
-# periodic = (False, True, True)  # wrapping correction
-# domain = MultiDomain(permittivity=n, periodic=periodic, wavelength=1., n_domains=(2, 1, 1))
+n_domains = None # (1, 1, 1)
+if n_domains is not None:
+    permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
+domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
 
 # Run the wavesim iteration and get the computed field
 start = time()
 u_computed, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=2000)
 end = time() - start
 print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
-u_computed = u_computed.squeeze().cpu().numpy()[boundary_widths:-boundary_widths]
+roi = slice(boundary_width, -boundary_width)
+u_computed = u_computed.squeeze()[roi]
 
 # load dictionary of results from matlab wavesim/anysim for comparison and validation
-u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u"])
+u_ref = -np.squeeze(loadmat("examples/matlab_results.mat")["u"])
 
 # Compute relative error with respect to the reference solution
 re = relative_error(u_computed, u_ref)
 print(f"Relative error: {re:.2e}")
-threshold = 1.0e-3
-assert re < threshold, f"Relative error higher than {threshold}"
 
 # Plot the results
 plot(u_computed, u_ref, re)
+
+threshold = 1.0e-3
+assert re < threshold, f"Relative error higher than {threshold}"
+assert all_close(u_computed, u_ref, rtol=4e-2)

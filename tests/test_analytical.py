@@ -7,7 +7,7 @@ from wavesim.engine import Array, scale, inner_product, copy, add, SparseArray, 
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.utilities import add_absorbing_boundaries
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
-from tests import domain_operator, analytical_solution
+from tests import domain_operator, analytical_solution, relative_error
 from . import random_vector, all_close, random_permittivity
 
 """Tests to compare the result of Wavesim to analytical results"""
@@ -180,4 +180,5 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
     c = c - c[source_pos[0]]
     u_ref = -analytical_solution(c, wavelength)  # todo: factor -1
     roi = slice(boundary_width, -boundary_width)
+    assert relative_error(u_computed[roi], u_ref[roi]) < 1.0e-3
     assert all_close(u_computed[roi], u_ref[roi], rtol=4e-2)  # todo: error is too high

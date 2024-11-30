@@ -47,14 +47,16 @@ permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=
 factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)
 
-# construct a source at the center of the domain
+# construct a source (point, plane wave, or Gaussian beam)
 source = construct_source(source_type='point', at=np.asarray(permittivity.shape) // 2, shape=permittivity.shape)
 # source = construct_source(source_type='plane_wave', at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape, factory=factory)
 # source = construct_source(source_type='gaussian_beam', at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape, factory=factory)
 
-n_domains = (1, 1, 1)  # number of domains in each direction
-if n_domains != (1, 1, 1):
+n_domains = None  # number of domains in each direction
+if n_domains is not None:
     permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
+else:
+    n_domains = (1, 1, 1)  # Only used for the file name
 domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
 
 start = time()

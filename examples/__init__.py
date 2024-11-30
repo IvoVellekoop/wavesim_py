@@ -94,15 +94,17 @@ def plot(x, x_ref, re=None, normalize_x=True):
 
     if x.ndim == 1 and x_ref.ndim == 1:
         plt.subplot(211)
-        plt.plot(x_ref.real, label="Analytic")
+        plt.plot(x_ref.real, label="Reference")
         plt.plot(x.real, label="Computed")
+        plt.plot((x_ref.real - x.real)*10, label="Difference x 10")
         plt.legend()
         plt.title(f"Real part (RE = {relative_error(x.real, x_ref.real):.2e})")
         plt.grid()
 
         plt.subplot(212)
-        plt.plot(x_ref.imag, label="Analytic")
+        plt.plot(x_ref.imag, label="Reference")
         plt.plot(x.imag, label="Computed")
+        plt.plot((x_ref.imag - x.imag)*10, label="Difference x 10")
         plt.legend()
         plt.title(f"Imaginary part (RE = {relative_error(x.imag, x_ref.imag):.2e})")
         plt.grid()

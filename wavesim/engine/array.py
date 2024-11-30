@@ -240,6 +240,18 @@ def divide(a: scalar, b: scalar, /, *, out: Array):
 
 
 @dispatch
+def ____add(a: scalar, b: scalar, /, *, out: Array):
+    """Computes out = a+b"""
+    copy(a + b, out=out)
+
+
+@dispatch
+def ____subtract(a: scalar, b: scalar, /, *, out: Array):
+    """Computes out = a-b"""
+    copy(a - b, out=out)
+
+
+@dispatch
 def inner_product(a: scalar, b: scalar, /) -> complex:
     return np.conj(a) * b
 
@@ -275,7 +287,8 @@ def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
 
     This is a convenience function for mix(1.0, a, 1.0, b, out=out)
     """
-    mix(1.0, a, 1.0, b, out=out)
+    # mix(1.0, a, 1.0, b, out=out)
+    ____add(a, b, out = out)
 
 
 def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
@@ -283,7 +296,8 @@ def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
 
     This is a convenience function for mix(1.0, a, -1.0, b, out=out)
     """
-    mix(1.0, a, -1.0, b, out=out)
+    # mix(1.0, a, -1.0, b, out=out)
+    ____subtract(a, b, out = out)
 
 
 def scale(alpha: scalar, a: Array | scalar, /, *, offset: Array | scalar = 0.0, out: Array):

@@ -94,6 +94,16 @@ def divide(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray
 
 
 @dispatch
+def add(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
+    np.add(_get_value(a), _get_value(b), out=out.d)
+
+
+@dispatch
+def subtract(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
+    np.subtract(_get_value(a), _get_value(b), out=out.d)
+
+
+@dispatch
 def mix(alpha: scalar, a: NumpyArray | scalar, beta: scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
     """Computes out->α·a + β·b."""
     _numba_mix(alpha, _get_value(a), beta, _get_value(b), out.d)

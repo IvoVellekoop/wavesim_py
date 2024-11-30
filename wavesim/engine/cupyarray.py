@@ -114,6 +114,16 @@ def divide(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
 
 
 @dispatch
+def ____add(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
+    cp.add(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
+
+
+@dispatch
+def ____subtract(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
+    cp.subtract(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
+
+
+@dispatch
 def mix(alpha: scalar, a: CupyArray | scalar, beta: scalar, b: CupyArray | scalar, /, *, out: CupyArray):
     """Computes out->α·a + β·b."""
     dtype = out.dtype

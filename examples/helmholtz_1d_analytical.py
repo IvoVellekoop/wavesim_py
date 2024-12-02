@@ -6,6 +6,7 @@ Compare 1D free-space propagation with analytic solution
 (see analytical_solution in __init__.py) .
 """
 
+import os
 import numpy as np
 from time import time
 import sys
@@ -17,6 +18,9 @@ from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
 from tests import analytical_solution, all_close, relative_error
 from __init__ import plot
+
+if os.path.basename(os.getcwd()) == "examples":
+    os.chdir("..")
 
 # Parameters
 wavelength = 1.0  # wavelength in micrometer (um)

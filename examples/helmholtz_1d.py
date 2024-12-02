@@ -5,6 +5,7 @@ Test for 1D propagation through glass plate.
 Compare with reference solution (matlab repo result). 
 """
 
+import os
 import numpy as np
 from time import time
 from scipy.io import loadmat
@@ -17,6 +18,9 @@ from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
 from tests import all_close, relative_error
 from __init__ import plot
+
+if os.path.basename(os.getcwd()) == "examples":
+    os.chdir("..")
 
 # Parameters
 wavelength = 1.0  # wavelength in micrometer (um)

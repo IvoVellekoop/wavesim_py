@@ -67,4 +67,4 @@ plot(u_computed, u_ref, re)
 
 threshold = 1.0e-3
 assert re < threshold, f"Relative error higher than {threshold}"
-assert all_close(u_computed, u_ref, rtol=4e-2)
+assert all_close(u_computed, u_ref, rtol=1e-2)

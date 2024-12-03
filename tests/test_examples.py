@@ -139,7 +139,7 @@ def test_2d_high_contrast(n_domains):
     wavelength = 0.532  # Wavelength in micrometers
     pixel_size = wavelength / (3 * np.max(abs(n_contrast + 1)))  # Pixel size in wavelength units
     periodic = (False, False, True)
-    boundary_wavelengths = 2  # Boundary width in wavelengths
+    boundary_wavelengths = 10  # Boundary width in wavelengths
     boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
     boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
     boundary_widths[np.array(periodic)] = 0

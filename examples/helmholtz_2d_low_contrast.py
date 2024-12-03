@@ -12,7 +12,7 @@ import sys
 import numpy as np
 from time import time
 from scipy.io import loadmat
-from PIL.Image import BILINEAR, fromarray, open
+from PIL.Image import fromarray, open, Resampling
 
 sys.path.append(".")
 from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
@@ -42,13 +42,13 @@ im = np.asarray(open("examples/logo_structure_vector.png")) / 255
 n_im = (np.where(im[:, :, 2] > 0.25, 1, 0) * (n_fat - n_water)) + n_water
 n_roi = int(oversampling * n_im.shape[0])  # Size of ROI in pixels
 
-permittivity = np.asarray(fromarray(n_im).resize((n_roi, n_roi), BILINEAR))[..., None] ** 2  # permittivity of the domain
+permittivity = np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None] ** 2  # permittivity of the domain
 permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
 factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)
 
 # Source term
-data = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), BILINEAR))[..., None]
+data = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
 data = factory(data, dtype=np.complex64)
 source = SparseArray(data, at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape, dtype=np.complex64)
 

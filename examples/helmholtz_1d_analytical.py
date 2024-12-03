@@ -49,7 +49,7 @@ domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavel
 start = time()
 u_computed, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=2000)
 end = time() - start
-print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
+print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
 roi = slice(boundary_width, -boundary_width)
 u_computed = u_computed.squeeze()[roi]
 

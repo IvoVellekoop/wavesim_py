@@ -60,7 +60,7 @@ domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelengt
 start = time()
 u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=1000)
 end = time() - start
-print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
+print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
 
 # %% Postprocessing
 

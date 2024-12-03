@@ -19,7 +19,7 @@ from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities import add_absorbing_boundaries
-from tests import relative_error
+from tests import all_close, relative_error
 from __init__ import plot
 
 if os.path.basename(os.getcwd()) == "examples":
@@ -71,8 +71,10 @@ u_ref = -np.squeeze(loadmat("examples/matlab_results.mat")["u2d_lc"])
 # Compute relative error with respect to the reference solution
 re = relative_error(u_computed, u_ref)
 print(f"Relative error: {re:.2e}")
-threshold = 1.0e-3
-assert re < threshold, f"Relative error higher than {threshold}"
 
 # Plot the results
 plot(u_computed, u_ref, re)
+
+threshold = 1.0e-3
+assert re < threshold, f"Relative error higher than {threshold}"
+# assert all_close(u_computed, u_ref, rtol=4e-2)  # todo: relative error is too high. Absolute error is fine

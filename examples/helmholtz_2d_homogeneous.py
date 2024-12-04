@@ -36,7 +36,7 @@ factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)
 
 # Source term
-source = construct_source(source_type='point', at=np.asarray(permittivity.shape) // 2, shape=permittivity.shape)
+source = construct_source(source_type='point', at=np.asarray(permittivity.shape) // 2 - 1, shape=permittivity.shape)
 
 n_domains = None  # number of domains in each direction
 if n_domains is not None:

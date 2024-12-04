@@ -1,14 +1,14 @@
 """
 Run Helmholtz example
 =====================
-Example script to run a simulation of a point source in a random refractive index map using the Helmholtz equation.
+Example script to run a simulation of a point source in a 
+random refractive index map using the Helmholtz equation.
 """
 
 import os
 import sys
 
 import numpy as np
-import cupy as cp
 from cupy.cuda.runtime import profilerStart, profilerStop
 from time import time
 from scipy.fft import fftn, ifftn, fftshift

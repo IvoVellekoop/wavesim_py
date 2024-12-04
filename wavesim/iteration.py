@@ -1,6 +1,6 @@
 from typing import Callable, Optional
 
-from wavesim.engine.array import Array, mix, scale, inner_product, norm_squared, subtract
+from wavesim.engine.array import Array, mix, scale, norm_squared, subtract
 from .domain import Domain
 
 

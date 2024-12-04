@@ -107,6 +107,15 @@ _cupy_lerp = cp.ElementwiseKernel(
     no_return=True,
 )
 
+_cupy_l2norm_squared = cp.ReductionKernel(
+    "T x",
+    "T out",
+    "x * conj(x)",
+    "a + b",
+    "out = a",
+    "0",
+    "l2norm_squared"
+)
 
 @dispatch
 def divide(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
@@ -128,6 +137,24 @@ def mix(alpha: scalar, a: CupyArray | scalar, beta: scalar, b: CupyArray | scala
     """Computes out->α·a + β·b."""
     dtype = out.dtype
     _cupy_mix(_get_value(alpha, dtype), _get_value(a, dtype), _get_value(beta, dtype), _get_value(b, dtype), out.d)
+
+
+def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
+    """Computes a + b
+
+    This is a convenience function for mix(1.0, a, 1.0, b, out=out)
+    """
+    # mix(1.0, a, 1.0, b, out=out)
+    ____add(a, b, out = out)
+
+
+def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
+    """Computes a - b
+
+    This is a convenience function for mix(1.0, a, -1.0, b, out=out)
+    """
+    # mix(1.0, a, -1.0, b, out=out)
+    ____subtract(a, b, out = out)
 
 
 @dispatch
@@ -160,6 +187,14 @@ def matmul(matrix: CupyArray, x: CupyArray, /, *, axis: int, out: CupyArray):
 def inner_product(a: CupyArray, b: CupyArray, /) -> complex:
     retval = cp.vdot(a.d, b.d)
     return retval.real if a is b else retval  # remove small imaginary part if present
+
+
+@dispatch
+def norm_squared(a: CupyArray,/) -> complex:
+    # retval = cp.vdot(a.d, a.d)
+    # return retval.real  # remove small imaginary part if present
+    norm2 = _cupy_l2norm_squared(_get_value(a, a.dtype))
+    return norm2.real
 
 
 @dispatch

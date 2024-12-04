@@ -1,6 +1,6 @@
 from typing import Callable, Optional
 
-from wavesim.engine.array import Array, mix, scale, inner_product, subtract
+from wavesim.engine.array import Array, mix, scale, inner_product, norm_squared, subtract
 from .domain import Domain
 
 
@@ -58,7 +58,7 @@ def preconditioned_richardson(
 
     # compute initial residual norm (with preconditioned source) for normalization
     preconditioner(domain, source, buffers=buffers, out=tmp)  # tmp = B(L+1)⁻¹y
-    init_norm = inner_product(tmp, tmp)  # |tmp|²
+    init_norm = norm_squared(tmp)  # |tmp|²
 
     # save list of residuals if requested
     residuals = [] if full_residuals else None
@@ -126,7 +126,7 @@ def preconditioned_iteration(
     medium(tmp, buffers=buffers, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
 
     # optionally compute norm of residual of preconditioned system
-    retval = inner_product(tmp, tmp) if compute_norm2 else 0.0
+    retval = norm_squared(tmp) if compute_norm2 else 0.0
 
     scale(-alpha, tmp, offset=x, out=out)  # [out] = x - α B x + α B (L+1)⁻¹ (B·x + c·y)
     return retval

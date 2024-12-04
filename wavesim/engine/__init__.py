@@ -9,6 +9,7 @@ from .array import (
     divide,
     scale,
     inner_product,
+    norm_squared,
     copy,
     matmul,
     fft,

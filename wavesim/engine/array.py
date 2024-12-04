@@ -22,6 +22,7 @@ class Array(ABC):
     - divide(a: Array, b: Array, out: Array)
     - matmul(matrix: Array, a: Array, axis: int, out: Array)
     - inner_product(a: Array, b: Array) -> complex
+    - norm_squared(a: Array) -> complex
     - lerp(a: Array, b: Array, weight: scalar, out: Array)
     - copy(value: array_like, a: Array)
     - copy(value: scalar, a: Array)
@@ -257,6 +258,11 @@ def inner_product(a: scalar, b: scalar, /) -> complex:
 
 
 @dispatch
+def norm_squared(a: scalar,/) -> complex:
+    return np.conj(a) * a
+
+
+@dispatch
 def lerp(
     a: scalar,
     b: scalar,
@@ -375,6 +381,11 @@ def divide(a: Array | scalar, b: Array | scalar, /, *, out: Array):
 @dispatch
 def inner_product(a: Array | scalar, b: Array | scalar, /) -> complex:
     raise NotImplementedError(f"inner_product not implemented for arrays of type ({type(a)}, {type(b)})")
+
+
+@dispatch
+def norm_squared(a: Array | scalar,/) -> complex:
+    raise NotImplementedError(f"norm_squared not implemented for arrays of type ({type(a)})")
 
 
 @dispatch

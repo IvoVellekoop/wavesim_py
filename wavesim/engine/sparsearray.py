@@ -137,11 +137,20 @@ def multiply(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /
 def inner_product(a: SparseArray | Array, b: SparseArray | Array, /) -> complex:
     inner = 0.0
     if isinstance(a, SparseArray):
-        for a_, b_, out_ in blocked(a, b):
+        for a_, b_, _ in blocked(a, b):
             inner += inner_product(a_, b_)
     else:  # isinstance(b, SparseArray):
-        for b_, a_, out_ in blocked(b, a):
+        for b_, a_, _ in blocked(b, a):
             inner += inner_product(a_, b_)
+
+    return inner.real if a is b else inner  # remove small imaginary part if present
+
+
+@dispatch
+def norm_squared(a: SparseArray | Array,/) -> complex:
+    inner = 0.0
+    for a_, _ in blocked(a):
+        inner += inner_product(a_, a_)
 
     return inner.real if a is b else inner  # remove small imaginary part if present
 

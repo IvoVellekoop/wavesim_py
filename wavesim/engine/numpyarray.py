@@ -142,6 +142,12 @@ def inner_product(a: NumpyArray, b: NumpyArray, /) -> complex:
 
 
 @dispatch
+def norm_squared(a: NumpyArray,/) -> complex:
+    retval = np.vdot(a.d, a.d)
+    return retval.real  # remove small imaginary part if present
+
+
+@dispatch
 def copy(value: np.ndarray, /, *, out: NumpyArray):
     """Copies data from a numpy array into this Array."""
     out.d[:] = value

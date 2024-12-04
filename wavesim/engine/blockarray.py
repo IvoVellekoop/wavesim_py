@@ -298,6 +298,15 @@ def inner_product(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar
 
 
 @dispatch
+def norm_squared(a: BlockArray | Array | scalar,/) -> complex:
+    norm2 = 0.0
+    for a_ in blocked((a)):
+        norm2 += norm_squared(a_)
+
+    return norm2
+
+
+@dispatch
 def copy(value: Array, /, *, out: BlockArray):
     """Copies data from another array into this BlockArray."""
     for value_, out_ in blocked((value, out)):

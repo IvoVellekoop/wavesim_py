@@ -88,6 +88,11 @@ def inner_product(a: ConstantArray | Array | scalar, b: ConstantArray | Array | 
 
 
 @dispatch
+def norm_squared(a: ConstantArray | Array | scalar,/) -> complex:
+    return norm_squared(_get_value(a))
+
+
+@dispatch
 def copy(value: ConstantArray, /, *, out: Array):
     """Copies constant data into the out array."""
     copy(value.value, out=out)

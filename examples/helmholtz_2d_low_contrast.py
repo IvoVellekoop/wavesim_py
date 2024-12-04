@@ -76,5 +76,5 @@ print(f"Relative error: {re:.2e}")
 plot(u_computed, u_ref, re)
 
 threshold = 1.0e-3
-assert re < threshold, f"Relative error higher than {threshold}"
+assert re < threshold, f"Relative error {re} higher than {threshold}"
 # assert all_close(u_computed, u_ref, rtol=4e-2)  # todo: relative error is too high. Absolute error is fine

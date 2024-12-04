@@ -1,10 +1,10 @@
 [tool.poetry]
 name = "wavesim"
-version = "0.1.0a1"
+version = "0.2.0a1"
 description = "A library for simulating wave propagation using the modified Born series"
 authors = ["Ivo Vellekoop <i.m.vellekoop@utwente.nl>", "Swapnil Mache <s.mache@utwente.nl>"]
 readme = "README.md"
-repository = "https://github.com/IvoVellekoop/anysim_cluster"
+repository = "https://github.com/IvoVellekoop/wavesim_py"
 classifiers = [
     'Programming Language :: Python :: 3',
     'Operating System :: OS Independent',
@@ -14,17 +14,16 @@ classifiers = [
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
 
-[[tool.poetry.source]]
-name = "pytorch-gpu"
-url = "https://download.pytorch.org/whl/cu121"
-priority = "explicit"
+[tool.black]
+line-length = 120
 
 [tool.poetry.dependencies]
+# no explicit numpy dependency is stated so that pip can figure out the version to install
+# based on the requirements of cupy, scipy, and numba
 python = "^3.11"
-numpy = "<2.0.0"
 scipy = "^1.14.0"
-torch = {version = "2.3.1+cu121", source = "pytorch-gpu"}
-torchvision = {version = "0.18.1+cu121", source = "pytorch-gpu"}
+numba = ">=0.6.0"
+cupy = ">=13.0.0"
 
 [tool.poetry.group.dev.dependencies]
 matplotlib = "^3.9.1"

@@ -1,14 +1,11 @@
 name: wavesim
 channels:
-  - pytorch
-  - nvidia
   - conda-forge
 dependencies:
-  - python>=3.11.0
-  - numpy<2.0.0
-  - matplotlib
-  - scipy
-  - pytest
-  - pytorch
-  - pytorch-cuda
-  - torchvision
+    - python
+    - numpy
+    - matplotlib
+    - scipy
+    - pytest
+    - numba
+    - cupy

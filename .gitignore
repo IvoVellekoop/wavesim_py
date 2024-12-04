@@ -171,7 +171,6 @@ cython_debug/
 *.ipynb
 *.json
 *.mp4
-*.pdf
 *.png
 *.sh
 .vscode
@@ -183,3 +182,4 @@ logs
 # Ignore certain files in the docs directory
 auto_examples
 sg_execution_times.rst
+/poetry.lock

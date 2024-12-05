@@ -306,25 +306,6 @@ def test_scale(input):
     assert all_close(2.0 * x + 3.0, az)
 
 
-@pytest.mark.parametrize("input", vectors(1), ids=ids)
-def test_matmul(input):
-    """Tests matrix multiplication of two arrays"""
-    x, ax, _, az = unpack(input)
-    try:
-        for d in range(3):
-            matrix = np.random.uniform(size=(7, x.shape[d]))
-            matmul(matrix, ax, axis=d, out=az)
-            if d == 0:
-                correct = np.einsum("ba,acd->bcd", matrix, x)
-            elif d == 1:
-                correct = np.einsum("ba,cad->cbd", matrix, x)
-            else:
-                correct = np.einsum("ba,cda->cdb", matrix, x)
-            assert all_close(correct, az)
-    except NotImplementedError:
-        pytest.skip(f"matmul not implemented for data types {type(ax)}, {type(az)}.")
-
-
 @pytest.mark.parametrize("input", vectors(2), ids=ids)
 def test_convolve(input):
     """Tests convolving and deconvolving two arrays"""
@@ -368,7 +349,7 @@ def test_matmul(input):
                 correct = np.einsum("ba,cda->cdb", m, x)
             assert all_close(correct, az)
     except NotImplementedError:
-        pytest.skip(f"matmul not implemented for data types {type(ax)}, {type(az)}.")
+        pytest.skip(f"matmul not implemented for data types {type(ax)}, {type(az_template)}.")
 
 
 @pytest.mark.parametrize("input", list(vectors(2)), ids=ids)

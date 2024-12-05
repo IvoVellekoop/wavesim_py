@@ -73,11 +73,6 @@ class Domain(metaclass=ABCMeta):
         """
         ...
 
-    @abstractmethod
-    def create_empty_vdot(self):
-        """Create an empty tensor for the Vdot tensor"""
-        pass
-
     def coordinates_f(self, dim):
         """Returns the Fourier-space coordinates along the specified dimension"""
         return (2 * np.pi * np.fft.fftfreq(self.shape[dim], self.pixel_size)).reshape(_shapes[dim])

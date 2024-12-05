@@ -6,6 +6,7 @@ Compare 1D free-space propagation with analytic solution
 (see analytical_solution in __init__.py) .
 """
 
+import os
 import numpy as np
 from time import time
 import sys
@@ -17,6 +18,9 @@ from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
 from tests import analytical_solution, all_close, relative_error
 from __init__ import plot
+
+if os.path.basename(os.getcwd()) == "examples":
+    os.chdir("..")
 
 # Parameters
 wavelength = 1.0  # wavelength in micrometer (um)
@@ -45,7 +49,7 @@ domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavel
 start = time()
 u_computed, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=2000)
 end = time() - start
-print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
+print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
 roi = slice(boundary_width, -boundary_width)
 u_computed = u_computed.squeeze()[roi]
 
@@ -63,4 +67,4 @@ plot(u_computed, u_ref, re)
 
 threshold = 1.0e-3
 assert re < threshold, f"Relative error higher than {threshold}"
-assert all_close(u_computed, u_ref, rtol=4e-2)
+assert all_close(u_computed, u_ref, rtol=1e-2)

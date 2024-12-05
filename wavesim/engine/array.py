@@ -241,13 +241,13 @@ def divide(a: scalar, b: scalar, /, *, out: Array):
 
 
 @dispatch
-def ____add(a: scalar, b: scalar, /, *, out: Array):
+def add(a: scalar, b: scalar, /, *, out: Array):
     """Computes out = a+b"""
     copy(a + b, out=out)
 
 
 @dispatch
-def ____subtract(a: scalar, b: scalar, /, *, out: Array):
+def subtract(a: scalar, b: scalar, /, *, out: Array):
     """Computes out = a-b"""
     copy(a - b, out=out)
 
@@ -287,23 +287,24 @@ def lerp(a: Array | scalar, b: Array | scalar, weight: scalar, /, *, out: Array)
     """
     mix(1.0 - weight, a, weight, b, out=out)
 
-
+@dispatch
 def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     """Computes a + b
 
     This is a convenience function for mix(1.0, a, 1.0, b, out=out)
     """
     # mix(1.0, a, 1.0, b, out=out)
-    ____add(a, b, out = out)
+    add(a, b, out = out)
 
 
+@dispatch
 def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     """Computes a - b
 
     This is a convenience function for mix(1.0, a, -1.0, b, out=out)
     """
     # mix(1.0, a, -1.0, b, out=out)
-    ____subtract(a, b, out = out)
+    subtract(a, b, out = out)
 
 
 def scale(alpha: scalar, a: Array | scalar, /, *, offset: Array | scalar = 0.0, out: Array):

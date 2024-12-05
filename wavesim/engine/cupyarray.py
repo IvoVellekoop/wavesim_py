@@ -123,12 +123,12 @@ def divide(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
 
 
 @dispatch
-def ____add(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
+def add(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
     cp.add(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
 
 
 @dispatch
-def ____subtract(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
+def subtract(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
     cp.subtract(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
 
 
@@ -145,7 +145,7 @@ def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     This is a convenience function for mix(1.0, a, 1.0, b, out=out)
     """
     # mix(1.0, a, 1.0, b, out=out)
-    ____add(a, b, out = out)
+    add(a, b, out = out)
 
 
 def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
@@ -154,7 +154,7 @@ def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     This is a convenience function for mix(1.0, a, -1.0, b, out=out)
     """
     # mix(1.0, a, -1.0, b, out=out)
-    ____subtract(a, b, out = out)
+    subtract(a, b, out = out)
 
 
 @dispatch

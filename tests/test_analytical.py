@@ -3,7 +3,7 @@ import pytest
 import numpy as np
 from matplotlib import pyplot as plt
 
-from wavesim.engine import Array, scale, inner_product, copy, add, SparseArray, NumpyArray, BlockArray
+from wavesim.engine import Array, scale, inner_product, norm_squared, copy, add, SparseArray, NumpyArray, BlockArray
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.utilities import add_absorbing_boundaries
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
@@ -135,7 +135,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     # compute initial residual
     add(x, source, out=x)
     preconditioner(domain, x, out=x, buffers=buffers)  # [x] = B(L+1)⁻¹y
-    init_norm = inner_product(x, x)  # inverse of initial norm, 1 / norm([x])
+    init_norm = norm_squared(x)  # inverse of initial norm, 1 / norm([x])
     copy(0, out=x)  # Clear [x]
 
     residual_norm = preconditioned_iteration(

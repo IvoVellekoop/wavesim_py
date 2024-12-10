@@ -94,6 +94,16 @@ def divide(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray
 
 
 @dispatch
+def add(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
+    np.add(_get_value(a), _get_value(b), out=out.d)
+
+
+@dispatch
+def subtract(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
+    np.subtract(_get_value(a), _get_value(b), out=out.d)
+
+
+@dispatch
 def mix(alpha: scalar, a: NumpyArray | scalar, beta: scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
     """Computes out->α·a + β·b."""
     _numba_mix(alpha, _get_value(a), beta, _get_value(b), out.d)
@@ -129,6 +139,12 @@ def matmul(matrix: NumpyArray, x: NumpyArray, /, *, axis: int, out: NumpyArray):
 def inner_product(a: NumpyArray, b: NumpyArray, /) -> complex:
     retval = np.vdot(a.d, b.d)
     return retval.real if a is b else retval  # remove small imaginary part if present
+
+
+@dispatch
+def norm_squared(a: NumpyArray,/) -> complex:
+    retval = np.vdot(a.d, a.d)
+    return retval.real  # remove small imaginary part if present
 
 
 @dispatch

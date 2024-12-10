@@ -1,7 +1,8 @@
 """
 Run Helmholtz example
 =====================
-Example script to run a simulation of a point source in a random refractive index map using the Helmholtz equation.
+Example script to run a simulation of a point source in a 
+random refractive index map using the Helmholtz equation.
 """
 
 import os
@@ -9,7 +10,6 @@ import sys
 
 import numpy as np
 from time import time
-from scipy.fft import fftn, ifftn, fftshift
 import matplotlib.pyplot as plt
 from matplotlib import colors
 

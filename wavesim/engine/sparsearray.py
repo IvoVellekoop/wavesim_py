@@ -134,6 +134,30 @@ def multiply(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /
 
 
 @dispatch
+def add(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /, *, out: Array):
+    """Computes out = a+b"""
+    if not isinstance(b, SparseArray):
+        copy(b, out=out)
+    elif not isinstance(a, SparseArray):
+        copy(a, out=out)
+    else:
+        copy(0.0, out=out)
+
+    # then add the sparse parts
+    if isinstance(a, SparseArray):
+        for a_, out_ in blocked(a, out):
+            add(a_, out_, out=out_)
+    if isinstance(b, SparseArray):
+        for b_, out_ in blocked(b, out):
+            add(b_, out_, out=out_)
+
+
+@dispatch
+def subtract(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /, *, out: Array):
+    """Computes out = a-b"""
+    mix(1.0, a, -1.0, b, out = out)
+
+@dispatch
 def inner_product(a: SparseArray | Array, b: SparseArray | Array, /) -> complex:
     inner = 0.0
     if isinstance(a, SparseArray):

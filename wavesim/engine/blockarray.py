@@ -263,6 +263,32 @@ def mix(
 
 
 @dispatch
+def add(
+    a: BlockArray | Array | scalar,
+    b: BlockArray | Array | scalar,
+    /,
+    *,
+    out: BlockArray | Array,
+):
+    """Computes out->a + b."""
+    for a_, b_, out_ in blocked((a, b, out)):
+        add(a_, b_, out=out_)
+
+
+@dispatch
+def subtract(
+    a: BlockArray | Array | scalar,
+    b: BlockArray | Array | scalar,
+    /,
+    *,
+    out: BlockArray | Array,
+):
+    """Computes out->a - b."""
+    for a_, b_, out_ in blocked((a, b, out)):
+        subtract(a_, b_, out=out_)
+
+
+@dispatch
 def lerp(
     a: BlockArray | Array | scalar,
     b: BlockArray | Array,
@@ -298,9 +324,9 @@ def inner_product(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar
 
 
 @dispatch
-def norm_squared(a: BlockArray | Array | scalar,/) -> complex:
+def norm_squared(a: BlockArray,/) -> complex:
     norm2 = 0.0
-    for a_ in blocked((a)):
+    for a_ in a.blocks.flat:
         norm2 += norm_squared(a_)
 
     return norm2

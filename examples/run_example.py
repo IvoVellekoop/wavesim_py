@@ -9,9 +9,7 @@ import os
 import sys
 
 import numpy as np
-from cupy.cuda.runtime import profilerStart, profilerStop
 from time import time
-from scipy.fft import fftn, ifftn, fftshift
 import matplotlib.pyplot as plt
 from matplotlib import colors
 
@@ -60,9 +58,7 @@ else:
 domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
 
 start = time()
-profilerStart()
 u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=1000)
-profilerStop()
 end = time() - start
 print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
 

@@ -294,7 +294,7 @@ def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     This is a convenience function for mix(1.0, a, 1.0, b, out=out)
     """
     # mix(1.0, a, 1.0, b, out=out)
-    add(a, b, out = out)
+    raise NotImplementedError(f"add not implemented for arrays of type ({type(a)}, {type(b)})->{type(out)}")
 
 
 @dispatch
@@ -304,7 +304,7 @@ def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     This is a convenience function for mix(1.0, a, -1.0, b, out=out)
     """
     # mix(1.0, a, -1.0, b, out=out)
-    subtract(a, b, out = out)
+    raise NotImplementedError(f"add not implemented for arrays of type ({type(a)}, {type(b)})->{type(out)}")
 
 
 def scale(alpha: scalar, a: Array | scalar, /, *, offset: Array | scalar = 0.0, out: Array):

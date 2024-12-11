@@ -82,15 +82,11 @@ class WrapCorrectedDomain(Domain):
         self.propagator_kernel = propagator_kernel
         self.inverse_propagator_kernel = inverse_propagator_kernel
 
-        # Compute along which axes to apply wrapping and transfer corrections
-        # 2 wrap corrections, except for periodic axes with a single domain
-        # 0 transfer corrections for axes with 1 domain
-        # 1 transfer corrections for non-periodic axes with 2 domains
-        # 2 otherwise
         n_subdomains = np.array(block_shape(permittivity))
-        correction_count = 2 * ~((n_subdomains == 1) & np.asarray(periodic))  # wrap correction
-        correction_count += 2 * (n_subdomains > 1)  # transfer correction
-        correction_count -= 1 * ((n_subdomains == 2) & ~np.asarray(periodic))  # special case
+        
+        # Compute counter for norm of wrapping matrix to determine the scale factor
+        # 2 per axis with more than 1 subdomain
+        correction_count = 2 * (n_subdomains > 1)
 
         # A wrapping correction is always needed, unless we only have a single subdomain along the axis and that
         # subdomain is periodic.

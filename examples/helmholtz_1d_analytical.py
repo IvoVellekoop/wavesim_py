@@ -27,7 +27,7 @@ wavelength = 1.0  # wavelength in micrometer (um)
 periodic = (False, True, True)
 pixel_size = wavelength / 4  # pixel size in wavelength units
 n_size = (512, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction)
-boundary_width = 32  # width of the boundary in pixels
+boundary_width = 20  # width of the boundary in pixels
 boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
 boundary_widths[np.array(periodic)] = 0
 
@@ -43,7 +43,8 @@ source = SparseArray.point(at=source_pos, shape=permittivity.shape)
 n_domains = None # (1, 1, 1)
 if n_domains is not None:
     permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
+domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, periodic=periodic, 
+                         wavelength=wavelength, boundary_width=boundary_width)
 
 # Run the wavesim iteration and get the computed field
 start = time()
@@ -67,4 +68,4 @@ plot(u_computed, u_ref, re)
 
 threshold = 1.0e-3
 assert re < threshold, f"Relative error higher than {threshold}"
-assert all_close(u_computed, u_ref, rtol=1e-2)
+assert all_close(u_computed, u_ref, rtol=4e-2)

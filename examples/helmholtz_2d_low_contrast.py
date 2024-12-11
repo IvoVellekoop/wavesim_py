@@ -31,7 +31,7 @@ n_fat = 1.46
 wavelength = 0.532  # Wavelength in micrometers
 pixel_size = wavelength / (3 * abs(n_fat))  # Pixel size in wavelength units
 periodic = (False, False, True)
-boundary_wavelengths = 10  # Boundary width in wavelengths
+boundary_wavelengths = 5  # Boundary width in wavelengths
 boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
 boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
 boundary_widths[np.array(periodic)] = 0
@@ -52,10 +52,11 @@ data = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILIN
 data = factory(data, dtype=np.complex64)
 source = SparseArray(data, at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape, dtype=np.complex64)
 
-n_domains = None  # number of domains in each direction
+n_domains = None # (1, 1, 1)  # number of domains in each direction
 if n_domains is not None:
     permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, wavelength=wavelength)
+domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, 
+                         wavelength=wavelength, boundary_width=boundary_width)
 
 # Run the wavesim iteration and get the computed field
 start = time()

@@ -161,7 +161,7 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
     pixel_size = wavelength / 4  # pixel size in wavelength units
     n_size = (512, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction)
     permittivity = NumpyArray(np.ones(n_size))
-    boundary_width = 32  # width of the boundary in pixels
+    boundary_width = 20  # width of the boundary in pixels
     boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
     boundary_widths[np.array(periodic)] = 0
     permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=1.0)
@@ -172,7 +172,8 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
-    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
+    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, periodic=periodic, 
+                             wavelength=wavelength, boundary_width=boundary_width)
 
     u_computed = preconditioned_richardson(domain, source, max_iterations=2000)[0].squeeze()
 

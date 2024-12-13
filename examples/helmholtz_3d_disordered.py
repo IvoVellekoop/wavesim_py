@@ -28,7 +28,7 @@ if os.path.basename(os.getcwd()) == "examples":
 wavelength = 1.0  # Wavelength in micrometers
 pixel_size = wavelength / 4  # Pixel size in wavelength units
 periodic = (False, False, False)
-boundary_wavelengths = 2  # Boundary width in wavelengths
+boundary_wavelengths = 3  # Boundary width in wavelengths
 boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
 boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
 boundary_widths[np.array(periodic)] = 0
@@ -41,10 +41,11 @@ permittivity = factory(permittivity)
 # Source term
 source = construct_source(source_type='point', at=np.asarray(permittivity.shape) // 2 - 1, shape=permittivity.shape)
 
-n_domains = None  # number of domains in each direction
+n_domains = None # (1, 1, 1)  # number of domains in each direction
 if n_domains is not None:
     permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
+domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, 
+                         wavelength=wavelength, boundary_width=boundary_width)
 
 # Run the wavesim iteration and get the computed field
 start = time()

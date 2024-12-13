@@ -29,7 +29,7 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
     periodic = (False, True, True)
     pixel_size = wavelength / 4  # pixel size in wavelength units
     n_size = (256, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction)
-    boundary_width = 40  # width of the boundary in pixels
+    boundary_width = 20  # width of the boundary in pixels
     boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
     boundary_widths[np.array(periodic)] = 0
 
@@ -45,7 +45,8 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
+    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, periodic=periodic, 
+                             wavelength=wavelength, boundary_width=boundary_width)
 
     u_computed = preconditioned_richardson(domain, source, max_iterations=2000)[0].squeeze()
 
@@ -82,7 +83,7 @@ def test_2d_low_contrast(n_domains):
     wavelength = 0.532  # Wavelength in micrometers
     pixel_size = wavelength / (3 * abs(n_fat))  # Pixel size in wavelength units
     periodic = (False, False, True)
-    boundary_wavelengths = 10  # Boundary width in wavelengths
+    boundary_wavelengths = 5  # Boundary width in wavelengths
     boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
     boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
     boundary_widths[np.array(periodic)] = 0
@@ -105,7 +106,8 @@ def test_2d_low_contrast(n_domains):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, wavelength=wavelength)
+    domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, 
+                             wavelength=wavelength, boundary_width=boundary_width)
 
     # Run the wavesim iteration and get the computed field
     u_computed = preconditioned_richardson(domain, source, max_iterations=10000)[0]
@@ -140,7 +142,7 @@ def test_2d_high_contrast(n_domains):
     wavelength = 0.532  # Wavelength in micrometers
     pixel_size = wavelength / (3 * np.max(abs(n_contrast + 1)))  # Pixel size in wavelength units
     periodic = (False, False, True)
-    boundary_wavelengths = 10  # Boundary width in wavelengths
+    boundary_wavelengths = 5  # Boundary width in wavelengths
     boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
     boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
     boundary_widths[np.array(periodic)] = 0
@@ -166,7 +168,8 @@ def test_2d_high_contrast(n_domains):
     n_domains = None  # number of domains in each direction
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, wavelength=wavelength)
+    domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, 
+                             wavelength=wavelength, boundary_width=boundary_width)
 
     # Run the wavesim iteration and get the computed field
     u_computed = preconditioned_richardson(domain, source, max_iterations=int(1.0e5))[0]
@@ -225,7 +228,8 @@ def test_3d_disordered(n_domains):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
+    domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, 
+                             wavelength=wavelength, boundary_width=boundary_width)
 
     u_computed, iterations, residual_norm = preconditioned_richardson(domain, source)
     roi = (slice(boundary_widths[i][0], u_computed.shape[i]-boundary_widths[i][1]) for i in range(3))

@@ -5,6 +5,7 @@ Test to compare the result of Wavesim to analytical results.
 Compare 1D free-space propagation with analytic solution.
 """
 
+import os
 import numpy as np
 from time import time
 import sys
@@ -17,12 +18,15 @@ from wavesim.iteration import preconditioned_richardson  # to run the wavesim it
 from tests import analytical_solution, all_close, relative_error
 from __init__ import plot
 
+if os.path.basename(os.getcwd()) == "examples":
+    os.chdir("..")
+
 # Parameters
 wavelength = 1.0  # wavelength in micrometer (um)
 periodic = (False, True, True)
 pixel_size = wavelength / 4  # pixel size in wavelength units
 n_size = (512, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction)
-boundary_width = 32  # width of the boundary in pixels
+boundary_width = 20  # width of the boundary in pixels
 boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
 boundary_widths[np.array(periodic)] = 0
 
@@ -38,13 +42,14 @@ source = SparseArray.point(at=source_pos, shape=permittivity.shape)
 n_domains = None # (1, 1, 1)
 if n_domains is not None:
     permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
+domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, periodic=periodic, 
+                         wavelength=wavelength, boundary_width=boundary_width)
 
 # Run the wavesim iteration and get the computed field
 start = time()
 u_computed, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=2000)
 end = time() - start
-print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
+print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
 roi = slice(boundary_width, -boundary_width)
 u_computed = u_computed.squeeze()[roi]
 

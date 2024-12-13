@@ -1,7 +1,8 @@
 """
 Run Helmholtz example
 =====================
-Example script to run a simulation of a point source in a random refractive index map using the Helmholtz equation.
+Example script to run a simulation of a point source in a 
+random refractive index map using the Helmholtz equation.
 """
 
 import os
@@ -9,7 +10,6 @@ import sys
 
 import numpy as np
 from time import time
-from scipy.fft import fftn, ifftn, fftshift
 import matplotlib.pyplot as plt
 from matplotlib import colors
 
@@ -60,7 +60,7 @@ domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelengt
 start = time()
 u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=1000)
 end = time() - start
-print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}")
+print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
 
 # %% Postprocessing
 
@@ -81,7 +81,8 @@ with open("logs/output.txt", "a") as file:
     file.write(output)
 
 # %% crop and save the field
-u = u.squeeze()[*([slice(boundary_width, -boundary_width)] * n_dims)]
+roi = (slice(boundary_widths[i][0], u_computed.shape[i]-boundary_widths[i][1]) for i in range(3))
+u = u[*roi].squeeze()
 np.savez_compressed(f"{file_name}.npz", u=u)  # save the field
 
 # %% plot the field

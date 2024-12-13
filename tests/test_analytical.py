@@ -3,7 +3,7 @@ import pytest
 import numpy as np
 from matplotlib import pyplot as plt
 
-from wavesim.engine import Array, scale, inner_product, copy, add, SparseArray, NumpyArray, BlockArray
+from wavesim.engine import Array, scale, inner_product, norm_squared, copy, add, SparseArray, NumpyArray, BlockArray
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.utilities import add_absorbing_boundaries
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
@@ -135,7 +135,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     # compute initial residual
     add(x, source, out=x)
     preconditioner(domain, x, out=x, buffers=buffers)  # [x] = B(L+1)⁻¹y
-    init_norm = inner_product(x, x)  # inverse of initial norm, 1 / norm([x])
+    init_norm = norm_squared(x)  # inverse of initial norm, 1 / norm([x])
     copy(0, out=x)  # Clear [x]
 
     residual_norm = preconditioned_iteration(
@@ -161,7 +161,7 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
     pixel_size = wavelength / 4  # pixel size in wavelength units
     n_size = (512, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction)
     permittivity = NumpyArray(np.ones(n_size))
-    boundary_width = 32  # width of the boundary in pixels
+    boundary_width = 20  # width of the boundary in pixels
     boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
     boundary_widths[np.array(periodic)] = 0
     permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=1.0)
@@ -172,7 +172,8 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
-    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
+    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, periodic=periodic, 
+                             wavelength=wavelength, boundary_width=boundary_width)
 
     u_computed = preconditioned_richardson(domain, source, max_iterations=2000)[0].squeeze()
 

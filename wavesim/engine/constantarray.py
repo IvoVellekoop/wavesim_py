@@ -77,6 +77,18 @@ def multiply(a: ConstantArray | Array | scalar, b: ConstantArray | Array | scala
 
 
 @dispatch
+def add(a: ConstantArray | Array | scalar, b: ConstantArray | Array | scalar, /, *, out: Array):
+    """Computes out = a+b"""
+    add(_get_value(a), _get_value(b), out=out)
+
+
+@dispatch
+def subtract(a: ConstantArray | Array | scalar, b: ConstantArray | Array | scalar, /, *, out: Array):
+    """Computes out = a-b"""
+    subtract(_get_value(a), _get_value(b), out=out)
+
+
+@dispatch
 def divide(a: ConstantArray | Array | scalar, b: ConstantArray | Array | scalar, /, *, out: Array):
     """Computes out = a/b"""
     divide(_get_value(a), _get_value(b), out=out)
@@ -85,6 +97,11 @@ def divide(a: ConstantArray | Array | scalar, b: ConstantArray | Array | scalar,
 @dispatch
 def inner_product(a: ConstantArray | Array | scalar, b: ConstantArray | Array | scalar, /) -> complex:
     return inner_product(_get_value(a), _get_value(b))
+
+
+@dispatch
+def norm_squared(a: ConstantArray | Array | scalar,/) -> complex:
+    return norm_squared(_get_value(a))
 
 
 @dispatch

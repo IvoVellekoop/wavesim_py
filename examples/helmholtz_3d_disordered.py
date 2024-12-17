@@ -56,7 +56,7 @@ roi = (slice(boundary_widths[i][0], u_computed.shape[i]-boundary_widths[i][1]) f
 u_computed = u_computed[*roi].squeeze()
 
 # load dictionary of results from matlab wavesim/anysim for comparison and validation
-u_ref = -np.squeeze(loadmat("examples/matlab_results.mat")["u3d_disordered"])
+u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u3d_disordered"])
 
 # Compute relative error with respect to the reference solution
 re = relative_error(u_computed, u_ref)

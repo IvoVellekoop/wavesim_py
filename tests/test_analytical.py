@@ -57,7 +57,9 @@ def test_no_propagation():
     y = domain_operator(domain, "forward")(x)
     assert all_close(y, k2 * xg)
     M = domain_operator(domain, "richardson", alpha=alpha, source=y)
-    assert all_close(M(0), (domain.scale * alpha / L1) * B * y.gather())
+    assert all_close(M(0), (-domain.scale * alpha / L1) * B * y.gather())
+
+    scale(-1.0, x, out=x)  # x = -x to compensate for negative source in the richardson iteration
 
     # invert the system, first by manually performing the richardson iteration
     x_wavesim = 0
@@ -179,7 +181,7 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
 
     c = domain.coordinates(0).squeeze()
     c = c - c[source_pos[0]]
-    u_ref = -analytical_solution(c, wavelength)  # todo: factor -1
+    u_ref = analytical_solution(c, wavelength)
     roi = slice(boundary_width, -boundary_width)
     assert relative_error(u_computed[roi], u_ref[roi]) < 1.0e-3
     assert all_close(u_computed[roi], u_ref[roi], rtol=4e-2)  # todo: error is too high

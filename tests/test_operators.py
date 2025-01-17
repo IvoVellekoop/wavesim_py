@@ -74,11 +74,12 @@ def test_operators(params):
     b = random_vector(domain.shape)
     Γb = Γ(b)
     M = domain_operator(domain, "richardson", source=b, alpha=α)
-    assert all_close(M(0), α * Γb.gather())
+    assert all_close(M(0), -α * Γb.gather())
 
     # compute Richardson iteration x + α(Γb - ΓAx)
     residual = domain.allocate()
-    subtract(Γb, ΓAx, out=residual)
+    scale(-1.0, Γb, out=residual)  # negative source term in the Helmholtz equation
+    subtract(residual, ΓAx, out=residual)
     scale(α, residual, out=residual)
     add(x, residual, out=residual)
     assert all_close(M(x), residual)  # x.to(residual.device) + α * residual)

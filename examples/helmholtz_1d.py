@@ -56,7 +56,7 @@ roi = slice(boundary_width, -boundary_width)
 u_computed = u_computed.squeeze()[roi]
 
 # load dictionary of results from matlab wavesim/anysim for comparison and validation
-u_ref = -np.squeeze(loadmat("examples/matlab_results.mat")["u"])
+u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u"])
 
 # Compute relative error with respect to the reference solution
 re = relative_error(u_computed, u_ref)

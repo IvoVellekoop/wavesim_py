@@ -51,7 +51,7 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
     u_computed = preconditioned_richardson(domain, source, max_iterations=2000)[0].squeeze()
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
-    u_ref = -np.squeeze(loadmat("examples/matlab_results.mat")["u"]) # todo: factor -1
+    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u"])
     roi = slice(boundary_width, -boundary_width)
     
     re = relative_error(u_computed[roi], u_ref)
@@ -115,7 +115,7 @@ def test_2d_low_contrast(n_domains):
     u_computed = u_computed[*roi].squeeze()
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
-    u_ref = -np.squeeze(loadmat("examples/matlab_results.mat")["u2d_lc"])
+    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u2d_lc"])
 
     # Compute relative error with respect to the reference solution
     re = relative_error(u_computed, u_ref)
@@ -177,7 +177,7 @@ def test_2d_high_contrast(n_domains):
     u_computed = u_computed[*roi].squeeze()
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
-    u_ref = -np.squeeze(loadmat("examples/matlab_results.mat")["u2d_hc"])
+    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u2d_hc"])
 
     # Compute relative error with respect to the reference solution
     re = relative_error(u_computed, u_ref)
@@ -236,7 +236,7 @@ def test_3d_disordered(n_domains):
     u_computed = u_computed[*roi].squeeze()
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
-    u_ref = -np.squeeze(loadmat("examples/matlab_results.mat")["u3d_disordered"])
+    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u3d_disordered"])
 
     # Compute relative error with respect to the reference solution
     re = relative_error(u_computed, u_ref)

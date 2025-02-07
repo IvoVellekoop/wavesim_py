@@ -72,7 +72,7 @@ class WrapCorrectedDomain(Domain):
         )
 
         # parameter validation
-        if any(boundary_width > 0.5 * shape[d] for d, p in enumerate(periodic) if p is False):
+        if any(boundary_width > 0.5 * s for s, p in zip(shape, periodic) if p is False):
             raise ValueError(
                 f"Domain boundary of {boundary_width} is too large for the given domain size {permittivity.shape}"
             )
@@ -83,7 +83,7 @@ class WrapCorrectedDomain(Domain):
         self.inverse_propagator_kernel = inverse_propagator_kernel
 
         n_subdomains = np.array(block_shape(permittivity))
-        
+
         # Compute counter for norm of wrapping matrix to determine the scale factor
         # 2 per axis with more than 1 subdomain
         correction_count = 2 * (n_subdomains > 1)
@@ -97,8 +97,7 @@ class WrapCorrectedDomain(Domain):
         self.boundary_widths[correction_count == 0, :] = 0
 
         # compute wrapping matrix and its norm
-        v_wrap = _make_wrap_matrix(pixel_size, boundary_width)
-        v_wrap_norm = np.linalg.norm(v_wrap, ord=2).item() if v_wrap.size > 0 else 0.0
+        v_wrap, v_wrap_norm = self.make_wrap_matrix(boundary_width)
 
         # Determine optimum shift to reduce ||V|| and scale so that ||V|| = 0.95
         # Note that the permittivity needs to be scaled with k0² to get the potential
@@ -234,27 +233,29 @@ class WrapCorrectedDomain(Domain):
             self.inverse_propagator_kernel(out_, *tuple(kernels_), out=out_)
             ifft(out_, axes=axes, out=out_)
 
+    def make_wrap_matrix(self, boundary_width: int) -> tuple[np.ndarray, float]:
+        """Make the matrices for the wrapping correction
 
-def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:
-    """Make the matrices for the wrapping correction
+        Args:
+            boundary_width: number of pixels in the boundary
 
-    Args:
-        pixel_size
-        n_boundary: number of pixels in the boundary
+        Returns:
+            wrapping correction matrix of size n_boundary × n_boundary
+            and the norm of that matrix
+        """
+        if boundary_width == 0:
+            return np.zeros((0, 0), dtype=np.float64), 0.0
 
-    Returns:
-        wrapping correction matrix of size n_boundary × n_boundary
-    """
-    # construct the kernel
-    kernel_section = laplace_kernel_1d(pixel_size, n_boundary * 6 + 1)
+        # construct the kernel
+        kernel_section = laplace_kernel_1d(self.pixel_size, boundary_width * 6 + 1)
 
-    # construct a non-cyclic convolution matrix that computes the wrapping artifacts only
-    wrap_matrix = np.zeros((n_boundary, n_boundary), dtype=np.float64)
-    for r in range(n_boundary):
-        size = r
-        wrap_matrix[r, :] = kernel_section[n_boundary - size : 2 * n_boundary - size]
+        # construct a non-cyclic convolution matrix that computes the wrapping artifacts only
+        wrap_matrix = np.zeros((boundary_width, boundary_width), dtype=np.float64)
+        for r in range(boundary_width):
+            size = r
+            wrap_matrix[r, :] = kernel_section[boundary_width - size : 2 * boundary_width - size]
 
-    return wrap_matrix
+        return wrap_matrix, np.linalg.norm(wrap_matrix, ord=2).item()
 
 
 def _center(x: Array) -> tuple[Array, float]:

@@ -87,3 +87,19 @@ def laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
     x_kernel[0] = 1.0 / 3.0  # remove singularity at x=0
     x_kernel *= -np.pi**2 / pixel_size**2
     return x_kernel
+
+
+def diff_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
+    """Compute the kernel for the first derivative operator
+
+    Returns:
+        The kernel for the first derivative operator in real space.
+        The elements at negative positions are wrapped to the end of the array.
+    """
+    x = np.fft.ifftshift(np.arange(-np.floor(length / 2), np.ceil(length / 2), dtype=np.float64)) * np.pi
+    if x.size == 1:
+        return x  # = [0.0]
+    x[0] = 1  # prevent division by 0 warning
+    x_kernel = np.pi / pixel_size * np.cos(x) / x
+    x_kernel[0] = 0  # remove singularity at x=0
+    return x_kernel

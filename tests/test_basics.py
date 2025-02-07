@@ -15,7 +15,7 @@ from wavesim.engine import (
     clone,
 )
 from wavesim.helmholtzdomain import HelmholtzDomain
-from wavesim.utilities import laplace_kernel_1d
+from wavesim.utilities import laplace_kernel_1d, diff_kernel_1d
 from . import all_close, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
@@ -73,11 +73,21 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
 
 
 @pytest.mark.parametrize("pixel_size", [1.0, 0.25])
-def test_laplace_kernel(pixel_size):
-    size = 1024
+@pytest.mark.parametrize("size", [1024, 1025])
+def test_laplace_kernel(pixel_size, size):
     kernel = as_complex(NumpyArray(laplace_kernel_1d(pixel_size, size)))
     fft(kernel, axes=(0,), out=kernel)
     correct_kernel = -((2 * np.pi * np.fft.fftfreq(size, pixel_size)) ** 2)
+    assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01)
+
+
+@pytest.mark.parametrize("pixel_size", [1.0, 0.25])
+@pytest.mark.parametrize("size", [1024, 1025])
+def test_diff_kernel(pixel_size, size):
+    size = 1025
+    kernel = as_complex(NumpyArray(diff_kernel_1d(pixel_size, size)))
+    fft(kernel, axes=(0,), out=kernel)
+    correct_kernel = 1j * 2 * np.pi * np.fft.fftfreq(size, pixel_size)
     assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01)
 
 

@@ -11,15 +11,6 @@ from wavesim.engine import (
 from .wrapcorrecteddomain import WrapCorrectedDomain
 
 
-# array has methods:
-# get: return data as np array
-# set: set data from np array or scalar
-# mix: replace data by α·self + β·y. Has option for specifying an offset index for array y (which can be smaller than x)
-# convolve: fast convolution with specified kernel
-# edges: return 6-tuple with edge slices of specified width
-# matmul: matrix multiplication with specified matrix along specified axis
-
-
 class HelmholtzDomain(WrapCorrectedDomain):
     """
     Represents a domain with wrapping correction using V_wrap.

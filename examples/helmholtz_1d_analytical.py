@@ -56,7 +56,7 @@ u_computed = u_computed.squeeze()[roi]
 # Compute the analytical solution
 c = domain.coordinates(0).squeeze()
 c = c - c[source_pos[0]]
-u_ref = -analytical_solution(c, wavelength)[roi]  # todo: factor -1
+u_ref = analytical_solution(c, wavelength)[roi]
 
 # Compute relative error with respect to the analytical solution
 re = relative_error(u_computed, u_ref)

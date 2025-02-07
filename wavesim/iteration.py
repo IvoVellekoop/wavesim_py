@@ -120,7 +120,7 @@ def preconditioned_iteration(
     medium, propagator = domain.medium, domain.propagator
 
     medium(x, buffers=buffers, out=tmp)  # [tmp] = B·x
-    scale(domain.scale, source, offset=tmp, out=tmp)  # [tmp] = B·x + c·y
+    scale(-domain.scale, source, offset=tmp, out=tmp)  # [tmp] = B·x + c·y
     propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
     subtract(x, tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)
     medium(tmp, buffers=buffers, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))

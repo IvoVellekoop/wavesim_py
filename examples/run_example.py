@@ -81,7 +81,7 @@ with open("logs/output.txt", "a") as file:
     file.write(output)
 
 # %% crop and save the field
-roi = (slice(boundary_widths[i][0], u_computed.shape[i]-boundary_widths[i][1]) for i in range(3))
+roi = (slice(boundary_widths[i][0], u.shape[i]-boundary_widths[i][1]) for i in range(3))
 u = u[*roi].squeeze()
 np.savez_compressed(f"{file_name}.npz", u=u)  # save the field
 

@@ -230,12 +230,12 @@ def fft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
 
 
 @dispatch
-def ifft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
+def ifft(x: CupyArray, norm: str=None, /, *, axes: tuple[int, ...], out: CupyArray):
     """Perform an inverse FFT along the specified axis"""
     # todo: prevent new memory allocation
     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
         raise ValueError("Output array must have the same shape and dtype as the input array")
-    out.d = cp.fft.ifftn(x.d, axes=axes)
+    out.d = cp.fft.ifftn(x.d, axes=axes, norm=norm)
 
 
 def _get_value(x: CupyArray | scalar, dtype) -> np.ndarray | scalar:

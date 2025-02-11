@@ -216,7 +216,7 @@ class WrapCorrectedDomain(Domain):
         for x_, out_, kernels_ in block_iter(x, out, self.kernels):
             fft(x_, axes=axes, out=out_)
             self.propagator_kernel(out_, *tuple(kernels_), out=out_)
-            ifft(out_, axes=axes, out=out_)
+            ifft(out_, 'forward', axes=axes, out=out_)
 
     def inverse_propagator(self, x: Array, out: Array):
         """Applies the operator (L+1) x .

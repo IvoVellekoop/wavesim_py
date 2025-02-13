@@ -14,6 +14,7 @@ from .array import (
     matmul,
     fft,
     ifft,
+    ifft_normalization,
     new_like,
     empty_like,
     zeros_like,

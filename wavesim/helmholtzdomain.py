@@ -118,7 +118,8 @@ def _inverse_helmholtz_kernel(
     """
     if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
         raise ValueError("Kernel sizes do not match the input array size")
-    _cupy_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
+    numel = x.shape[0] * x.shape[1] * x.shape[2]
+    _cupy_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, numel, out.d)
 
 
 @numba.njit
@@ -145,8 +146,8 @@ _cupy_helmholtz_kernel = cupy.ElementwiseKernel(
 )
 
 _cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
-    "T x, T kernel_x, T kernel_y, T kernel_z",
+    "T x, T kernel_x, T kernel_y, T kernel_z, int32 numel",
     "T out",
-    "out = x * (kernel_x + kernel_y + kernel_z)",
+    "out = x * (kernel_x + kernel_y + kernel_z) / (float)numel",
     "inverse_helmholtz_kernel",
 )

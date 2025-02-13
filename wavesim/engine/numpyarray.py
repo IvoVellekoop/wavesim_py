@@ -172,7 +172,15 @@ def fft(x: NumpyArray, /, *, axes: tuple[int, ...], out: NumpyArray):
 
 
 @dispatch
-def ifft(x: NumpyArray, norm: str=None, /, *, axes: tuple[int, ...], out: NumpyArray):
+def ifft(x: NumpyArray, /, *, axes: tuple[int, ...], out: NumpyArray):
+    """Perform an inverse FFT along the specified axis"""
+    # todo: prevent new memory allocation
+    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
+        raise ValueError("Output array must have the same shape and dtype as the input array")
+    out.d = scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out))
+
+@dispatch
+def ifft_normalization(x: NumpyArray, norm: str, /, *, axes: tuple[int, ...], out: NumpyArray):
     """Perform an inverse FFT along the specified axis"""
     # todo: prevent new memory allocation
     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):

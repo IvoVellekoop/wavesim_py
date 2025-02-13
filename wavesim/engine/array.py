@@ -401,9 +401,14 @@ def fft(x: Array, /, *, axes: tuple[int, ...], out: Array):  # noqa unused argum
 
 
 @dispatch
-def ifft(x: Array, norm: str=None, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments
+def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments
     """Perform an in-place inverse FFT along the specified axis"""
     raise NotImplementedError(f"ifft not implemented for {type(x)}->{type(out)}")
+
+@dispatch
+def ifft_normalization(x: Array, norm: str, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments
+    """Perform an in-place inverse FFT along the specified axis"""
+    raise NotImplementedError(f"ifft_normalization not implemented for {type(x)}->{type(out)}")
 
 
 # endregion

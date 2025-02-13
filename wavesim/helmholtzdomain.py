@@ -141,13 +141,13 @@ def _numba_inverse_helmholtz_kernel(
 _cupy_helmholtz_kernel = cupy.ElementwiseKernel(
     "T x, T kernel_x, T kernel_y, T kernel_z, int32 numel",
     "T out",
-    "out = x / (kernel_x + kernel_y + kernel_z) / (float)numel",
+    "out = x / (kernel_x + kernel_y + kernel_z) / (T)numel",
     "helmholtz_kernel",
 )
 
 _cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
     "T x, T kernel_x, T kernel_y, T kernel_z, int32 numel",
     "T out",
-    "out = x * (kernel_x + kernel_y + kernel_z) / (float)numel",
+    "out = x * (kernel_x + kernel_y + kernel_z) / (T)numel",
     "inverse_helmholtz_kernel",
 )

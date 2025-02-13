@@ -3,7 +3,7 @@ import pytest
 import numpy as np
 from matplotlib import pyplot as plt
 
-from wavesim.engine import Array, scale, inner_product, norm_squared, copy, add, SparseArray, NumpyArray, BlockArray
+from wavesim.engine import Array, scale, inner_product, norm_squared, copy, add, SparseArray, NumpyArray, BlockArray, CupyArray
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.utilities import add_absorbing_boundaries
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
@@ -156,7 +156,8 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
         (3, 1, 1),
     ],
 )
-def test_1d_analytical(n_domains: tuple[int, ...]):
+@pytest.mark.parametrize("factory", [NumpyArray, CupyArray])  # NumpyArray for CPU, CupyArray for GPU acceleration
+def test_1d_analytical(n_domains: tuple[int, ...], factory):
     """Test for 1D free-space propagation. Compare with analytic solution"""
     wavelength = 1.0  # wavelength in micrometer (um)
     periodic = (False, True, True)
@@ -167,13 +168,14 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
     boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
     boundary_widths[np.array(periodic)] = 0
     permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=1.0)
+    permittivity = factory(permittivity)
 
     # construct a source at the center of the domain
     source_pos = np.asarray(n_size) // 2
     source = SparseArray.point(at=source_pos, shape=permittivity.shape)
 
     if n_domains is not None:
-        permittivity = BlockArray(permittivity, n_domains=n_domains)
+        permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
     domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, periodic=periodic, 
                              wavelength=wavelength, boundary_width=boundary_width)
 

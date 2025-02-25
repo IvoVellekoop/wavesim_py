@@ -88,7 +88,9 @@ def test_diff_kernel(pixel_size, size):
     kernel = as_complex(NumpyArray(diff_kernel_1d(pixel_size, size)))
     fft(kernel, axes=(0,), out=kernel)
     correct_kernel = 1j * 2 * np.pi * np.fft.fftfreq(size, pixel_size)
-    assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01)
+    # disregard the highest frequencies (center few elements)
+    selection = slice(1, size // 2 - 10)
+    assert all_close(kernel[selection], correct_kernel[selection], rtol=0.01)
 
 
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])

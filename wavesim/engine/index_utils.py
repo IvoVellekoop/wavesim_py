@@ -112,7 +112,7 @@ def pos_to_slices(start: shape_like | int, stop: shape_like) -> tuple[slice, ...
         start: The start position of the block, use '0' as shorthand for ``(0,) * len(stop)``
         stop: The end position of the block.
     """
-    if start is 0:
+    if isinstance(start, int) and start == 0:
         start = (0,) * len(stop)
     if len(start) != len(stop):
         raise ValueError(f"Start and stop must have the same length, got {len(start)} and {len(stop)}")

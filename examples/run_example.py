@@ -27,7 +27,7 @@ if os.path.basename(os.getcwd()) == "examples":
     os.chdir("..")
 
 # generate a refractive index map
-sim_size = 120 * np.array([1, 1, 1])  # Simulation size in micrometers
+sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometers
 periodic = (False, True, True)
 wavelength = 1.0  # Wavelength in micrometers
 pixel_size = wavelength / 4  # Pixel size in wavelength units
@@ -58,9 +58,7 @@ else:
     n_domains = (1, 1, 1)  # Only used for the file name
 
 # Add this before domain creation
-print("\nInitial GPU Memory Usage:")
-print(f"Total Memory: {cp.get_default_memory_pool().total_bytes() / 1024**3:.2f} GB")
-print(f"Free Memory: {cp.get_default_memory_pool().free_bytes() / 1024**3:.2f} GB")
+initial_memory = cp.get_default_memory_pool().total_bytes() / 1024**3
 
 domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
 
@@ -69,9 +67,10 @@ u, iterations, residual_norm = preconditioned_richardson(domain, source, max_ite
 end = time() - start
 
 # Add this after computation
-print("\nFinal GPU Memory Usage:")
-print(f"Total Memory: {cp.get_default_memory_pool().total_bytes() / 1024**3:.2f} GB")
-print(f"Free Memory: {cp.get_default_memory_pool().free_bytes() / 1024**3:.2f} GB")
+print("\nGPU Memory Usage:")
+print(f"Initial Memory  : {initial_memory:5.2f} GB")
+print(f"Peek Memory     : {cp.get_default_memory_pool().total_bytes() / 1024**3:5.2f} GB")
+print(f"Released Memory : {cp.get_default_memory_pool().free_bytes() / 1024**3:5.2f} GB")
 
 print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
 

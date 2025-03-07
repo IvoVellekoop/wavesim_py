@@ -12,6 +12,7 @@ import numpy as np
 from time import time
 import matplotlib.pyplot as plt
 from matplotlib import colors
+import cupy as cp  # Add this import
 
 sys.path.append(".")
 from wavesim.engine import BlockArray, CupyArray, NumpyArray
@@ -55,11 +56,23 @@ if n_domains is not None:
     permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
 else:
     n_domains = (1, 1, 1)  # Only used for the file name
+
+# Add this before domain creation
+print("\nInitial GPU Memory Usage:")
+print(f"Total Memory: {cp.get_default_memory_pool().total_bytes() / 1024**3:.2f} GB")
+print(f"Free Memory: {cp.get_default_memory_pool().free_bytes() / 1024**3:.2f} GB")
+
 domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
 
 start = time()
 u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=1000)
 end = time() - start
+
+# Add this after computation
+print("\nFinal GPU Memory Usage:")
+print(f"Total Memory: {cp.get_default_memory_pool().total_bytes() / 1024**3:.2f} GB")
+print(f"Free Memory: {cp.get_default_memory_pool().free_bytes() / 1024**3:.2f} GB")
+
 print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
 
 # %% Postprocessing

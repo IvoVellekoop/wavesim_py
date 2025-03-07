@@ -26,7 +26,7 @@ if os.path.basename(os.getcwd()) == "examples":
     os.chdir("..")
 
 # generate a refractive index map
-sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometers
+sim_size = 120 * np.array([1, 1, 1])  # Simulation size in micrometers
 periodic = (False, True, True)
 wavelength = 1.0  # Wavelength in micrometers
 pixel_size = wavelength / 4  # Pixel size in wavelength units

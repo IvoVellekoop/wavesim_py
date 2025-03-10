@@ -28,8 +28,6 @@ class HelmholtzDomain(WrapCorrectedDomain):
     ):
         super().__init__(
             shape=permittivity.shape,
-            propagator_kernel=_helmholtz_kernel,
-            inverse_propagator_kernel=_inverse_helmholtz_kernel,
             permittivity=permittivity,
             pixel_size=pixel_size,
             wavelength=wavelength,
@@ -38,77 +36,89 @@ class HelmholtzDomain(WrapCorrectedDomain):
             boundary_width=boundary_width,
         )
 
+    @dispatch
+    def propagator_kernel(
+        x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
+    ):
+        """Applies the operator (L+1)^-1 x.
 
-@dispatch
-def _helmholtz_kernel(
-    x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
-):
-    """Applies the operator (L+1)^-1 x.
+        Args:
+            x: The input array. Must have shape (N_x, N_y, N_z).
+            kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
+            kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
+            kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
+            out: The output array. Must have the same shape as x.
+        """
+        if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != (
+            (x.shape[0], 1, 1),
+            (1, x.shape[1], 1),
+            (1, 1, x.shape[2]),
+        ):
+            raise ValueError("Kernel sizes do not match the input array size")
+        _numba_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
-    Args:
-        x: The input array. Must have shape (N_x, N_y, N_z).
-        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
-        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
-        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
-        out: The output array. Must have the same shape as x.
-    """
-    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
-        raise ValueError("Kernel sizes do not match the input array size")
-    _numba_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
+    @dispatch
+    def propagator_kernel(
+        x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray
+    ):
+        """Applies the operator (L+1)^-1 x.
 
+        Args:
+            x: The input array. Must have shape (N_x, N_y, N_z).
+            kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
+            kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
+            kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
+            out: The output array. Must have the same shape as x.
+        """
+        if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != (
+            (x.shape[0], 1, 1),
+            (1, x.shape[1], 1),
+            (1, 1, x.shape[2]),
+        ):
+            raise ValueError("Kernel sizes do not match the input array size")
+        _cupy_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
-@dispatch
-def _helmholtz_kernel(
-    x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray
-):
-    """Applies the operator (L+1)^-1 x.
+    @dispatch
+    def inverse_propagator_kernel(
+        x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
+    ):
+        """Applies the operator (L+1) x.
 
-    Args:
-        x: The input array. Must have shape (N_x, N_y, N_z).
-        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
-        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
-        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
-        out: The output array. Must have the same shape as x.
-    """
-    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
-        raise ValueError("Kernel sizes do not match the input array size")
-    _cupy_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
+        Args:
+            x: The input array. Must have shape (N_x, N_y, N_z).
+            kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
+            kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
+            kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
+            out: The output array. Must have the same shape as x.
+        """
+        if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != (
+            (x.shape[0], 1, 1),
+            (1, x.shape[1], 1),
+            (1, 1, x.shape[2]),
+        ):
+            raise ValueError("Kernel sizes do not match the input array size")
+        _numba_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
+    @dispatch
+    def inverse_propagator_kernel(
+        x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray
+    ):
+        """Applies the operator (L+1) x.
 
-@dispatch
-def _inverse_helmholtz_kernel(
-    x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
-):
-    """Applies the operator (L+1) x.
-
-    Args:
-        x: The input array. Must have shape (N_x, N_y, N_z).
-        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
-        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
-        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
-        out: The output array. Must have the same shape as x.
-    """
-    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
-        raise ValueError("Kernel sizes do not match the input array size")
-    _numba_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
-
-
-@dispatch
-def _inverse_helmholtz_kernel(
-    x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray
-):
-    """Applies the operator (L+1) x.
-
-    Args:
-        x: The input array. Must have shape (N_x, N_y, N_z).
-        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
-        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
-        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
-        out: The output array. Must have the same shape as x.
-    """
-    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
-        raise ValueError("Kernel sizes do not match the input array size")
-    _cupy_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
+        Args:
+            x: The input array. Must have shape (N_x, N_y, N_z).
+            kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
+            kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
+            kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
+            out: The output array. Must have the same shape as x.
+        """
+        if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != (
+            (x.shape[0], 1, 1),
+            (1, x.shape[1], 1),
+            (1, 1, x.shape[2]),
+        ):
+            raise ValueError("Kernel sizes do not match the input array size")
+        _cupy_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
 
 @numba.njit

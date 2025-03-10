@@ -324,7 +324,7 @@ def inner_product(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar
 
 
 @dispatch
-def norm_squared(a: BlockArray,/) -> complex:
+def norm_squared(a: BlockArray, /) -> complex:
     norm2 = 0.0
     for a_ in a.blocks.flat:
         norm2 += norm_squared(a_)
@@ -406,7 +406,8 @@ def block_iter(*args):
     for idx in np.ndindex(args[0].shape):
         if len(args) == 1:
             yield args[0][idx]
-        yield tuple(a[idx] for a in args)
+        else:
+            yield tuple(a[idx] for a in args)
 
 
 def block_enumerate(*args):

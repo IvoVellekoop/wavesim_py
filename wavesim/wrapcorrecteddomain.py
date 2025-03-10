@@ -37,8 +37,6 @@ class WrapCorrectedDomain(Domain):
         self,
         *,
         shape: tuple[int, ...],
-        propagator_kernel: Callable,
-        inverse_propagator_kernel: Callable,
         permittivity: Array,
         pixel_size: float,
         wavelength: float,
@@ -70,29 +68,15 @@ class WrapCorrectedDomain(Domain):
             allocator=allocator,
             wavelength=wavelength,
         )
+        _validate_parameters(permittivity, shape, periodic, boundary_width)
 
-        # parameter validation
-        if any(boundary_width > 0.5 * s for s, p in zip(shape, periodic) if p is False):
-            raise ValueError(
-                f"Domain boundary of {boundary_width} is too large for the given domain size {permittivity.shape}"
-            )
-        if boundary_width < 0:
-            raise ValueError("boundary_width must be non-negative")
-
-        self.propagator_kernel = propagator_kernel
-        self.inverse_propagator_kernel = inverse_propagator_kernel
-
-        n_subdomains = np.array(block_shape(permittivity))
-
-        # Compute counter for norm of wrapping matrix to determine the scale factor
-        # 2 per axis with more than 1 subdomain
-        correction_count = 2 * (n_subdomains > 1)
-
+        # Count how many wrapping/transfer corrections are needed
         # A wrapping correction is always needed, unless we only have a single subdomain along the axis and that
         # subdomain is periodic.
         # A transfer correction is needed if we have more than one subdomain along the axis.
-        if any(correction_count) and boundary_width == 0:
-            raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
+        #
+        n_subdomains = np.array(block_shape(permittivity))
+        correction_count = 2 * (n_subdomains > 1)
         self.boundary_widths = np.full((self.ndim, 2), boundary_width, dtype=int)
         self.boundary_widths[correction_count == 0, :] = 0
 
@@ -277,3 +261,17 @@ def _center(x: Array) -> tuple[Array, float]:
         shifted_blocks[idx] = ConstantArray(c, dtype=block.dtype, shape=block.shape)
         r_max = max(r_max, r)
     return BlockArray.new(shifted_blocks), r_max
+
+
+def _validate_parameters(permittivity, shape, periodic, boundary_width):
+    if boundary_width < 0:
+        raise ValueError("boundary_width must be non-negative")
+
+    for block in block_iter(permittivity):
+        if any(boundary_width > 0.5 * s for s, p in zip(block.shape, periodic) if p is False):
+            raise ValueError(
+                f"Domain boundary of {boundary_width} is too large for the given domain size {permittivity.shape}"
+            )
+
+    if boundary_width == 0 and max(block_shape(permittivity)) > 1:
+        raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")

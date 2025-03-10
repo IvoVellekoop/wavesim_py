@@ -59,6 +59,8 @@ class MaxwellDomain(WrapCorrectedDomain):
             boundary_width=boundary_width,
         )
 
+        # we need both the 1st order and 2nd order kernels
+
 
 @dispatch
 def _maxwell_kernel(

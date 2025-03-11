@@ -31,7 +31,7 @@ if os.path.basename(os.getcwd()) == "examples":
 
 # generate a refractive index map
 sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometers
-periodic = (False, True, True)
+periodic = (False, False, False)
 wavelength = 1.0  # Wavelength in micrometers
 pixel_size = wavelength / 4  # Pixel size in wavelength units
 boundary_wavelengths = 10  # Boundary width in wavelengths
@@ -68,7 +68,7 @@ memory_after_domain = pool.total_bytes() / 1024**3
 free_memory_after_domain = pool.free_bytes() / 1024**3
 
 start = time()
-u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=1000)
+u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=2000)
 end = time() - start
 
 # Memory reporting

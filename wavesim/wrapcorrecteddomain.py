@@ -214,16 +214,10 @@ class WrapCorrectedDomain(Domain):
             x = out
 
         axes = tuple(range(self.ndim))
-        if x is out:
-            for out_, kernels_ in block_iter(out, self.kernels):
-                fft(out_, axes=axes, out=out_)
-                self.propagator_kernel(out_, *tuple(kernels_), out=out_)
-                ifft_normalization(out_, 'forward', axes=axes, out=out_)
-        else:
-            for x_, out_, kernels_ in block_iter(x, out, self.kernels):
-                fft(x_, axes=axes, out=out_)
-                self.propagator_kernel(out_, *tuple(kernels_), out=out_)
-                ifft_normalization(out_, 'forward', axes=axes, out=out_)
+        for x_, out_, kernels_ in block_iter(x, out, self.kernels):
+            fft(x_, axes=axes, out=out_)
+            self.propagator_kernel(out_, *tuple(kernels_), out=out_)
+            ifft_normalization(out_, 'forward', axes=axes, out=out_)
 
     def inverse_propagator(self, x: Array, out: Array):
         """Applies the operator (L+1) x .

@@ -12,7 +12,6 @@ import numpy as np
 from time import time
 import matplotlib.pyplot as plt
 from matplotlib import colors
-import cupy as cp
 
 sys.path.append(".")
 from wavesim.engine import BlockArray, CupyArray, NumpyArray
@@ -20,9 +19,6 @@ from __init__ import random_permittivity, construct_source
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities import add_absorbing_boundaries, normalize
-
-# Enable memory pool management
-pool = cp.get_default_memory_pool()
 
 os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
 os.environ["TORCH_USE_CUDA_DSA"] = "1"
@@ -34,7 +30,7 @@ sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometers
 periodic = (False, False, False)
 wavelength = 1.0  # Wavelength in micrometers
 pixel_size = wavelength / 4  # Pixel size in wavelength units
-boundary_wavelengths = 10  # Boundary width in wavelengths
+boundary_wavelengths = 5  # Boundary width in wavelengths
 boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
 boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
 boundary_widths[np.array(periodic)] = 0
@@ -43,9 +39,6 @@ n_dims = len(sim_size.squeeze())  # Number of dimensions
 # Size of the simulation domain
 n_size = sim_size * wavelength / pixel_size  # Size of the simulation domain in pixels
 n_size = tuple(n_size.astype(int))  # Convert to integer for indexing
-
-initial_memory = pool.total_bytes() / 1024**3
-initial_free_memory = pool.free_bytes() / 1024**3
 
 permittivity = random_permittivity(n_size)
 permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=1.0)
@@ -63,31 +56,9 @@ else:
 
 domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
 
-# Record memory after domain creation
-memory_after_domain = pool.total_bytes() / 1024**3
-free_memory_after_domain = pool.free_bytes() / 1024**3
-
 start = time()
 u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=2000)
 end = time() - start
-
-# Memory reporting
-print("\nGPU Memory Usage:")
-print(f"Initial Memory            : {initial_memory:5.2f} GB")
-print(f"Initial Free Memory       : {initial_free_memory:5.2f} GB")
-print(f"After Domain              : {memory_after_domain:5.2f} GB")
-print(f"Free Memory After Domain  : {free_memory_after_domain:5.2f} GB")
-print(f"Peak Memory               : {pool.total_bytes() / 1024**3:5.2f} GB")
-print(f"Released Memory           : {pool.free_bytes() / 1024**3:5.2f} GB")
-
-
-# Cleanup intermediate results
-del permittivity
-pool.free_all_blocks()
-final_memory = pool.total_bytes() / 1024**3
-final_free_memory = pool.free_bytes() / 1024**3
-print(f"Final Memory              : {final_memory:5.2f} GB")
-print(f"Final Free Memory         : {final_free_memory:5.2f} GB")
 
 print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
   

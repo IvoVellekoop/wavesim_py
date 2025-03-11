@@ -30,7 +30,7 @@ if os.path.basename(os.getcwd()) == "examples":
     os.chdir("..")
 
 # generate a refractive index map
-sim_size = 40 * np.array([1, 1, 1])  # Simulation size in micrometers
+sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometers
 periodic = (False, True, True)
 wavelength = 1.0  # Wavelength in micrometers
 pixel_size = wavelength / 4  # Pixel size in wavelength units
@@ -62,7 +62,6 @@ else:
     n_domains = (1, 1, 1)  # Only used for the file name
 
 domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
-#cp.cuda.Stream.null.synchronize()  # Ensure all memory operations are complete
 
 # Record memory after domain creation
 memory_after_domain = pool.total_bytes() / 1024**3
@@ -70,7 +69,6 @@ free_memory_after_domain = pool.free_bytes() / 1024**3
 
 start = time()
 u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=1000)
-#cp.cuda.Stream.null.synchronize()  # Ensure computation is complete
 end = time() - start
 
 # Memory reporting
@@ -86,7 +84,6 @@ print(f"Released Memory           : {pool.free_bytes() / 1024**3:5.2f} GB")
 # Cleanup intermediate results
 del permittivity
 pool.free_all_blocks()
-##cp.cuda.Stream.null.synchronize()  # Ensure all memory operations are complete
 final_memory = pool.total_bytes() / 1024**3
 final_free_memory = pool.free_bytes() / 1024**3
 print(f"Final Memory              : {final_memory:5.2f} GB")

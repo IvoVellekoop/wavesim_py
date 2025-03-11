@@ -225,11 +225,7 @@ def fft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
             f"Output array {x.shape, x.dtype} must have the same shape"
             f" and dtype as the input array {out.shape, out.dtype}, and both dtypes must be complex."
         )
-    if x is out:
-        # In-place FFT
-        cp._cupyx.scipy.fft.fftn(x.d, axes=axes, overwrite_x=True)
-    else:
-        out.d = cp._cupyx.scipy.fft.fftn(x.d, axes=axes)
+    out.d = cp._cupyx.scipy.fft.fftn(x.d, axes=axes, overwrite_x=(x is out))
 
 
 @dispatch
@@ -237,11 +233,7 @@ def ifft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
     """Perform an inverse FFT along the specified axis"""
     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
         raise ValueError("Output array must have the same shape and dtype as the input array")
-    if x is out:
-        # In-place IFFT
-        cp._cupyx.scipy.fft.ifftn(x.d, axes=axes, overwrite_x=True)
-    else:
-        out.d = cp._cupyx.scipy.fft.ifftn(x.d, axes=axes)
+    out.d = cp._cupyx.scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out))
 
 
 @dispatch
@@ -249,11 +241,7 @@ def ifft_normalization(x: CupyArray, norm: str, /, *, axes: tuple[int, ...], out
     """Perform an inverse FFT along the specified axis"""
     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
         raise ValueError("Output array must have the same shape and dtype as the input array")
-    if x is out:
-        # In-place IFFT with normalization
-        cp._cupyx.scipy.fft.ifftn(x.d, axes=axes, norm=norm, overwrite_x=True)
-    else:
-        out.d = cp._cupyx.scipy.fft.ifftn(x.d, axes=axes, norm=norm)
+    out.d = cp._cupyx.scipy.fft.ifftn(x.d, axes=axes, norm=norm, overwrite_x=(x is out))
 
 
 def _get_value(x: CupyArray | scalar, dtype) -> np.ndarray | scalar:

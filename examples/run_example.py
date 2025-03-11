@@ -27,10 +27,10 @@ if os.path.basename(os.getcwd()) == "examples":
 
 # generate a refractive index map
 sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometers
-periodic = (False, True, True)
+periodic = (False, False, False)
 wavelength = 1.0  # Wavelength in micrometers
 pixel_size = wavelength / 4  # Pixel size in wavelength units
-boundary_wavelengths = 10  # Boundary width in wavelengths
+boundary_wavelengths = 5  # Boundary width in wavelengths
 boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
 boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
 boundary_widths[np.array(periodic)] = 0
@@ -47,21 +47,21 @@ permittivity = factory(permittivity)
 
 # construct a source (point, plane wave, or Gaussian beam)
 source = construct_source(source_type='point', at=np.asarray(permittivity.shape) // 2, shape=permittivity.shape)
-# source = construct_source(source_type='plane_wave', at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape, factory=factory)
-# source = construct_source(source_type='gaussian_beam', at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape, factory=factory)
 
 n_domains = None  # number of domains in each direction
 if n_domains is not None:
     permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
 else:
     n_domains = (1, 1, 1)  # Only used for the file name
+
 domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
 
 start = time()
-u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=1000)
+u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=2000)
 end = time() - start
-print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
 
+print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
+  
 # %% Postprocessing
 
 file_name = "./logs/size"

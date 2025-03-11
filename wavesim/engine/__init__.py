@@ -1,6 +1,7 @@
 from .array import (
     Array,
     scalar,
+    Factory,
     add,
     subtract,
     mix,

@@ -14,7 +14,7 @@ from wavesim.engine import (
     subtract,
     clone,
 )
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.helmholtzdomain2 import HelmholtzDomain
 from wavesim.utilities import laplace_kernel_1d, diff_kernel_1d
 from . import all_close, random_vector, random_permittivity
 
@@ -149,9 +149,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
             laplace_kernel = (
                 -(k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size**2
             )  # -∇² [negative of laplace kernel]
-            correct_result = (
-                domain.scale * laplace_kernel + domain.shift.value
-            ) * plane_wave  # L+1 =  scale·(-∇²) + 1.
+            correct_result = (domain.scale * laplace_kernel + domain.shift) * plane_wave  # L+1 =  scale·(-∇²) + 1.
             # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
             # the Fourier-space kernel
             assert all_close(result, correct_result, rtol=0.01)

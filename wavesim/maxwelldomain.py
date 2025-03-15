@@ -7,7 +7,10 @@ from wavesim.engine import (
     NumpyArray,
     Array,
     CupyArray,
+    as_complex,
+    scale,
 )
+from .domain import Domain
 from .wrapcorrecteddomain import WrapCorrectedDomain
 
 ## Things to change:
@@ -22,7 +25,7 @@ from .wrapcorrecteddomain import WrapCorrectedDomain
 #       * change norm computation (temporarily flatten into (3B)x(3B) matrix)
 
 
-class MaxwellDomain(WrapCorrectedDomain):
+class MaxwellDomain(Domain):
     """
     Maxwell's equations for non-magnetic and non-birefringent materials.
     """
@@ -45,21 +48,37 @@ class MaxwellDomain(WrapCorrectedDomain):
         permittivity = permittivity.transpose([*range(permittivity.ndim), None])  # add trailing singleton dim
         allocator = permittivity.factory().to_complex()  # construct allocator for simulation vectors
         allocator.arguments["shape"] = vector_shape  # with 3 vector elements
-        periodic = (*periodic, True)  # last axis is not a spatial axis, so no wrapping correction
+        periodic = (*periodic, True)  # last axis is a special axis (vector elements), no wrapping correction
 
         super().__init__(
-            shape=permittivity.shape,
-            propagator_kernel=_maxwell_kernel,
-            inverse_propagator_kernel=_inverse_maxwell_kernel,
-            permittivity=permittivity,
             pixel_size=pixel_size,
-            wavelength=wavelength,
+            shape=permittivity.shape,
             allocator=allocator,
             periodic=periodic,
-            boundary_width=boundary_width,
+            wavelength=wavelength,
         )
 
-        # we need both the 1st order and 2nd order kernels
+        # center the potentials. Note that the shift may be different for each subdomain
+        shift, v_norm = _center(permittivity)
+        permittivity = as_complex(permittivity)
+        scale = -0.95j / v_norm
+        scale(scale, shift, offset=1.0, out=shift)  # shift = scale * shift + 1
+        scale(-scale, permittivity, offset=shift, out=permittivity)  # 1-V
+        self.shift = shift
+        self.scale = scale / self.k02
+        self.B_scat = permittivity
+
+        # construct the convolution kernels for the 1st order derivative
+        self.kernel_x, self.kernel_y, self.kernel_z = self.create_kernels()
+
+    def propagate(self, x: Array, *, out: Array):
+        """Applies the operator (L+1)^-1 x.
+
+        Args:
+            x: The input array. Must have shape (N_x, N_y, N_z).
+            out: The output array. Must have the same shape as x.
+        """
+        _maxwell_kernel(x, self.kernel_x, self.kernel_y, self.kernel_z, out=out)
 
 
 @dispatch
@@ -135,13 +154,9 @@ def _inverse_maxwell_kernel(
 @numba.njit
 def _numba_maxwell_kernel(
     x: np.ndarray,
-    kernel_x: np.ndarray,
-    kernel_y: np.ndarray,
-    kernel_z: np.ndarray,
     k_x: np.ndarray,
     k_y: np.ndarray,
     k_z: np.ndarray,
-    inv_offset: np.ndarray,
     out: np.ndarray,
 ):
     """Applies the operator (L+1)^-1 x, which is the dyadic Green's function for vector field propagation
@@ -161,7 +176,8 @@ def _numba_maxwell_kernel(
       = x / kernel + k (k·x) / kernel / offset
       = (1.0 / kernel) * (x + k (k·x) offset⁻¹)
     """
-    g0_k = 1.0 / (kernel_x + kernel_y + kernel_z)
+    inv_offset = 1.0  # todo: check this and factor 1.0j below!
+    g0_k = 1.0j / (k_x * k_x + k_y * k_y + k_z * k_z)
     divergence = inv_offset * (k_x * x[..., 0] + k_y * x[..., 1] + k_z * x[..., 2])
     out[..., 0] = g0_k * (x[..., 0] + k_x * divergence)
     out[..., 1] = g0_k * (x[..., 1] + k_y * divergence)
@@ -171,9 +187,6 @@ def _numba_maxwell_kernel(
 @numba.njit
 def _numba_inverse_maxwell_kernel(
     x: np.ndarray,
-    kernel_x: np.ndarray,
-    kernel_y: np.ndarray,
-    kernel_z: np.ndarray,
     k_x: np.ndarray,
     k_y: np.ndarray,
     k_z: np.ndarray,
@@ -186,7 +199,7 @@ def _numba_inverse_maxwell_kernel(
     In Fourier space, this is L u = |k|² x - k (k ⋅ x) + offset·x
     = kernel u - k (k·u) = x
     """
-    kernel = kernel_x + kernel_y + kernel_z
+    kernel = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + 1.0  # todo: check!
     divergence = k_x * x[..., 0] + k_y * x[..., 1] + k_z * x[..., 2]
     out[..., 0] = kernel * (x[..., 0] - k_x * divergence)
     out[..., 1] = kernel * (x[..., 1] - k_y * divergence)
@@ -194,27 +207,19 @@ def _numba_inverse_maxwell_kernel(
 
 
 _cupy_maxwell_kernel = cupy.ElementwiseKernel(
-    "T x, T kernel_x, T kernel_y, T kernel_z, T k_x, T k_y, T k_z, T inv_offset",
+    "T x, T k_x, T k_y, T k_z",
     "T out",
     """
-    g0_k = 1.0 / (kernel_x + kernel_y + kernel_z)
-    divergence = inv_offset * (k_x * x[..., 0] + k_y * x[..., 1] + k_z * x[..., 2])
-    out[..., 0] = g0_k * (x[..., 0] + k_x * divergence)
-    out[..., 1] = g0_k * (x[..., 1] + k_y * divergence)
-    out[..., 2] = g0_k * (x[..., 2] + k_z * divergence)
+    implement!
     """,
     "maxwell_kernel",
 )
 
 _cupy_inverse_maxwell_kernel = cupy.ElementwiseKernel(
-    "T x, T kernel_x, T kernel_y, T kernel_z, T k_x, T k_y, T k_z",
+    "T x, T k_x, T k_y, T k_z",
     "T out",
     """
-    kernel = kernel_x + kernel_y + kernel_z
-    divergence = k_x * x[..., 0] + k_y * x[..., 1] + k_z * x[..., 2]
-    out[..., 0] = kernel * (x[..., 0] - k_x * divergence)
-    out[..., 1] = kernel * (x[..., 1] - k_y * divergence)
-    out[..., 2] = kernel * (x[..., 2] - k_z * divergence)
+    implement!
     """,
     "inverse_maxwell_kernel",
 )

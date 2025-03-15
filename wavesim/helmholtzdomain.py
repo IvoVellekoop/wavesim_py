@@ -11,7 +11,7 @@ from wavesim.engine import (
 from .wrapcorrecteddomain import WrapCorrectedDomain
 
 
-class HelmholtzDomain(WrapCorrectedDomain):
+class HelmholtzDomainOld(WrapCorrectedDomain):
     """
     Represents a domain with wrapping correction using V_wrap.
     Child classes implement the Helmholtz or Maxwell equations.

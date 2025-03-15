@@ -92,24 +92,17 @@ class WrapCorrectedDomain(Domain):
         permittivity = as_complex(permittivity)
 
         # Construct the propagator kernels
-        # Due to the way we construct it, there may be a small offset at k=0
-        # which we need to remove.
-        # This same offset needs to be removed from V_wrap, so that the wrapping correction is correct.
         self.kernels = np.empty((*n_subdomains, self.ndim), dtype=object)
         self.v_wrap = np.empty((*n_subdomains, self.ndim, 2), dtype=object)
         for template, shift, v_wrap_, kernels_ in block_iter(permittivity, self.shift, self.v_wrap, self.kernels):
-            offset = 0.0
             for d in range(self.ndim):
                 kernel_1d = laplace_kernel_1d(self.pixel_size, template.shape[d])
-                kernel_1d = np.fft.fft(kernel_1d).real
-                offset += kernel_1d[0] / kernel_1d.size
-                kernel_1d[0] = 0.0
-                kernel_1d = self.scale * kernel_1d
+                kernel_1d = self.scale * np.fft.fft(kernel_1d).real
                 if d == 0:
                     kernel_1d = kernel_1d + shift.value
                 kernels_[d] = new_like(template, kernel_1d).transpose(0, to=d, ndim=self.ndim)
 
-            v_wrap_[:, 0] = new_like(template, self.scale * (v_wrap - offset))
+            v_wrap_[:, 0] = new_like(template, self.scale * v_wrap)
             v_wrap_[:, 1] = v_wrap_[0, 0].transpose((1, 0))
 
         scale(-self.scale, permittivity, offset=self.shift, out=permittivity)  # 1-V_scat

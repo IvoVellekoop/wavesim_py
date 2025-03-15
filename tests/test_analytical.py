@@ -4,13 +4,75 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 from wavesim.engine import Array, scale, inner_product, norm_squared, copy, add, SparseArray, NumpyArray, BlockArray
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.helmholtzdomain2 import HelmholtzDomain
 from wavesim.utilities import add_absorbing_boundaries
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
 from tests import domain_operator, analytical_solution, relative_error
 from . import random_vector, all_close, random_permittivity
 
 """Tests to compare the result of Wavesim to analytical results"""
+
+
+# def test_wrap_correction_decomposition():
+#     shape = (1, 1, 1024)
+#     permittivity = random_permittivity(shape)
+#     domain = HelmholtzDomain(
+#         permittivity=permittivity,
+#         pixel_size=0.25,
+#         wavelength=1.0,
+#         periodic=(True, True, True),
+#         boundary_width=0,
+#     )
+#     x = np.zeros(shape, dtype=np.float32)
+#     x[0] = 1.0
+#     x = domain.allocate(x)
+#     domain.medium(x, out=x, buffers={})
+#
+#     N = 128
+#     W12 = domain.make_wrap_matrix(N)[0]
+#     W = np.vstack([np.hstack([np.zeros((N, N)), W12.T]), np.hstack([W12, np.zeros((N, N))])])
+#     import matplotlib.pyplot as plt
+#
+#     plt.subplot(2, 3, 1)
+#     plt.imshow(W.real)
+#     plt.colorbar()
+#
+#     # perform a signular value decomposition
+#     U, S, V = np.linalg.svd(W, full_matrices=False)
+#     # plot the singular values
+#     plt.subplot(2, 3, 3)
+#     plt.imshow(U.real)
+#     plt.colorbar()
+#     print(S)
+#
+#     # construct the approximate wrap matrix
+#     cutoff = 8  # needs to be even
+#     S[cutoff:] = 0.0
+#     Wapprox = U @ np.diag(S) @ V
+#     plt.subplot(2, 3, 2)
+#     err = W - Wapprox
+#     plt.imshow(err.real)
+#     plt.title(f"Relative error (Frobenius): {np.linalg.norm(err, 'fro')/np.linalg.norm(W, 'fro'):.2e}")
+#     plt.colorbar()
+#
+#     plt.subplot(2, 3, 4)
+#     plt.plot(U[:, 0].real, label="U[:, 0].real")
+#     plt.plot(U[:, 0].imag, label="U[:, 0].imag")
+#     plt.plot(U[:, 2].real, label="U[:, 2].real")
+#     plt.plot(U[:, 2].imag, label="U[:, 2].imag")
+#     plt.legend()
+#
+#     fU = np.fft.fftshift(np.fft.fft(U, axis=0), axes=0)
+#     plt.subplot(2, 3, 5)
+#     plt.plot(fU[:, 0].real, label="U[:, 0].real")
+#     plt.plot(fU[:, 0].imag, label="U[:, 0].imag")
+#     plt.plot(fU[:, 2].real, label="U[:, 2].real")
+#     plt.plot(fU[:, 2].imag, label="U[:, 2].imag")
+#     plt.legend()
+#
+#     plt.subplot(2, 3, 6)
+#     plt.plot(S)
+#     plt.show()
 
 
 def test_no_propagation():
@@ -33,7 +95,7 @@ def test_no_propagation():
         boundary_width=0,
     )
     # manually disable the propagator
-    L1 = domain.shift.value
+    L1 = domain.shift
 
     def propagator_replacement(data: Array, *, out: Array):
         """Applies the operator (L+1)^-1 x, with L only containing shift."""
@@ -49,7 +111,7 @@ def test_no_propagation():
     # When running the algorithm, we are now solving the system (2 π n / λ)² x = y
 
     # first check if all operators are correct
-    B = domain.shift.value - k2 * domain.scale
+    B = domain.shift - k2 * domain.scale
     alpha = 0.75
     assert all_close(domain_operator(domain, "inverse_propagator")(x), xg * L1)
     assert all_close(domain_operator(domain, "propagator")(x), xg / L1)
@@ -174,8 +236,13 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
-    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, periodic=periodic, 
-                             wavelength=wavelength, boundary_width=boundary_width)
+    domain = HelmholtzDomain(
+        permittivity=permittivity,
+        pixel_size=pixel_size,
+        periodic=periodic,
+        wavelength=wavelength,
+        boundary_width=boundary_width,
+    )
 
     u_computed = preconditioned_richardson(domain, source, max_iterations=2000)[0].squeeze()
 

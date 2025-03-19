@@ -269,7 +269,7 @@ def test_wrapped_propagator():
         subtract(L1, B, out=L1)  # (L+V) y
         x[i] = L1.gather() / domain.scale
 
-    boundaries = np.asarray(domain_multi.B_scat.boundaries[0])
+    boundaries = np.asarray(domain_multi.allocator.arguments["boundaries"][0])
     # plt.plot(x[0].real.squeeze(), label="single")
     # plt.plot(x[1].real.squeeze(), label="multi")
     # plt.plot(x[0].imag.squeeze(), label="single (imag)")

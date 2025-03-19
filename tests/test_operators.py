@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.wrapcorrecteddomain import WrapCorrectedHelmholtzDomain
 from tests import domain_operator, full_matrix
 from . import random_vector, random_permittivity, all_close
 from wavesim.engine import add, subtract, BlockArray, clone, scale
@@ -39,7 +39,7 @@ def construct_domain(n_size, n_domains, n_boundary, periodic=(False, False, True
     permittivity = random_permittivity(n_size)
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
-    return HelmholtzDomain(
+    return WrapCorrectedHelmholtzDomain(
         permittivity=permittivity, periodic=periodic, pixel_size=0.25, boundary_width=n_boundary, wavelength=1.0
     )
 

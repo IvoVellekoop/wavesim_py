@@ -75,7 +75,7 @@ class CupyArray(Array):
         d = cp.expand_dims(self.d.transpose(from_axes), new_axes)
         return CupyArray(d, shape=shape)
 
-    def enclosing_circle(self) -> tuple[complex, float]:
+    def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
         # we could convert this to a kernel to avoid
         # memory allocation in the last step.
         # however, since this is only done once, before
@@ -85,6 +85,9 @@ class CupyArray(Array):
         r_max = self.d.real.max()
         i_min = self.d.imag.min()
         i_max = self.d.imag.max()
+        if enforce_gain_free and i_min < 0:
+            raise ValueError("Imaginary part of the array musts be non-negative.")
+
         c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
         r = abs(self.d - c).max()
         return complex(c), float(r)
@@ -107,15 +110,8 @@ _cupy_lerp = cp.ElementwiseKernel(
     no_return=True,
 )
 
-_cupy_l2norm_squared = cp.ReductionKernel(
-    "T x",
-    "T out",
-    "x * conj(x)",
-    "a + b",
-    "out = a",
-    "0",
-    "l2norm_squared"
-)
+_cupy_l2norm_squared = cp.ReductionKernel("T x", "T out", "x * conj(x)", "a + b", "out = a", "0", "l2norm_squared")
+
 
 @dispatch
 def divide(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
@@ -145,7 +141,7 @@ def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     This is a convenience function for mix(1.0, a, 1.0, b, out=out)
     """
     # mix(1.0, a, 1.0, b, out=out)
-    add(a, b, out = out)
+    add(a, b, out=out)
 
 
 def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
@@ -154,7 +150,7 @@ def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     This is a convenience function for mix(1.0, a, -1.0, b, out=out)
     """
     # mix(1.0, a, -1.0, b, out=out)
-    subtract(a, b, out = out)
+    subtract(a, b, out=out)
 
 
 @dispatch
@@ -190,7 +186,7 @@ def inner_product(a: CupyArray, b: CupyArray, /) -> complex:
 
 
 @dispatch
-def norm_squared(a: CupyArray,/) -> complex:
+def norm_squared(a: CupyArray, /) -> complex:
     # retval = cp.vdot(a.d, a.d)
     # return retval.real  # remove small imaginary part if present
     norm2 = _cupy_l2norm_squared(_get_value(a, a.dtype))

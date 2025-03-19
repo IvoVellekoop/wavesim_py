@@ -115,13 +115,17 @@ class Array(ABC):
         """
         ...
 
-    def enclosing_circle(self) -> tuple[complex, float]:
+    def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
         """Computes a circle enclosing all complex values in the array
 
         The circle does not need to be the smallest enclosing circle.
         It just should be large enough to contain all values:
 
         max |x-c| ≤ r
+
+        Arguments:
+            enforce_gain_free: When True, this check if the real part of the array elements is non-negative.
+                If not, raises an error.
 
         Returns:
             (c:complex, r:float) the center and radius of the circle
@@ -258,7 +262,7 @@ def inner_product(a: scalar, b: scalar, /) -> complex:
 
 
 @dispatch
-def norm_squared(a: scalar,/) -> complex:
+def norm_squared(a: scalar, /) -> complex:
     return np.conj(a) * a
 
 
@@ -286,6 +290,7 @@ def lerp(a: Array | scalar, b: Array | scalar, weight: scalar, /, *, out: Array)
     Default implementation in case weight is a scalar.
     """
     mix(1.0 - weight, a, weight, b, out=out)
+
 
 @dispatch
 def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
@@ -385,7 +390,7 @@ def inner_product(a: Array | scalar, b: Array | scalar, /) -> complex:
 
 
 @dispatch
-def norm_squared(a: Array | scalar,/) -> complex:
+def norm_squared(a: Array | scalar, /) -> complex:
     raise NotImplementedError(f"norm_squared not implemented for arrays of type ({type(a)})")
 
 

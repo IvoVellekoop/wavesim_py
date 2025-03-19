@@ -9,25 +9,19 @@ from wavesim.engine import (
     CupyArray,
     as_complex,
     scale,
+    new_like,
 )
 from .domain import Domain
-from .wrapcorrecteddomain import WrapCorrectedDomain
-
-## Things to change:
-# kernels should be (static?) methods
-# Maxwell should create 2 kernels per axis, instead of 1
-#   * modify create kernel
-#       * make a method instead of function
-#       * create a Bx3xBx3 matrix (operating on the 3-vector field)
-#       * return the diagonal components (kernel) as well as the outer product (divergence - k terms) separately
-#   * modify wrap matrix
-#       * use a Bx3xBx3 matrix
-#       * change norm computation (temporarily flatten into (3B)x(3B) matrix)
+from .utilities import laplace_kernel_1d, diff_kernel_1d
 
 
-class MaxwellDomain(Domain):
+class BasicMaxwellDomain(Domain):
     """
-    Maxwell's equations for non-magnetic and non-birefringent materials.
+    Time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials.
+
+    This solves systems of the form :math:`\nabla \times \nabla \times E + k^2(r) E = -S`
+
+    This basic form has no special treatment for boundaries; these are treated as periodic in all directions.
     """
 
     def __init__(
@@ -36,62 +30,89 @@ class MaxwellDomain(Domain):
         permittivity: Array,
         pixel_size: float,
         wavelength: float,
-        periodic: tuple[bool, bool, bool] = (False, False, False),
-        boundary_width: int = 8,
+        center_radius_override: (complex, float) = None,
     ):
-        # construct allocator for allocating simulation vectors,
-        # which are 3-element vector fields (E-field).
-        # For compatibility in the multiplication, we add a singleton dimension to the permittivity
-        # Also, since we don't want any wrapping correction along the last dim (the vector elements)
-        # we set periodic to True
-        vector_shape = (*permittivity.shape, 3)
-        permittivity = permittivity.transpose([*range(permittivity.ndim), None])  # add trailing singleton dim
-        allocator = permittivity.factory().to_complex()  # construct allocator for simulation vectors
-        allocator.arguments["shape"] = vector_shape  # with 3 vector elements
-        periodic = (*periodic, True)  # last axis is a special axis (vector elements), no wrapping correction
+        """ """
 
+        # construct allocator for simulation vectors
+        # with 3 vector elements
+        vector_shape = (*permittivity.shape, 3)
+        allocator = permittivity.factory().to_complex()
+        allocator.arguments["shape"] = vector_shape
         super().__init__(
             pixel_size=pixel_size,
             shape=permittivity.shape,
-            allocator=allocator,
-            periodic=periodic,
+            allocator=permittivity.factory().to_complex(),
+            periodic=(True, True, True),
             wavelength=wavelength,
         )
 
-        # center the potentials. Note that the shift may be different for each subdomain
-        shift, v_norm = _center(permittivity)
+        # Determine optimum shift to reduce ||V|| and scale so that ||V|| = 0.95
         permittivity = as_complex(permittivity)
-        scale = -0.95j / v_norm
-        scale(scale, shift, offset=1.0, out=shift)  # shift = scale * shift + 1
-        scale(-scale, permittivity, offset=shift, out=permittivity)  # 1-V
-        self.shift = shift
-        self.scale = scale / self.k02
+        if center_radius_override is None:
+            center, radius = permittivity.enclosing_circle(enforce_gain_free=True)
+        else:
+            center, radius = center_radius_override
+        self.scale = -0.95j / radius
+        self.shift = self.scale * center + 1.0
+
+        # Apply shift and scale. Note that the permittivity needs to be scaled with k0² to get the potential
+        scale(-self.scale, permittivity, offset=self.shift, out=permittivity)  # 1-V_scat
         self.B_scat = permittivity
+        self.scale = self.scale / self.k02  # we skipped multiplying the permittivity by k0²
 
-        # construct the convolution kernels for the 1st order derivative
-        self.kernel_x, self.kernel_y, self.kernel_z = self.create_kernels()
+        # Construct the propagator kernels
+        self.laplace_kernels = np.empty(self.ndim, dtype=object)
+        self.diff_kernels = np.empty(self.ndim, dtype=object)
+        for d in range(self.ndim):
+            laplace_kernel = laplace_kernel_1d(self.pixel_size, self.shape[d])
+            laplace_kernel = self.scale * np.fft.fft(laplace_kernel).real
+            if d == 0:
+                laplace_kernel = laplace_kernel + self.shift
+            diff_kernel = diff_kernel_1d(self.pixel_size, self.shape[d])
+            diff_kernel = np.sqrt(1.0j * self.scale) * np.fft.fft(diff_kernel).imag
+            self.laplace_kernels[d] = new_like(permittivity, laplace_kernel).transpose(0, to=d, ndim=self.ndim)
+            self.diff_kernels[d] = new_like(permittivity, diff_kernel).transpose(0, to=d, ndim=self.ndim)
 
-    def propagate(self, x: Array, *, out: Array):
+    def propagator(self, x: Array, *, out: Array):
         """Applies the operator (L+1)^-1 x.
 
         Args:
             x: The input array. Must have shape (N_x, N_y, N_z).
             out: The output array. Must have the same shape as x.
         """
-        _maxwell_kernel(x, self.kernel_x, self.kernel_y, self.kernel_z, out=out)
+        maxwell_kernel(
+            x,
+            self.laplace_kernels[0],
+            self.laplace_kernels[1],
+            self.laplace_kernels[2],
+            self.diff_kernels[0],
+            self.diff_kernels[1],
+            self.diff_kernels[2],
+            out=out,
+        )
 
 
 @dispatch
-def _maxwell_kernel(
-    x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
+def maxwell_kernel(
+    x: NumpyArray,
+    k2_x: NumpyArray,
+    k2_y: NumpyArray,
+    k2_z: NumpyArray,
+    k_x: NumpyArray,
+    k_y: NumpyArray,
+    k_z: NumpyArray,
+    /,
+    *,
+    out: NumpyArray,
 ):
     """Applies the operator (L+1)^-1 x.
 
     Args:
         x: The input array. Must have shape (N_x, N_y, N_z).
-        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
-        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
-        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
+        k2_x: The laplace kernel along the x-axis. Must have shape (N_x, 1, 1). Includes scaling and offset
+        k2_y: The laplace kernel along the y-axis. Must have shape (1, N_y, 1). Includes scaling
+        k2_z: The kernel along the z-axis. Must have shape (1, 1, N_z). Includes scaling
         out: The output array. Must have the same shape as x.
     """
     if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):

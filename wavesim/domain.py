@@ -27,13 +27,12 @@ class Domain(metaclass=ABCMeta):
         wavelength: float,
     ):
         self.pixel_size = float(pixel_size)
-        self.scale = 0.0
-        self.shift = None
         self.shape = tuple(shape)
         self.allocator = allocator
         self.periodic = tuple(periodic)
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
+        self.scale = 0.0  # to be set by child classes
 
     @property
     def ndim(self) -> int:
@@ -60,12 +59,12 @@ class Domain(metaclass=ABCMeta):
         return {}
 
     @abstractmethod
-    def propagator(self, x: Array, *, out: Array):
+    def propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x."""
         ...
 
     @abstractmethod
-    def inverse_propagator(self, x: Array, *, out: Array):
+    def inverse_propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1) x .
 
         This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,

@@ -6,13 +6,14 @@ from PIL.Image import fromarray, open, Resampling
 
 from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
 from wavesim.utilities import add_absorbing_boundaries
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.wrapcorrecteddomain import WrapCorrectedHelmholtzDomain
 from wavesim.iteration import preconditioned_richardson
 from examples import construct_source
 from tests import relative_error
 from . import all_close
 
 """ Tests to compare the result of wavesim_py with that of wavesim (MATLAB) """
+
 
 @pytest.mark.parametrize(
     "n_domains",
@@ -45,15 +46,20 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, periodic=periodic, 
-                             wavelength=wavelength, boundary_width=boundary_width)
+    domain = WrapCorrectedHelmholtzDomain(
+        permittivity=permittivity,
+        pixel_size=pixel_size,
+        periodic=periodic,
+        wavelength=wavelength,
+        boundary_width=boundary_width,
+    )
 
     u_computed = preconditioned_richardson(domain, source, max_iterations=2000)[0].squeeze()
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
     u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u"])
     roi = slice(boundary_width, -boundary_width)
-    
+
     re = relative_error(u_computed[roi], u_ref)
     threshold = 1.0e-3
     assert re < threshold, f"Relative error is too high: {re}"
@@ -94,7 +100,9 @@ def test_2d_low_contrast(n_domains):
     n_im = (np.where(im[:, :, 2] > 0.25, 1, 0) * (n_fat - n_water)) + n_water
     n_roi = int(oversampling * n_im.shape[0])  # Size of ROI in pixels
 
-    permittivity = np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None] ** 2  # permittivity of the domain
+    permittivity = (
+        np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None] ** 2
+    )  # permittivity of the domain
     permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
     factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
     permittivity = factory(permittivity)
@@ -106,12 +114,17 @@ def test_2d_low_contrast(n_domains):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, 
-                             wavelength=wavelength, boundary_width=boundary_width)
+    domain = WrapCorrectedHelmholtzDomain(
+        permittivity=permittivity,
+        periodic=periodic,
+        pixel_size=pixel_size,
+        wavelength=wavelength,
+        boundary_width=boundary_width,
+    )
 
     # Run the wavesim iteration and get the computed field
     u_computed = preconditioned_richardson(domain, source, max_iterations=10000)[0]
-    roi = (slice(boundary_widths[i][0], u_computed.shape[i]-boundary_widths[i][1]) for i in range(3))
+    roi = (slice(boundary_widths[i][0], u_computed.shape[i] - boundary_widths[i][1]) for i in range(3))
     u_computed = u_computed[*roi].squeeze()
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
@@ -168,12 +181,17 @@ def test_2d_high_contrast(n_domains):
     n_domains = None  # number of domains in each direction
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, 
-                             wavelength=wavelength, boundary_width=boundary_width)
+    domain = WrapCorrectedHelmholtzDomain(
+        permittivity=permittivity,
+        periodic=periodic,
+        pixel_size=pixel_size,
+        wavelength=wavelength,
+        boundary_width=boundary_width,
+    )
 
     # Run the wavesim iteration and get the computed field
     u_computed = preconditioned_richardson(domain, source, max_iterations=int(1.0e5))[0]
-    roi = (slice(boundary_widths[i][0], u_computed.shape[i]-boundary_widths[i][1]) for i in range(3))
+    roi = (slice(boundary_widths[i][0], u_computed.shape[i] - boundary_widths[i][1]) for i in range(3))
     u_computed = u_computed[*roi].squeeze()
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
@@ -218,21 +236,28 @@ def test_3d_disordered(n_domains):
     boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
     boundary_widths[np.array(periodic)] = 0
 
-    permittivity = np.ascontiguousarray(loadmat("examples/matlab_results.mat")["n3d_disordered"]) ** 2  # Refractive index map
+    permittivity = (
+        np.ascontiguousarray(loadmat("examples/matlab_results.mat")["n3d_disordered"]) ** 2
+    )  # Refractive index map
     permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
     factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
     permittivity = factory(permittivity)
 
     # Source term
-    source = construct_source(source_type='point', at=np.asarray(permittivity.shape) // 2 - 1, shape=permittivity.shape)
+    source = construct_source(source_type="point", at=np.asarray(permittivity.shape) // 2 - 1, shape=permittivity.shape)
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, 
-                             wavelength=wavelength, boundary_width=boundary_width)
+    domain = WrapCorrectedHelmholtzDomain(
+        permittivity=permittivity,
+        periodic=periodic,
+        pixel_size=pixel_size,
+        wavelength=wavelength,
+        boundary_width=boundary_width,
+    )
 
     u_computed, iterations, residual_norm = preconditioned_richardson(domain, source)
-    roi = (slice(boundary_widths[i][0], u_computed.shape[i]-boundary_widths[i][1]) for i in range(3))
+    roi = (slice(boundary_widths[i][0], u_computed.shape[i] - boundary_widths[i][1]) for i in range(3))
     u_computed = u_computed[*roi].squeeze()
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation

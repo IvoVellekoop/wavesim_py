@@ -64,11 +64,14 @@ class NumpyArray(Array):
         d = np.expand_dims(self.d.transpose(from_axes), new_axes)
         return NumpyArray(d, shape=shape)
 
-    def enclosing_circle(self) -> tuple[complex, float]:
+    def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
         r_min = np.min(self.d.real)
         r_max = np.max(self.d.real)
         i_min = np.min(self.d.imag)
         i_max = np.max(self.d.imag)
+        if enforce_gain_free and i_min < 0:
+            raise ValueError("Imaginary part of the array musts be non-negative.")
+
         c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
         r = np.max(np.abs(self.d - c))
         return complex(c), float(r)
@@ -142,7 +145,7 @@ def inner_product(a: NumpyArray, b: NumpyArray, /) -> complex:
 
 
 @dispatch
-def norm_squared(a: NumpyArray,/) -> complex:
+def norm_squared(a: NumpyArray, /) -> complex:
     retval = np.vdot(a.d, a.d)
     return retval.real  # remove small imaginary part if present
 

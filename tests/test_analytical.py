@@ -4,10 +4,11 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 from wavesim.engine import Array, scale, inner_product, norm_squared, copy, add, SparseArray, NumpyArray, BlockArray
-from wavesim.helmholtzdomain2 import HelmholtzDomain
+from wavesim.helmholtzdomain import BasicHelmholtzDomain
 from wavesim.utilities import add_absorbing_boundaries
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
 from tests import domain_operator, analytical_solution, relative_error
+from wavesim.wrapcorrecteddomain import WrapCorrectedHelmholtzDomain
 from . import random_vector, all_close, random_permittivity
 
 """Tests to compare the result of Wavesim to analytical results"""
@@ -87,13 +88,7 @@ def test_no_propagation():
     xg = x.gather()
     permittivity = random_permittivity(shape)
     k2 = (2 * np.pi / wavelength) ** 2 * permittivity.gather()  # -(2 π n / λ)²
-    domain = HelmholtzDomain(
-        permittivity=permittivity,
-        pixel_size=0.25,
-        wavelength=wavelength,
-        periodic=(True, True, True),
-        boundary_width=0,
-    )
+    domain = BasicHelmholtzDomain(permittivity=permittivity, pixel_size=0.25, wavelength=wavelength)
     # manually disable the propagator
     L1 = domain.shift
 
@@ -180,7 +175,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     )  # permittivity is n², but uses the same variable n
 
     # construct a simulation
-    domain = HelmholtzDomain(
+    domain = WrapCorrectedHelmholtzDomain(
         permittivity=permittivity,
         pixel_size=0.25,
         wavelength=1.0,
@@ -236,7 +231,7 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
-    domain = HelmholtzDomain(
+    domain = WrapCorrectedHelmholtzDomain(
         permittivity=permittivity,
         pixel_size=pixel_size,
         periodic=periodic,

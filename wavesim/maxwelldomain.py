@@ -10,9 +10,12 @@ from wavesim.engine import (
     as_complex,
     scale,
     new_like,
+    multiply,
+    fft,
+    copy,
+    ifft,
 )
 from .domain import Domain
-from .utilities import laplace_kernel_1d, diff_kernel_1d
 
 
 class BasicMaxwellDomain(Domain):
@@ -34,15 +37,17 @@ class BasicMaxwellDomain(Domain):
     ):
         """ """
 
-        # construct allocator for simulation vectors
-        # with 3 vector elements
-        vector_shape = (*permittivity.shape, 3)
+        # construct allocator for simulation vectors with 3 vector elements.
+        # We use the first index for indexing the vector components (0=x, 1=y, 2=z)
+        # This approach (as opposed to using the last index) optimizes memory access coalescing
+        #
+        vector_shape = (3, *permittivity.shape)
         allocator = permittivity.factory().to_complex()
         allocator.arguments["shape"] = vector_shape
         super().__init__(
             pixel_size=pixel_size,
             shape=permittivity.shape,
-            allocator=permittivity.factory().to_complex(),
+            allocator=allocator,
             periodic=(True, True, True),
             wavelength=wavelength,
         )
@@ -58,21 +63,15 @@ class BasicMaxwellDomain(Domain):
 
         # Apply shift and scale. Note that the permittivity needs to be scaled with k0² to get the potential
         scale(-self.scale, permittivity, offset=self.shift, out=permittivity)  # 1-V_scat
-        self.B_scat = permittivity
+        self.B_scat = permittivity.transpose(axes=(np.newaxis, 0, 1, 2))  # add singleton dimension for broadcasting
         self.scale = self.scale / self.k02  # we skipped multiplying the permittivity by k0²
 
-        # Construct the propagator kernels
-        self.laplace_kernels = np.empty(self.ndim, dtype=object)
-        self.diff_kernels = np.empty(self.ndim, dtype=object)
+        # Construct the propagator kernels, which are just the k-space coordinates (corrected for the finite domain?)
+        kernels = []
         for d in range(self.ndim):
-            laplace_kernel = laplace_kernel_1d(self.pixel_size, self.shape[d])
-            laplace_kernel = self.scale * np.fft.fft(laplace_kernel).real
-            if d == 0:
-                laplace_kernel = laplace_kernel + self.shift
-            diff_kernel = diff_kernel_1d(self.pixel_size, self.shape[d])
-            diff_kernel = np.sqrt(1.0j * self.scale) * np.fft.fft(diff_kernel).imag
-            self.laplace_kernels[d] = new_like(permittivity, laplace_kernel).transpose(0, to=d, ndim=self.ndim)
-            self.diff_kernels[d] = new_like(permittivity, diff_kernel).transpose(0, to=d, ndim=self.ndim)
+            kernel = np.sqrt(1.0j * self.scale) * self.coordinates_f(d)
+            kernels.append(new_like(permittivity, kernel))
+        self.kernels = tuple(kernels)
 
     def propagator(self, x: Array, *, out: Array):
         """Applies the operator (L+1)^-1 x.
@@ -81,95 +80,81 @@ class BasicMaxwellDomain(Domain):
             x: The input array. Must have shape (N_x, N_y, N_z).
             out: The output array. Must have the same shape as x.
         """
-        maxwell_kernel(
-            x,
-            self.laplace_kernels[0],
-            self.laplace_kernels[1],
-            self.laplace_kernels[2],
-            self.diff_kernels[0],
-            self.diff_kernels[1],
-            self.diff_kernels[2],
-            out=out,
-        )
+        """Applies the operator (L+1)^-1 x."""
+        if not x.is_full:
+            copy(x, out=out)
+            x = out
+
+        axes = tuple(range(self.ndim))
+        fft(x, axes=axes, out=out)
+        maxwell_kernel(x, *self.kernels, self.shift, out=out)
+        ifft(out, axes=axes, out=out)
+
+    def inverse_propagator(self, x: Array, /, *, out: Array):
+        if not x.is_full:
+            copy(x, out=out)
+            x = out
+
+        axes = tuple(range(self.ndim))
+        fft(x, axes=axes, out=out)
+        inverse_maxwell_kernel(x, *self.kernels, self.shift, out=out)
+        ifft(out, axes=axes, out=out)
+
+    def medium(self, x: Array, /, *, buffers: dict, out: Array):
+        """Applies the operator B=1-V.
+
+        Args:
+            x: The input array. Must have shape (N_x, N_y, N_z).
+            buffers: A dictionary of buffers to use for intermediate results, not used
+            out: The output array. Must have the same shape as x.
+        """
+        multiply(x, self.B_scat, out=out)
 
 
 @dispatch
 def maxwell_kernel(
-    x: NumpyArray,
-    k2_x: NumpyArray,
-    k2_y: NumpyArray,
-    k2_z: NumpyArray,
-    k_x: NumpyArray,
-    k_y: NumpyArray,
-    k_z: NumpyArray,
-    /,
-    *,
-    out: NumpyArray,
+    x: NumpyArray, k_x: NumpyArray, k_y: NumpyArray, k_z: NumpyArray, shift: complex, /, *, out: NumpyArray
 ):
     """Applies the operator (L+1)^-1 x.
 
     Args:
         x: The input array. Must have shape (N_x, N_y, N_z).
-        k2_x: The laplace kernel along the x-axis. Must have shape (N_x, 1, 1). Includes scaling and offset
-        k2_y: The laplace kernel along the y-axis. Must have shape (1, N_y, 1). Includes scaling
-        k2_z: The kernel along the z-axis. Must have shape (1, 1, N_z). Includes scaling
+        k_x: The k-space coordinate along the x-axis. Must have shape (N_x, 1, 1). Includes scaling
+        k_y: The k-space coordinate along the y-axis. Must have shape (1, N_y, 1). Includes scaling
+        k_z: The k-space coordinate along the z-axis. Must have shape (1, 1, N_z). Includes scaling
+        shift: The shift term, includes both scaled k0^2 and +1.
         out: The output array. Must have the same shape as x.
     """
-    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
-        raise ValueError("Kernel sizes do not match the input array size")
-    _numba_maxwell_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
+    _numba_maxwell_kernel(x.d, k_x.d, k_y.d, k_z.d, shift, 1.0 / shift, out.d)
 
 
 @dispatch
-def _maxwell_kernel(x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray):
-    """Applies the operator (L+1)^-1 x.
-
-    Args:
-        x: The input array. Must have shape (N_x, N_y, N_z).
-        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
-        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
-        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
-        out: The output array. Must have the same shape as x.
-    """
-    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
-        raise ValueError("Kernel sizes do not match the input array size")
-    _cupy_maxwell_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
+def maxwell_kernel(x: CupyArray, k_x: CupyArray, k_y: CupyArray, k_z: CupyArray, shift: complex, /, *, out: CupyArray):
+    _cupy_maxwell_kernel(x.d[0], x.d[1], x.d[2], k_x.d, k_y.d, k_z.d, shift, 1.0 / shift, out.d[0], out.d[1], out.d[2])
 
 
 @dispatch
-def _inverse_maxwell_kernel(
-    x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
+def inverse_maxwell_kernel(
+    x: NumpyArray, k_x: NumpyArray, k_y: NumpyArray, k_z: NumpyArray, shift: complex, /, *, out: NumpyArray
 ):
     """Applies the operator (L+1) x.
 
     Args:
         x: The input array. Must have shape (N_x, N_y, N_z).
-        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
-        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
-        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
+        k_x: The scaled Fourier-space coordinates along the x-axis. Must have shape (N_x, 1, 1).
+        k_y: The scaled Fourier-space coordinates along the y-axis. Must have shape (1, N_y, 1).
+        k_z: The scaled Fourier-space coordinates along the z-axis. Must have shape (1, 1, N_z).
+        shift: The shift term, includes both scaled k0^2 and +1.
         out: The output array. Must have the same shape as x.
     """
-    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
-        raise ValueError("Kernel sizes do not match the input array size")
-    _numba_inverse_maxwell_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
+    _numba_inverse_maxwell_kernel(x.d, k_x.d, k_y.d, k_z.d, shift, out.d)
 
 
 @dispatch
-def _inverse_maxwell_kernel(
-    x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray
+def inverse_maxwell_kernel(
+    x: CupyArray, k_x: CupyArray, k_y: CupyArray, k_z: CupyArray, shift: complex, /, *, out: CupyArray
 ):
-    """Applies the operator (L+1) x.
-
-    Args:
-        x: The input array. Must have shape (N_x, N_y, N_z).
-        kernel_x: The kernel along the x-axis. Must have shape (N_x, 1, 1).
-        kernel_y: The kernel along the y-axis. Must have shape (1, N_y, 1).
-        kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
-        out: The output array. Must have the same shape as x.
-    """
-    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
-        raise ValueError("Kernel sizes do not match the input array size")
-    _cupy_inverse_maxwell_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
+    _cupy_inverse_maxwell_kernel(x.d[0], x.d[1], x.d[2], k_x.d, k_y.d, k_z.d, shift, out.d[0], out.d[1], out.d[2])
 
 
 @numba.njit
@@ -178,31 +163,72 @@ def _numba_maxwell_kernel(
     k_x: np.ndarray,
     k_y: np.ndarray,
     k_z: np.ndarray,
+    shift: complex,
+    inv_shift: complex,
     out: np.ndarray,
 ):
-    """Applies the operator (L+1)^-1 x, which is the dyadic Green's function for vector field propagation
+    """Applies the operator (L+1)⁻¹ E, which is the dyadic Green's function for vector field propagation
     with the damping term included.
 
-    In this case, (L+1) u = -∇ × ∇ × u + offset = -∇² u + ∇ (∇ ⋅ u) + offset·u
-    In Fourier space, this is L u = |k|² u - k (k ⋅ u) + offset·u
-    = kernel u - k (k·u) = x
-    with kernel = kernel_x + kernel_y + kernel_z
+    In this case, (L+1)E = -scale·∇×∇×E + shift·E = scale·[∇²E - ∇(∇⋅E)] + shift·E
+    In Fourier space, this is L·E = -scale·[|k|²E - k k⋅E] + shift·E
+    since k is pre-multiplied by sqrt(i self.scale), we can simply use
+    a scale factor of -i (to compensate for the i in the sqrt term).
+    Therefore, we have L·E = i|k|²E - ik k·E + shift·E = [i|k|² - ikkᵀ + shift]·E
 
-    Invert 3×3 matrix locally for each k.
-    We start with the solution 1/kernel and
-    use the Sherman-Morrison formula to compute the correction for the k k· term:
+    We invert this 3×3 matrix locally for each k.
+    We start by defining g=[i|k|²+shift]⁻¹ and
+    use the Sherman-Morrison formula to compute the correction for the ik k· term:
 
-    u = x / kernel + k (k·x) / kernel^2 / (|k|^2/kernel + 1)
-      = x / kernel + k (k·x) / kernel / (|k|^2 + kernel)
-      = x / kernel + k (k·x) / kernel / offset
-      = (1.0 / kernel) * (x + k (k·x) offset⁻¹)
+    (L+1)⁻¹ = g - g [-ikkᵀ] g / (1 + [-ikᵀ g k])
+            = g + ig kkᵀ g / (1 - i|k|² g)
+            = g + ig kkᵀ / (g⁻¹ - i|k|²)
+            = g + ig kkᵀ / (i|k|²+shift-i|k|²)
+      = g (1 + ikkᵀ / shift)
+
+    Note: the complex reciprocal may be expensive to compute.
+    If this really is a bottleneck, and the real part of shift is always 1.0,
+    the computation may be simplified slightly.
     """
-    inv_offset = 1.0  # todo: check this and factor 1.0j below!
-    g0_k = 1.0j / (k_x * k_x + k_y * k_y + k_z * k_z)
-    divergence = inv_offset * (k_x * x[..., 0] + k_y * x[..., 1] + k_z * x[..., 2])
-    out[..., 0] = g0_k * (x[..., 0] + k_x * divergence)
-    out[..., 1] = g0_k * (x[..., 1] + k_y * divergence)
-    out[..., 2] = g0_k * (x[..., 2] + k_z * divergence)
+    k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
+    g = 1.0 / k2s
+    divergence = 1.0j * inv_shift * (k_x * x[0] + k_y * x[1] + k_z * x[2])  # ikᵀ/shift
+    out[0] = g * (x[0] + k_x * divergence)
+    out[1] = g * (x[1] + k_y * divergence)
+    out[2] = g * (x[2] + k_z * divergence)
+
+
+@cupy.fuse
+def _cupy_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, inv_shift, out_x, out_y, out_z):
+    """Applies the operator (L+1)⁻¹ E, which is the dyadic Green's function for vector field propagation
+    with the damping term included.
+
+    In this case, (L+1)E = -scale·∇×∇×E + shift·E = scale·[∇²E - ∇(∇⋅E)] + shift·E
+    In Fourier space, this is L·E = -scale·[|k|²E - k k⋅E] + shift·E
+    since k is pre-multiplied by sqrt(i self.scale), we can simply use
+    a scale factor of -i (to compensate for the i in the sqrt term).
+    Therefore, we have L·E = i|k|²E - ik k·E + shift·E = [i|k|² - ikkᵀ + shift]·E
+
+    We invert this 3×3 matrix locally for each k.
+    We start by defining g=[i|k|²+shift]⁻¹ and
+    use the Sherman-Morrison formula to compute the correction for the ik k· term:
+
+    (L+1)⁻¹ = g - g [-ikkᵀ] g / (1 + [-ikᵀ g k])
+            = g + ig kkᵀ g / (1 - i|k|² g)
+            = g + ig kkᵀ / (g⁻¹ - i|k|²)
+            = g + ig kkᵀ / (i|k|²+shift-i|k|²)
+      = g (1 + ikkᵀ / shift)
+
+    Note: the complex reciprocal may be expensive to compute.
+    If this really is a bottleneck, and the real part of shift is always 1.0,
+    the computation may be simplified slightly.
+    """
+    k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
+    g = 1.0 / k2s
+    divergence = 1.0j * inv_shift * (k_x * x_x + k_y * x_y + k_z * x_z)  # ikᵀ/shift
+    out_x[:] = g * (x_x + k_x * divergence)
+    out_y[:] = g * (x_y + k_y * divergence)
+    out_z[:] = g * (x_z + k_z * divergence)
 
 
 @numba.njit
@@ -211,36 +237,29 @@ def _numba_inverse_maxwell_kernel(
     k_x: np.ndarray,
     k_y: np.ndarray,
     k_z: np.ndarray,
+    shift: complex,
     out: np.ndarray,
 ):
     """Applies the operator (L+1) x, which is the dyadic Green's function for vector field propagation
     with the damping term included.
 
-    In this case, (L+1) u = -∇ × ∇ × x + offset = -∇² x + ∇ (∇ ⋅ x) + offset·x
-    In Fourier space, this is L u = |k|² x - k (k ⋅ x) + offset·x
-    = kernel u - k (k·u) = x
+    In this case, (L+1)E = -scale·∇×∇×E + shift·E = scale·[∇²E - ∇(∇⋅E)] + shift·E
+    In Fourier space, this is L·E = -scale·[|k|²E - k k⋅E] + shift·E
+    since k is pre-multiplied by sqrt(i self.scale), we can simply use
+    a scale factor of -i (to compensate for the i in the sqrt term).
+    Therefore, we have L·E = i|k|²E - ik k·E + shift·E = [i|k|² - ikkᵀ + shift]·E
     """
-    kernel = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + 1.0  # todo: check!
-    divergence = k_x * x[..., 0] + k_y * x[..., 1] + k_z * x[..., 2]
-    out[..., 0] = kernel * (x[..., 0] - k_x * divergence)
-    out[..., 1] = kernel * (x[..., 1] - k_y * divergence)
-    out[..., 2] = kernel * (x[..., 2] - k_z * divergence)
+    k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
+    divergence = -1.0j * (k_x * x[0] + k_y * x[1] + k_z * x[2])  # -ikᵀ
+    out[0] = k2s * x[0] + k_x * divergence
+    out[1] = k2s * x[1] + k_y * divergence
+    out[2] = k2s * x[2] + k_z * divergence
 
 
-_cupy_maxwell_kernel = cupy.ElementwiseKernel(
-    "T x, T k_x, T k_y, T k_z",
-    "T out",
-    """
-    implement!
-    """,
-    "maxwell_kernel",
-)
-
-_cupy_inverse_maxwell_kernel = cupy.ElementwiseKernel(
-    "T x, T k_x, T k_y, T k_z",
-    "T out",
-    """
-    implement!
-    """,
-    "inverse_maxwell_kernel",
-)
+@cupy.fuse
+def _cupy_inverse_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, inv_shift, out_x, out_y, out_z):
+    k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
+    divergence = -1.0j * (k_x * x_x + k_y * x_y + k_z * x_z)  # -ikᵀ
+    out_x[:] = k2s * x_x + k_x * divergence
+    out_y[:] = k2s * x_y + k_y * divergence
+    out_z[:] = k2s * x_z + k_z * divergence

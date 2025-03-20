@@ -53,60 +53,53 @@ def test_maxwell_mie(n_domains):
     # permittivity = permittivity[..., None]  # Add dimension for polarization
     permittivity = add_absorbing_boundaries(NumpyArray(permittivity**2), boundary_widths, strength=1.0)
     factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
-    permittivity = factory(permittivity)
+    permittivity = factory(permittivity, dtype=np.complex64)
 
     # n_size += (3,)  # Add 4th dimension for polarization
 
     # Define source
     # calculate source prefactor
     k = bg_index * 2 * np.pi / wavelength
-    prefactor = 1.0j * pixel_size / (2 * k)
+    prefactor = 2 * k / (1.0j * pixel_size)
 
     # Linearly-polarized apodized plane wave
     # (filter edges to reduce diffraction and the source extends into the absorbing boundaries) -- this requires that sx and sy are based on permittivity.shape and not n_size
-    sx = n_size[0]
-    sy = n_size[1]
-    srcx = np.reshape(tukey(sx, 0.5), (1, sx, 1))
-    srcy = np.reshape(tukey(sy, 0.5), (sy, 1, 1))
-    source_amplitude = np.squeeze(1 / prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * srcx * srcy).T
-    data = np.zeros((*n_size, 3), dtype=np.complex64)
-    p = 0  # x-polarization
-    data[..., 0, p] = source_amplitude
-    # data = np.pad(data[..., None], ((0, 0), (0, 0), (0, n_size[2] - 1)))  # Add padding to match n_size
-    data = factory(data, dtype=np.complex64)
-    source = SparseArray(
-        data, at=np.append(boundary_widths[:, 0], 0), shape=(*permittivity.shape, 3), dtype=np.complex64
-    )
+    src0 = tukey(n_size[0], 0.5).reshape((1, -1, 1, 1))
+    src1 = tukey(n_size[1], 0.5).reshape((1, 1, -1, 1))
+    source_amplitude = factory(prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * src0 * src1, dtype=np.complex64)
+
+    # x-polarization, located at z=0
+    source = SparseArray(source_amplitude, at=(0, 0, 0, 0), shape=(3, *permittivity.shape))
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = MaxwellDomain(
+    domain = BasicMaxwellDomain(
         permittivity=permittivity,
-        periodic=periodic,
+        # periodic=periodic,
         pixel_size=pixel_size,
         wavelength=wavelength,
-        boundary_width=boundary_width,
+        #        boundary_width=boundary_width,
     )
 
     u_sphere = preconditioned_richardson(domain, source)[0]
-    roi = (slice(boundary_widths[i][0], u_computed.shape[i] - boundary_widths[i][1]) for i in range(3))
-    u_sphere = u_sphere[*roi].squeeze()
+    roi = [slice(boundary_widths[i][0], -boundary_widths[i][1]) for i in range(3)]
+    u_sphere = u_sphere[:, *roi]
 
     # Run similar simulation, but without the medium (to get the background field)
     permittivity_bg = bg_index * np.ones(n_size, dtype=np.complex64)
     # permittivity_bg = permittivity_bg[..., None]  # Add dimension for polarization
     permittivity_bg = add_absorbing_boundaries(NumpyArray(permittivity_bg**2), boundary_widths, strength=1.0)
-    permittivity_bg = factory(permittivity_bg)
+    permittivity_bg = factory(permittivity_bg, dtype=np.complex64)
 
-    domain2 = MaxwellDomain(
+    domain2 = BasicMaxwellDomain(
         permittivity=permittivity_bg,
-        periodic=periodic,
+        #        periodic=periodic,
         pixel_size=pixel_size,
         wavelength=wavelength,
-        boundary_width=boundary_width,
+        #        boundary_width=boundary_width,
     )
     u_bg = preconditioned_richardson(domain2, source)[0]
-    u_bg = u_bg[*roi].squeeze()
+    u_bg = u_bg[:, *roi]
 
     u_computed = u_sphere - u_bg
 
@@ -170,12 +163,12 @@ def test_maxwell_2d(n_domains):
     a = 3
     std = (m - 1) / (2 * a)
     source_amplitude = np.concatenate((gaussian(m, std) * np.exp(1j * kx * x[:m]), np.zeros(m)))
-    data = np.zeros((*n_size, 3), dtype=np.complex64)
+    data = np.zeros((3, *n_size), dtype=np.complex64)
     p = 0  # x-polarization
     data[0, :, 0, p] = source_amplitude
     data = factory(data, dtype=np.complex64)
     source = SparseArray(
-        data, at=np.append(boundary_widths[:, 0], 0), shape=(*permittivity.shape, 3), dtype=np.complex64
+        data, at=np.append(boundary_widths[:, 0], 0), shape=(3, *permittivity.shape), dtype=np.complex64
     )
 
     if n_domains is not None:

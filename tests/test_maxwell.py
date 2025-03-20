@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 import numpy as np
@@ -11,6 +13,9 @@ from wavesim.iteration import preconditioned_richardson
 from tests import relative_error
 
 """Tests to compare the results of wavesim_py Maxwell with that of wavesim (MATLAB)"""
+script_dir = Path(__file__).parent
+data_file_path = script_dir.parent / "examples" / "matlab_results.mat"
+reference_data = loadmat(str(data_file_path))
 
 
 @pytest.mark.parametrize(
@@ -104,7 +109,7 @@ def test_maxwell_mie(n_domains):
     u_computed = u_sphere - u_bg
 
     # load results from matlab wavesim for comparison and validation
-    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["maxwell_mie"])[..., 0]
+    u_ref = np.squeeze(reference_data["maxwell_mie"])[..., 0]
 
     re = relative_error(u_computed, u_ref)
     print(f"Relative error: {re:.2e}")
@@ -162,23 +167,20 @@ def test_maxwell_2d(n_domains):
     m = n_size[1] // 2
     a = 3
     std = (m - 1) / (2 * a)
-    source_amplitude = np.concatenate((gaussian(m, std) * np.exp(1j * kx * x[:m]), np.zeros(m)))
-    data = np.zeros((3, *n_size), dtype=np.complex64)
-    p = 0  # x-polarization
-    data[0, :, 0, p] = source_amplitude
-    data = factory(data, dtype=np.complex64)
-    source = SparseArray(
-        data, at=np.append(boundary_widths[:, 0], 0), shape=(3, *permittivity.shape), dtype=np.complex64
+    source_amplitude = factory(
+        np.concatenate((gaussian(m, std) * np.exp(1j * kx * x[:m]), np.zeros(m))).reshape(1, 1, -1, 1),
+        dtype=np.complex64,
     )
+    source = SparseArray(source_amplitude, at=(0, 0, 0, 0), shape=(3, *n_size))
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = MaxwellDomain(
+    domain = BasicMaxwellDomain(
         permittivity=permittivity,
-        periodic=periodic,
+        #    periodic=periodic,
         pixel_size=pixel_size,
         wavelength=wavelength,
-        boundary_width=boundary_width,
+        #    boundary_width=boundary_width,
     )
 
     u_computed = preconditioned_richardson(domain, source)[0]
@@ -186,7 +188,7 @@ def test_maxwell_2d(n_domains):
     u_computed = u_computed[*roi].squeeze()
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
-    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["maxwell_2d"])[:, :, 0]
+    u_ref = np.squeeze(reference_data["maxwell_2d"])[:, :, 0]
 
     re = relative_error(u_computed, u_ref)
     print(f"Relative error: {re:.2e}")

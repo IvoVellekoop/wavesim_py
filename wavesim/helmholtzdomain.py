@@ -68,13 +68,14 @@ class BasicHelmholtzDomain(Domain):
         self.scale = self.scale / self.k02  # we skipped multiplying the permittivity by k0²
 
         # Construct the propagator kernels
-        self.kernels = np.empty(self.ndim, dtype=object)
+        kernels = []
         for d in range(self.ndim):
             kernel_1d = laplace_kernel_1d(self.pixel_size, permittivity.shape[d])
             kernel_1d = self.scale * np.fft.fft(kernel_1d).real
             if d == 0:
                 kernel_1d = kernel_1d + self.shift
-            self.kernels[d] = new_like(permittivity, kernel_1d).transpose(0, to=d, ndim=self.ndim)
+            kernels.append(new_like(permittivity, kernel_1d).transpose(0, to=d, ndim=self.ndim))
+        self.kernels = tuple(kernels)
 
     def propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x."""
@@ -84,7 +85,7 @@ class BasicHelmholtzDomain(Domain):
 
         axes = tuple(range(self.ndim))
         fft(x, axes=axes, out=out)
-        helmholtz_kernel(out, *tuple(self.kernels), out=out)
+        helmholtz_kernel(out, *self.kernels, out=out)
         ifft(out, axes=axes, out=out)
 
     def inverse_propagator(self, x: Array, /, *, out: Array):
@@ -95,7 +96,7 @@ class BasicHelmholtzDomain(Domain):
 
         axes = tuple(range(self.ndim))
         fft(x, axes=axes, out=out)
-        inverse_helmholtz_kernel(out, *tuple(self.kernels), out=out)
+        inverse_helmholtz_kernel(out, *self.kernels, out=out)
         ifft(out, axes=axes, out=out)
 
     def medium(self, x: Array, /, *, buffers: dict = {}, out: Array):

@@ -77,7 +77,7 @@ class BasicHelmholtzDomain(Domain):
             kernels.append(new_like(permittivity, kernel_1d).transpose(0, to=d, ndim=self.ndim))
         self.kernels = tuple(kernels)
 
-    def propagator(self, x: Array, /, *, out: Array):
+    def propagator(self, x: Array, /, *, buffers: dict | None = None, out: Array):
         """Applies the operator (L+1)^-1 x."""
         if not x.is_full:
             copy(x, out=out)

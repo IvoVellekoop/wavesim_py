@@ -112,7 +112,7 @@ def domain_operator(domain: Domain, function: str, **kwargs):
 
     fn = {
         "medium": lambda x, out: domain.medium(x, buffers=buffers, out=out),
-        "propagator": domain.propagator,
+        "propagator": lambda x, out: domain.propagator(x, buffers=buffers, out=out),
         "inverse_propagator": domain.inverse_propagator,
         "potential": potential_,
         "forward": lambda x, out: forward(domain, x, buffers=buffers, out=out),

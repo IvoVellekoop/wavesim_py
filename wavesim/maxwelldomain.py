@@ -73,7 +73,7 @@ class BasicMaxwellDomain(Domain):
             kernels.append(new_like(permittivity, kernel))
         self.kernels = tuple(kernels)
 
-    def propagator(self, x: Array, *, out: Array):
+    def propagator(self, x: Array, /, *, buffers: dict | None = None, out: Array):
         """Applies the operator (L+1)^-1 x.
 
         Args:

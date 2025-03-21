@@ -1,13 +1,9 @@
-from typing import Callable
-
 import numpy as np
 
 from wavesim.domain import Domain
 from wavesim.engine import (
     Array,
-    as_complex,
     block_shape,
-    scale,
     block_iter,
     new_like,
     block_edges,
@@ -15,16 +11,12 @@ from wavesim.engine import (
     block_enumerate,
     matmul,
     copy,
-    multiply,
     subtract,
     add,
-    fft,
-    ifft,
     ConstantArray,
     BlockArray,
     edges,
 )
-from wavesim.engine.blockarray import blocked
 from wavesim.helmholtzdomain import BasicHelmholtzDomain
 from wavesim.utilities import laplace_kernel_1d
 
@@ -103,51 +95,7 @@ class WrapCorrectedHelmholtzDomain(Domain):
             v_wrap_[:, 1] = v_wrap_[0, 0].transpose((1, 0))
 
     def allocate_buffers(self) -> dict:
-        """Allocate memory for incoming and outgoing edge corrections. These are used in the medium() function."""
-
-        # for each edge of each subdomain, allocate two buffers:
-        # edges_out: for storing the computed edge correction
-        # transfer_in: for receiving the edge correction from the neighbors.
-        # wrapping_in: for receiving the edge correction from the wrapping correction.
-        #               These are _references_ to elements of edges_out
-        # transfer_out: for sending the edge correction to the neighbor.
-        #               These are _references_ to elements of transfer_in
-        # store the edges such that:
-        # * zip(edges_out, wrapping_in) gives the corrects combination for wrapping correction.
-        # * zip(edges_out, transfer_out) gives the correct combinations for transfer
-        #
-        edge_templates = np.empty(shape=(*self.subdomains.shape, 3, 2), dtype=object)
-        for block, edges_ in block_iter(self.subdomains, edge_templates):
-            edges_[:, :] = edges(block.B_scat, self.boundary_widths, empty_as_none=True)
-
-        edges_out = np.empty_like(edge_templates)
-        transfer_in = np.empty_like(edge_templates)
-        for idx, template in np.ndenumerate(edge_templates):
-            if template is None:
-                continue  # no edge corrections needed
-
-            d, side = idx[-2:]
-            edges_out[idx] = empty_like(template)
-            is_edge = idx[d] == (0 if side == 0 else edge_templates.shape[d] - 1) and not self.periodic[d]
-            transfer_in[idx] = None if is_edge else empty_like(template)
-
-        # store references to the edges_out buffers in swapped format so that they can be used
-        # as input for the wrapping corrections
-        wrapping_in = edges_out[..., ::-1]
-
-        # store references to the transfer_in buffers in shifted format,
-        # so they can be used as output for copying the transfer corrections to
-        transfer_out = np.empty_like(transfer_in)
-        for d in range(self.ndim):
-            transfer_out[..., d, 0] = np.roll(transfer_in[..., d, 1], shift=1, axis=d)
-            transfer_out[..., d, 1] = np.roll(transfer_in[..., d, 0], shift=-1, axis=d)
-
-        return {
-            "edges_out": edges_out,
-            "transfer_in": transfer_in,
-            "transfer_out": transfer_out,
-            "wrapping_in": wrapping_in,
-        }
+        return allocate_edge_buffers(self.subdomains, self.boundary_widths, self.periodic)
 
     def medium(self, x: Array, /, *, buffers, out: Array):
         """Applies the operator 1-V_scat.
@@ -180,7 +128,7 @@ class WrapCorrectedHelmholtzDomain(Domain):
             if w_in_ is not None:
                 add(out_, w_in_, out=out_)
 
-    def propagator(self, x: Array, out: Array):
+    def propagator(self, x: Array, /, *, buffers: dict | None = None, out: Array):
         """Applies the operator (L+1)^-1 x."""
         if not x.is_full:
             copy(x, out=out)
@@ -257,3 +205,52 @@ def _validate_parameters(permittivity, periodic, boundary_width):
 
     if boundary_width == 0 and max(block_shape(permittivity)) > 1:
         raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
+
+
+def allocate_edge_buffers(subdomains, boundary_widths, periodic):
+    """Allocate memory for incoming and outgoing edge corrections. These are used in the medium() function."""
+
+    # for each edge of each subdomain, allocate two buffers:
+    # edges_out: for storing the computed edge correction
+    # transfer_in: for receiving the edge correction from the neighbors.
+    # wrapping_in: for receiving the edge correction from the wrapping correction.
+    #               These are _references_ to elements of edges_out
+    # transfer_out: for sending the edge correction to the neighbor.
+    #               These are _references_ to elements of transfer_in
+    # store the edges such that:
+    # * zip(edges_out, wrapping_in) gives the corrects combination for wrapping correction.
+    # * zip(edges_out, transfer_out) gives the correct combinations for transfer
+    #
+    ndim = subdomains.ndim
+    edge_templates = np.empty(shape=(*subdomains.shape, ndim, 2), dtype=object)
+    for block, edges_ in block_iter(subdomains, edge_templates):
+        edges_[:, :] = edges(block.B_scat, boundary_widths, empty_as_none=True)
+
+    edges_out = np.empty_like(edge_templates)
+    transfer_in = np.empty_like(edge_templates)
+    for idx, template in np.ndenumerate(edge_templates):
+        if template is None:
+            continue  # no edge corrections needed
+
+        d, side = idx[-2:]
+        edges_out[idx] = empty_like(template)
+        is_edge = idx[d] == (0 if side == 0 else edge_templates.shape[d] - 1) and not periodic[d]
+        transfer_in[idx] = None if is_edge else empty_like(template)
+
+    # store references to the edges_out buffers in swapped format so that they can be used
+    # as input for the wrapping corrections
+    wrapping_in = edges_out[..., ::-1]
+
+    # store references to the transfer_in buffers in shifted format,
+    # so they can be used as output for copying the transfer corrections to
+    transfer_out = np.empty_like(transfer_in)
+    for d in range(ndim):
+        transfer_out[..., d, 0] = np.roll(transfer_in[..., d, 1], shift=1, axis=d)
+        transfer_out[..., d, 1] = np.roll(transfer_in[..., d, 0], shift=-1, axis=d)
+
+    return {
+        "edges_out": edges_out,
+        "transfer_in": transfer_in,
+        "transfer_out": transfer_out,
+        "wrapping_in": wrapping_in,
+    }

@@ -59,7 +59,7 @@ class Domain(metaclass=ABCMeta):
         return {}
 
     @abstractmethod
-    def propagator(self, x: Array, /, *, out: Array):
+    def propagator(self, x: Array, /, *, buffers: dict | None = None, out: Array):
         """Applies the operator (L+1)^-1 x."""
         ...
 

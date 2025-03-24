@@ -28,7 +28,7 @@ if os.path.basename(os.getcwd()) == "examples":
 wavelength = 1.0  # Wavelength in micrometers
 pixel_size = wavelength / 4  # Pixel size in wavelength units
 periodic = (False, False, False)
-boundary_wavelengths = 3  # Boundary width in wavelengths
+boundary_wavelengths = 2  # Boundary width in wavelengths
 boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
 boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
 boundary_widths[np.array(periodic)] = 0

@@ -25,8 +25,8 @@ def preconditioned_richardson(
         alpha (float): relaxation parameter for the Richardson iteration
         max_iterations (int): maximum number of iterations
         threshold (float): threshold for the residual norm
-        full_residuals (bool): when True, returns list of residuals for all iterations.
-            Otherwise, returns final residual
+        full_residuals (bool): when True, returns list of residuals for all iterations. 
+                               Otherwise, returns final residual
         callback (Callable): callback function that is called after each iteration.
             The callback function should accept the following arguments:
             - The domain

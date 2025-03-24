@@ -1,7 +1,7 @@
-.. _section-development:
+.. _section-layers_api:
 
 API Layers
-==============================================
+==========
 
 The Wavesim package is organized in several layers, each of which is responsible for a specific aspect of the simulation. The layers are designed to be modular and extensible, so that users can easily add new functionality or modify existing functionality. The layers are organized in a hierarchical structure, with each layer building on the functionality provided by the layers below it. The layers are as follows:
 

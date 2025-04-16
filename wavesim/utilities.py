@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.signal.windows import gaussian
 from wavesim.engine.array import Array, lerp, as_complex
 from wavesim.engine.functions import pad, edges, boundary_spec
 from wavesim.engine.numpyarray import NumpyArray
@@ -44,6 +45,31 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
         lerp(edge, 1.0j * strength, profile, out=edge)
 
     return permittivity
+
+
+def construct_source(source_type, shape):
+    """ Set up source of source_type and shape=shape.
+
+    Args:
+        source_type: type of source ('point', 'plane_wave', 'gaussian_beam')
+        shape: shape of the source (3D array)
+    Returns:
+        data: source values (3D array of complex numbers with shape=shape)
+    """
+
+    if source_type == 'point':
+        data = np.ones((1, 1, 1), dtype=np.complex64)
+    elif source_type == 'plane_wave':
+        data = np.ones(shape)
+    elif source_type == 'gaussian_beam':
+        axs = np.where(np.asarray(shape)!=1)[0]
+        std = (shape[axs[0]] - 1) / 6  # Standard deviation for the Gaussian beam
+        data = gaussian(shape[axs[0]], std)[:, None] * gaussian(shape[axs[1]], std)  # 2D Gaussian beam
+        data = np.expand_dims(data, axis=np.where(np.asarray(shape)==1)[0][0])
+        assert data.shape == shape, f"Data shape {data.shape} does not match expected shape {shape}"
+    else:
+        raise ValueError(f"Invalid source type: {source_type}. Must be one of ['point', 'plane_wave', 'gaussian_beam']")
+    return data
 
 
 def normalize(x, min_val=None, max_val=None, a=0, b=1):

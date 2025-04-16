@@ -51,36 +51,6 @@ def window(x):
                            np.zeros((1, cr), dtype=np.complex64)), axis=1)
 
 
-def construct_source(source_type, at, shape, factory=NumpyArray):
-    if source_type == 'point':
-        return SparseArray.point(at=at, shape=shape)
-    elif source_type == 'plane_wave':
-        return source_plane_wave(at, shape, factory)
-    elif source_type == 'gaussian_beam':
-        return source_gaussian_beam(at, shape, factory)
-    else:
-        raise ValueError(f"Unknown source type: {source_type}")
-
-
-def source_plane_wave(at, shape, factory=NumpyArray):
-    """ Set up source, with size same as n + 2*boundary_widths, 
-        and a plane wave source on one edge of the domain """
-    # TODO: use CSR format instead?
-    data = factory(np.ones((1, shape[1], shape[2]), dtype=np.complex64))  # the source itself
-    return SparseArray(data, at=at, shape=shape, dtype=np.complex64)
-
-
-def source_gaussian_beam(at, shape, factory=NumpyArray):
-    """ Set up source, with size same as n + 2*boundary_widths, 
-        and a Gaussian beam source on one edge of the domain """
-    # TODO: use CSR format instead?
-    std = (shape[1] - 1) / (2 * 3)
-    data = gaussian(shape[1], std)
-    data = np.outer(gaussian(shape[2], std), data)
-    data = factory(data[None, ...], dtype=np.complex64)
-    return SparseArray(data, at=at, shape=shape, dtype=np.complex64)
-
-
 def plot(x, x_ref, re=None, normalize_x=True):
     """Plot the computed field x and the reference field x_ref.
     If x and x_ref are 1D arrays, the real and imaginary parts are plotted separately.

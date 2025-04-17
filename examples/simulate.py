@@ -169,7 +169,10 @@ def simulate_advanced(
     else:
         n_domains = (1, 1, 1)  # Only used for the file name
 
-    domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength,pixel_size=pixel_size)
+    domain = HelmholtzDomain(permittivity=permittivity, 
+                             pixel_size=pixel_size, 
+                             wavelength=wavelength, 
+                             periodic=periodic)
 
     u, iterations, residual_norm = preconditioned_richardson(domain, 
                                                              source, 

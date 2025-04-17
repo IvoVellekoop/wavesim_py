@@ -6,9 +6,7 @@ with high refractive index contrast.
 Compare with reference solution (matlab repo result). 
 """
 
-import os
 import sys
-
 import numpy as np
 from time import time
 from scipy.io import loadmat
@@ -17,10 +15,7 @@ from PIL.Image import fromarray, open, Resampling
 sys.path.append(".")
 from simulate import simulate_advanced
 from tests import all_close, relative_error
-from __init__ import plot
-
-if os.path.basename(os.getcwd()) == "examples":
-    os.chdir("..")
+from __init__ import plot_computed_and_reference
 
 
 def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
@@ -69,7 +64,7 @@ source = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BIL
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u_computed, iterations, residual_norm = simulate_advanced(permittivity=permittivity, 
+u, iterations, residual_norm = simulate_advanced(permittivity=permittivity, 
                                                  source_list=[source], 
                                                  source_position_list=[[0, 0, 0]], 
                                                  wavelength=wavelength, 
@@ -87,12 +82,12 @@ print(f"(Residual norm {residual_norm:.2e})")
 u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u2d_hc"])
 
 # Compute relative error with respect to the reference solution
-re = relative_error(u_computed, u_ref)
+re = relative_error(u, u_ref)
 print(f"Relative error: {re:.2e}")
 
 # Plot the results
-plot(u_computed, u_ref, re)
+plot_computed_and_reference(u, u_ref, re)
 
 threshold = 1.0e-3
 assert re < threshold, f"Relative error {re} higher than {threshold}"
-# assert all_close(u_computed, u_ref, rtol=1.0e-2)  # todo: relative error is too high. Absolute error is fine
+# assert all_close(u, u_ref, rtol=1.0e-2)  # todo: relative error is too high. Absolute error is fine

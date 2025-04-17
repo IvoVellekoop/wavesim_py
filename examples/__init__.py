@@ -1,13 +1,17 @@
+import os
 import numpy as np
+from matplotlib import colors
 import matplotlib.pyplot as plt
 from tests import relative_error
 from scipy.signal.windows import gaussian
 from scipy.fft import fftn, ifftn, fftshift
-from PIL.Image import BILINEAR, fromarray, open
 
 from wavesim.engine.index_utils import shape_like
 from wavesim.engine import Array, CupyArray, NumpyArray, SparseArray
 from wavesim.utilities import normalize
+
+if os.path.basename(os.getcwd()) == "examples":
+    os.chdir("..")
 
 
 def random_permittivity(shape: shape_like, factory=NumpyArray) -> Array:
@@ -51,7 +55,32 @@ def window(x):
                            np.zeros((1, cr), dtype=np.complex64)), axis=1)
 
 
-def plot(x, x_ref, re=None, normalize_x=True):
+def plot_computed(x, n_size, pixel_size, normalize_x=True):
+    if x.ndim == 2:
+        x = x.T
+    elif x.ndim == 3:
+        x = x[:, :, x.shape[2] // 2].T
+    else:
+        raise ValueError("x must be 2D or 3D")
+    
+    x = np.abs(x)
+
+    if normalize_x:
+        x = normalize(x)
+
+    extent = np.array([0, n_size[0], n_size[1], 0]) * pixel_size
+    plt.imshow(x, cmap="inferno", extent=extent, norm=colors.LogNorm())
+    plt.xlabel(r"$x~(\mu m)$")
+    plt.ylabel(r"$y~(\mu m)$")
+    cbar = plt.colorbar(fraction=0.046, pad=0.04)
+    cbar.ax.set_title(r"$|E|$")
+    plt.tight_layout()
+    plt.show()
+    plt.close('all')
+
+
+
+def plot_computed_and_reference(x, x_ref, re=None, normalize_x=True):
     """Plot the computed field x and the reference field x_ref.
     If x and x_ref are 1D arrays, the real and imaginary parts are plotted separately.
     If x and x_ref are 2D arrays, the absolute values are plotted.

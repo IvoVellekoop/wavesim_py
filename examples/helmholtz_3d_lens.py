@@ -17,6 +17,28 @@ sys.path.append(".")
 from simulate import simulate
 from wavesim.utilities import normalize
 
+def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
+    """
+    Callback function to log simulation progress and control loop execution.
+
+    Args:
+        domain: The simulation domain.
+        iteration (int): The current iteration number.
+        x: The current solution vector.
+        residual_norm (float): The residual norm at the current iteration.
+        **kwargs: Additional arguments passed to the callback.
+
+    Returns:
+        bool: True to continue the loop, False to stop.
+    """
+    print(f"Iteration {iteration}: Residual Norm = {residual_norm:.2e}")
+
+    # Stop the loop if iteration exceeds 100
+    if iteration > 100:
+        return False
+
+    return True
+
 # Load refractive index map. Contains a lens with a refractive index of 1.5, and background refractive index of 1.0.
 cube_side = 60  # Cube side length in micrometers (60 or 100 um)
 if cube_side == 60:  # 60 um cube (lens with a radius of 2 um)
@@ -32,7 +54,9 @@ start = time()
 u, iterations, residual_norm = simulate(permittivity=permittivity, 
                                         source_type_list=['gaussian_beam'],
                                         source_position_list=[[0, 0, 0]],
-                                        source_shape_list=[source_shape])
+                                        source_shape_list=[source_shape],
+                                        #callback=simulation_callback
+                                        )
 sim_time = time() - start
 print(f"\nTime {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s",
       f"Residual norm {residual_norm:.2e}")
@@ -50,3 +74,4 @@ plt.title(f"2D slice of |E| at z/2")
 plt.tight_layout()
 plt.show()
 plt.close('all')
+

@@ -2,7 +2,7 @@ import os
 import sys
 
 import numpy as np
-from typing import Sequence
+from typing import Callable, Optional, Sequence
 
 sys.path.append(".")
 from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
@@ -88,7 +88,7 @@ def simulate(
         max_iterations=max_iterations,
         threshold=threshold,
         alpha=alpha,
-        full_residuals=full_residuals
+        full_residuals=full_residuals,
     )
 
 
@@ -106,6 +106,9 @@ def simulate_advanced(
         threshold: float = 1.0e-6,
         alpha: float = 0.75,
         full_residuals: bool = False,
+        crop_boundaries: bool = True,
+        callback: Optional[Callable] = None,
+        **kwargs,
 ):
     """ Simulate the Helmholtz equation in 3D with a given permittivity grid and source(s). This is an advanced version of the simulate function for defining custom sources.
     Args:
@@ -124,6 +127,8 @@ def simulate_advanced(
         threshold: float, tolerance for convergence. Default is 1.0e-6.
         alpha: float, relaxation factor for the preconditioned Richardson method. Default is 0.75.
         full_residuals: bool, if true return full residuals, and if False, return only the final residual norm. Default is False.
+        crop_boundaries: bool, if true crop the boundaries of the field to remove the absorbing boundaries. Default is True.
+        callback: Optional[Callable], callback function that is called after each iteration.
     Returns:
         u: NumpyArray, the field in the simulation domain
         iterations: int, number of iterations taken to converge
@@ -165,10 +170,12 @@ def simulate_advanced(
                                                              alpha=alpha, 
                                                              max_iterations=max_iterations, 
                                                              threshold=threshold, 
-                                                             full_residuals=full_residuals)
-    
+                                                             full_residuals=full_residuals,
+                                                             callback=callback,
+                                                             **kwargs)    
     # crop the field
-    roi = (slice(boundary_widths[i][0], u.shape[i]-boundary_widths[i][1]) for i in range(3))
-    u = u[*roi].squeeze()
+    if crop_boundaries :
+        roi = (slice(boundary_widths[i][0], u.shape[i]-boundary_widths[i][1]) for i in range(3))
+        u = u[*roi].squeeze()
 
     return u, iterations, residual_norm

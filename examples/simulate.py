@@ -20,8 +20,8 @@ def simulate(
         source_type_list: Sequence[str],
         source_position_list: Sequence[shape_like],
         source_shape_list: Sequence[shape_like],
-        wavelength: float = 1.,
-        pixel_size: float = 0.25,
+        wavelength: float,
+        pixel_size: float,
         boundary_wavelengths: int = 4,
         periodic: tuple[bool, bool, bool] = (False, False, False),
         useGpu: bool = True,
@@ -41,8 +41,8 @@ def simulate(
             Each shape is a tuple of 3 integers and must be smaller than or equal to permittivity.shape. 
             For 'point' sources, input None.
             For 'plane_wave' and 'gaussian_beam' sources, the dimensions should be > 1 in the 2 axes of the plane in which you wish to create the sources, and 1 in the remaining axis. E.g. for a source in the YZ plane, the shape should be (1, n_size[1], n_size[2]), where n_size is the size of the permittivity grid.
-        wavelength: float, wavelength in um. Default is 1.0 um.
-        pixel_size: float, pixel size in um (the same for x, y, and z dimensions). Default is wavelength / 4 = 0.25 um.
+        wavelength: float, wavelength in um.
+        pixel_size: float, pixel size in um (the same for x, y, and z dimensions). Pixel size must be < wavelength/2, but we recommend using a pixel size of wavelength/4.
         boundary_wavelengths: int, the boundary width in number of wavelengths. Default is 4.
         periodic: tuple[bool, bool, bool], periodicity in each direction. Default is (False, False, False).
             This means that the simulation domain is not periodic in any direction and a wrapping correction is performed in each direction.
@@ -96,8 +96,8 @@ def simulate_advanced(
         permittivity: NumpyArray,
         source_list: Sequence[NumpyArray],
         source_position_list: Sequence[shape_like],
-        wavelength: float = 1.0,
-        pixel_size: float = 0.25,
+        wavelength: float,
+        pixel_size: float,
         boundary_wavelengths: int = 4,
         periodic: tuple[bool, bool, bool] = (False, False, False),
         useGpu: bool = True,
@@ -115,8 +115,8 @@ def simulate_advanced(
         permittivity: NumpyArray, the permittivity grid. Must be a 3D array of complex numbers. 
         source_list: list of sources. Each source must be a 3D array of complex numbers.
         source_position_list: list of the positions of the sources. Must be same length as source_type_list
-        wavelength: float, wavelength in um. Default is 1.0 um.
-        pixel_size: float, pixel size in um (the same for x, y, and z dimensions). Default is wavelength / 4 = 0.25 um.
+        wavelength: float, wavelength in um.
+        pixel_size: float, pixel size in um (the same for x, y, and z dimensions). Pixel size must be < wavelength/2, but we recommend using a pixel size of wavelength/4.
         boundary_wavelengths: int, the boundary width in number of wavelengths. Default is 4.
         periodic: tuple[bool, bool, bool], periodicity in each direction. Default is (False, False, False).
             This means that the simulation domain is not periodic in any direction and a wrapping correction is performed in each direction.
@@ -134,9 +134,15 @@ def simulate_advanced(
         iterations: int, number of iterations taken to converge
         residual_norm: float, norm of the residual at convergence
     """
+    # Check that source_list and source_position_list are the same length
+    if len(source_list) != len(source_position_list):
+        raise ValueError("source_list and source_position_list must be the same length")
+
     factory = CupyArray if useGpu else NumpyArray # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
 
     # Parameters
+    if pixel_size >= wavelength / 2:
+        raise ValueError("Pixel size must be < wavelength/2")
     boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
     boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
     boundary_widths[np.array(periodic)] = 0

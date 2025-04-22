@@ -15,7 +15,7 @@ sys.path.append(".")
 from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.iteration import preconditioned_richardson
-from wavesim.utilities import add_absorbing_boundaries, construct_source, normalize
+from wavesim.utilities import add_absorbing_boundaries
 from __init__ import random_permittivity, plot_computed
 
 # Enable memory pool management
@@ -59,6 +59,7 @@ domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelengt
 memory_after_domain = pool.total_bytes() / 1024**3
 free_memory_after_domain = pool.free_bytes() / 1024**3
 
+# Run the wavesim iteration and get the computed field
 start = time()
 u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=2000)
 sim_time = time() - start

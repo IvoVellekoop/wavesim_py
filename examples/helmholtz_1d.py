@@ -5,12 +5,10 @@ Test for 1D propagation through glass plate.
 Compare with reference solution (matlab repo result). 
 """
 
-import sys
 import numpy as np
 from time import time
 from scipy.io import loadmat
 
-sys.path.append(".")
 from simulate import simulate
 from tests import all_close, relative_error
 from __init__ import plot_computed_and_reference
@@ -46,7 +44,7 @@ u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u"])
 
 # Compute relative error with respect to the reference solution
 re = relative_error(u, u_ref)
-print(f"Relative error: {re:.2e}")
+print(f"Relative error with reference: {re:.2e}")
 
 # Plot the results
 plot_computed_and_reference(u, u_ref, re)

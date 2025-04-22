@@ -6,13 +6,11 @@ Test for propagation in 2D structure with low refractive index contrast
 Compare with reference solution (matlab repo result). 
 """
 
-import sys
 import numpy as np
 from time import time
 from scipy.io import loadmat
 from PIL.Image import fromarray, open, Resampling
 
-sys.path.append(".")
 from simulate import simulate_advanced
 from tests import all_close, relative_error
 from __init__ import plot_computed_and_reference
@@ -43,7 +41,7 @@ u, iterations, residual_norm = simulate_advanced(permittivity=permittivity,
                                                  wavelength=wavelength,
                                                  pixel_size=pixel_size,
                                                  boundary_wavelengths=boundary_wavelengths,
-                                                 periodic=periodic,
+                                                 periodic=periodic
                                                  )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
@@ -54,7 +52,7 @@ u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u2d_lc"])
 
 # Compute relative error with respect to the reference solution
 re = relative_error(u, u_ref)
-print(f"Relative error: {re:.2e}")
+print(f"Relative error with reference: {re:.2e}")
 
 # Plot the results
 plot_computed_and_reference(u, u_ref, re)

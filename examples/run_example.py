@@ -5,11 +5,9 @@ Example script to run a simulation of a point source in a
 random refractive index map using the Helmholtz equation.
 """
 
-import sys
 import numpy as np
 from time import time
 
-sys.path.append(".")
 from simulate import simulate
 from __init__ import random_permittivity, plot_computed
 

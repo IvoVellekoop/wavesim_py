@@ -5,12 +5,10 @@ Helmholtz 3D lens test
 with a point source at one edge of the domain.
 """
 
-import sys
 import numpy as np
 from time import time
 from scipy.io import loadmat
 
-sys.path.append(".")
 from simulate import simulate
 from __init__ import plot_computed
 

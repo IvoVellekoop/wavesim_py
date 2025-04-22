@@ -2,13 +2,12 @@ import os
 import numpy as np
 from matplotlib import colors
 import matplotlib.pyplot as plt
-from tests import relative_error
-from scipy.signal.windows import gaussian
 from scipy.fft import fftn, ifftn, fftshift
 
+from wavesim.engine import Array, NumpyArray
 from wavesim.engine.index_utils import shape_like
-from wavesim.engine import Array, CupyArray, NumpyArray, SparseArray
 from wavesim.utilities import normalize
+from tests import relative_error
 
 if os.path.basename(os.getcwd()) == "examples":
     os.chdir("..")

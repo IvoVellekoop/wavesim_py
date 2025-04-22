@@ -4,11 +4,9 @@ Helmholtz 2D homogeneous medium example
 Example for propagation in 2D homogeneous medium.
 """
 
-import sys
 import numpy as np
 from time import time
 
-sys.path.append(".")
 from simulate import simulate
 from __init__ import plot_computed
 

@@ -5,11 +5,9 @@ Test to compare the result of Wavesim to analytical results.
 Compare 1D free-space propagation with analytic solution.
 """
 
-import sys
 import numpy as np
 from time import time
 
-sys.path.append(".")
 from simulate import simulate
 from tests import analytical_solution, all_close, relative_error
 from __init__ import plot_computed_and_reference
@@ -48,7 +46,7 @@ u_ref = analytical_solution(c, wavelength)
 
 # Compute relative error with respect to the analytical solution
 re = relative_error(u, u_ref)
-print(f"Relative error: {re:.2e}")
+print(f"Relative error with reference: {re:.2e}")
 
 # Plot the results
 plot_computed_and_reference(u, u_ref, re)

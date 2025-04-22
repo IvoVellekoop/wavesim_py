@@ -1,14 +1,17 @@
-from typing import Sequence
-import matplotlib.pyplot as plt
-
+import os
 import numpy as np
+from typing import Sequence
 from scipy.special import exp1
+import matplotlib.pyplot as plt
 
 from wavesim.engine.array import array_like, Array, subtract
 from wavesim.domain import Domain
 from wavesim.engine.index_utils import shape_like
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
 from wavesim.engine.numpyarray import NumpyArray
+
+if os.path.basename(os.getcwd()) == "tests":
+    os.chdir("..")
 
 
 def random_vector(shape: shape_like) -> Array:

@@ -147,8 +147,6 @@ def simulate_advanced(
     boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
     boundary_widths[np.array(periodic)] = 0
 
-    n_domains = None  # number of domains in each direction (None for single domain)
-
     # permittivity shape adjusted to include the absorbing boundaries
     permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0) 
     permittivity = factory(permittivity)
@@ -166,8 +164,6 @@ def simulate_advanced(
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    else:
-        n_domains = (1, 1, 1)  # Only used for the file name
 
     domain = HelmholtzDomain(permittivity=permittivity, 
                              pixel_size=pixel_size, 
@@ -181,9 +177,9 @@ def simulate_advanced(
                                                              threshold=threshold, 
                                                              full_residuals=full_residuals,
                                                              callback=callback,
-                                                             **kwargs)    
+                                                             **kwargs)
     # crop the field
-    if crop_boundaries :
+    if crop_boundaries:
         roi = (slice(boundary_widths[i][0], u.shape[i]-boundary_widths[i][1]) for i in range(3))
         u = u[*roi].squeeze()
 

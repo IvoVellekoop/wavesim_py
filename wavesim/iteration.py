@@ -66,7 +66,7 @@ def preconditioned_richardson(
     # save list of residuals if requested
     residuals = [] if full_residuals else None
 
-    for i in range(1, max_iterations):
+    for i in range(max_iterations):
         # x = x + α Γ⁻¹ (y - A x)
         # normalize residual norm with preconditioned source (i.e., with norm of B(L+1)⁻¹y)
         residual_norm = (
@@ -78,7 +78,7 @@ def preconditioned_richardson(
 
         # callback
         if callback:
-            continue_loop = callback(domain, i, x, residual_norm=residual_norm, **callback_kwargs)
+            continue_loop = callback(domain, i + 1, x, residual_norm=residual_norm, **callback_kwargs)
             if not continue_loop:
                 break
 
@@ -90,7 +90,7 @@ def preconditioned_richardson(
         callback(domain, -1, x, residual_norm=residual_norm, **callback_kwargs)  # noqa
 
     # return u and u_iter cropped to roi, residual arrays, and state object with information on run
-    return x.gather(), i, residuals if full_residuals else residual_norm  # noqa
+    return x.gather(), i + 1, residuals if full_residuals else residual_norm  # noqa
 
 
 def preconditioned_iteration(

@@ -4,7 +4,7 @@ from matplotlib import colors
 import matplotlib.pyplot as plt
 from scipy.fft import fftn, ifftn, fftshift
 
-from wavesim.engine import Array, NumpyArray
+from wavesim.engine import Array
 from wavesim.engine.index_utils import shape_like
 from wavesim.utilities import normalize
 from tests import relative_error
@@ -13,7 +13,7 @@ if os.path.basename(os.getcwd()) == "examples":
     os.chdir("..")
 
 
-def random_permittivity(shape: shape_like, factory=NumpyArray) -> Array:
+def random_permittivity(shape: shape_like) -> Array:
     np.random.seed(0)  # Set the random seed for reproducibility
     n = (1.0 + np.random.rand(*shape).astype(np.float32) +
          0.03j * np.random.rand(*shape).astype(np.float32))  # Random refractive index
@@ -26,7 +26,7 @@ def random_permittivity(shape: shape_like, factory=NumpyArray) -> Array:
 
     n[0:5, :, :] = 1
     n[-5:, :, :] = 1
-    return factory(n ** 2)
+    return n ** 2
 
 
 def smooth_n(n, shape):

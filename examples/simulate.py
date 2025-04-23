@@ -16,7 +16,7 @@ if os.path.basename(os.getcwd()) == "examples":
 
 
 def simulate(
-        permittivity: NumpyArray,
+        permittivity: np.ndarray,
         source_type_list: Sequence[str],
         source_position_list: Sequence[shape_like],
         source_shape_list: Sequence[shape_like],
@@ -34,7 +34,7 @@ def simulate(
     """ Simulate the Helmholtz equation in 3D with a given permittivity grid and source(s).
     This function is a wrapper around the simulate_advanced function and allows for multiple sources of different predefined types.
     Args:
-        permittivity: NumpyArray, the permittivity grid. Must be a 3D array of complex numbers. 
+        permittivity: np.ndarray, the permittivity grid. Must be a 3D array of complex numbers. 
         source_type_list: list of source types. Must be from 'point', 'plane_wave', or 'gaussian_beam'
         source_position_list: list of the positions of the sources. Must be same length as source_type_list
         source_shape_list: list of shapes of the sources. Must be same length as source_type_list. 
@@ -54,7 +54,7 @@ def simulate(
         alpha: float, relaxation factor for the preconditioned Richardson method. Default is 0.75.
         full_residuals: bool, if true return full residuals, and if False, return only the final residual norm. Default is False.
     Returns:
-        u: NumpyArray, the field in the simulation domain
+        u: np.ndarray, the field in the simulation domain
         iterations: int, number of iterations taken to converge
         residual_norm: float, norm of the residual at convergence
     """
@@ -93,8 +93,8 @@ def simulate(
 
 
 def simulate_advanced(        
-        permittivity: NumpyArray,
-        source_list: Sequence[NumpyArray],
+        permittivity: np.ndarray,
+        source_list: Sequence[np.ndarray],
         source_position_list: Sequence[shape_like],
         wavelength: float,
         pixel_size: float,
@@ -112,7 +112,7 @@ def simulate_advanced(
 ):
     """ Simulate the Helmholtz equation in 3D with a given permittivity grid and source(s). This is an advanced version of the simulate function for defining custom sources.
     Args:
-        permittivity: NumpyArray, the permittivity grid. Must be a 3D array of complex numbers. 
+        permittivity: np.ndarray, the permittivity grid. Must be a 3D array of complex numbers. 
         source_list: list of sources. Each source must be a 3D array of complex numbers.
         source_position_list: list of the positions of the sources. Must be same length as source_type_list
         wavelength: float, wavelength in um.
@@ -130,10 +130,14 @@ def simulate_advanced(
         crop_boundaries: bool, if true crop the boundaries of the field to remove the absorbing boundaries. Default is True.
         callback: Optional[Callable], callback function that is called after each iteration.
     Returns:
-        u: NumpyArray, the field in the simulation domain
+        u: np.ndarray, the field in the simulation domain
         iterations: int, number of iterations taken to converge
         residual_norm: float, norm of the residual at convergence
     """
+    # Give TypeError if permittivity is not a numpy array
+    if not isinstance(permittivity, np.ndarray):
+        raise TypeError("permittivity must be a numpy array")
+
     # Check that source_list and source_position_list are the same length
     if len(source_list) != len(source_position_list):
         raise ValueError("source_list and source_position_list must be the same length")
@@ -148,7 +152,7 @@ def simulate_advanced(
     boundary_widths[np.array(periodic)] = 0
 
     # permittivity shape adjusted to include the absorbing boundaries
-    permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0) 
+    permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
     permittivity = factory(permittivity)
 
     # Create a SparseArray for the first source

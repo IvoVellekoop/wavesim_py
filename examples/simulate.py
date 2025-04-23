@@ -156,13 +156,13 @@ def simulate_advanced(
     permittivity = factory(permittivity)
 
     # Create a SparseArray for the first source
-    source = SparseArray(factory(source_list[0], dtype=np.complex64),  # data for the source
+    source = SparseArray(factory(source_list[0], dtype=permittivity.dtype),  # data for the source
                          at=source_position_list[0] + boundary_widths[:, 0],  # adjust the position (top left corner) of the source by boundary widths
                          shape=permittivity.shape)  # shape of the simulation domain
     # Add the other sources (if any) to the first one
     for i in range(1, len(source_list)):
         source = SparseArray.__add__(source, 
-                                     SparseArray(factory(source_list[i], dtype=np.complex64), 
+                                     SparseArray(factory(source_list[i], dtype=permittivity.dtype), 
                                                  at=source_position_list[i] + boundary_widths[:, 0],
                                                  shape=permittivity.shape))
 

@@ -58,7 +58,7 @@ def construct_source(source_type, shape):
     """
 
     if source_type == 'point':
-        data = np.ones((1, 1, 1), dtype=np.complex64)
+        data = np.ones((1, 1, 1))
     elif source_type == 'plane_wave' or source_type == 'gaussian_beam':
         # Check that the shape is 3D and has one or two dimensions > 1 and one dimension == 1
         if len(shape) != 3 or (shape.count(1) != 1 and shape.count(1) != 2):

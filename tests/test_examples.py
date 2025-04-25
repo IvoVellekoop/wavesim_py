@@ -87,8 +87,7 @@ def test_2d_low_contrast(n_domains):
 
     # Run the wavesim iteration and get the computed field
     u = simulate_advanced(permittivity=permittivity, 
-                          source_list=[source], 
-                          source_position_list=[[0, 0, 0]], 
+                          sources=[ (source, [0, 0, 0]) ], 
                           wavelength=wavelength, 
                           pixel_size=pixel_size, 
                           boundary_wavelengths=boundary_wavelengths, 
@@ -141,8 +140,7 @@ def test_2d_high_contrast(n_domains):
 
     # Run the wavesim iteration and get the computed field
     u = simulate_advanced(permittivity=permittivity, 
-                          source_list=[source], 
-                          source_position_list=[[0, 0, 0]], 
+                          sources=[ (source, [0, 0, 0]) ], 
                           wavelength=wavelength, 
                           pixel_size=pixel_size, 
                           boundary_wavelengths=boundary_wavelengths, 

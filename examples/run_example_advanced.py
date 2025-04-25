@@ -44,60 +44,98 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
 
     return True
 
-def ortho_shape_with_permittivity(shape: Sequence[int], 
-                                  centerN: Sequence[float], sizeN: Sequence[float],
-                                  material: np.complex64,
-                                  background: np.complex64 = np.complex64(1+0j)) -> np.ndarray:
+def create_ortho_with_permittivity(
+        shape: Sequence[int], # Shape of the simulation domain
+        shapes: Sequence[tuple[Sequence[float], Sequence[float], np.complex64]], # sequence of tuples (centerN, sizeN, material) for each shape
+        background: np.complex64 = np.complex64(1+0j) # background refractive index value
+        ) -> np.ndarray:
     """
-    Create a 3D NumPy array of complex64 with shape dimensions to define the permitivity distribution of the model. 
-    The whole area is filled with backround refractive index value, and the specified region is filled with 
-    the refractive index value of the material. The returned array contains the permittivity (refractive index squared).
+    Create a NumPy array of complex64 with shape dimensions to define the permittivity distribution of the model.
+    The whole area is filled with the background refractive index value, and the specified regions are filled with
+    the refractive index values of the materials. Ensures that the shapes do not overlap. Handles 1D, 2D, and 3D shapes.
 
     Args:
-        shape (Sequence[int]): Shape of the 3D array.        
-        centerN (Sequence[int]): Center of the filled region (x, y, z) as normalized coordinates (0-1).
-        sizeN (Sequence[int]): Size of the filled region (dx, dy, dz) as normalized coordinates (0-1).
-        size (Sequence[int]): Size of the filled region (dx, dy, dz).
-        material (np.complex64): The Refractive index value of the material of the filled region.        
-        background (np.complex64): The Refractive index value of the background of the filled region.        
+        shape (Sequence[int]): Shape of the array (1D, 2D, or 3D).
+        shapes (Sequence[tuple[Sequence[float], Sequence[float], np.complex64]]):
+            Sequence of tuples where each tuple defines (centerN, sizeN, material).
+        background (np.complex64): The refractive index value of the background.
+
+    Returns:
+        np.ndarray: Array with permittivity distribution.
+    """
+    # Create a NumPy array of complex64 with shape dimensions, filled with the background value
+    model = np.full(shape, fill_value=background, dtype=np.complex64)
+
+    # Create a mask to track filled regions
+    filled_mask = np.zeros(shape, dtype=bool)
+
+    for centerN, sizeN, material in shapes:
+        # Calculate the center and size in absolute coordinates
+        center = np.floor([centerN[i] * shape[i] for i in range(len(shape))]).astype(int)
+        size = np.floor([sizeN[i] * shape[i] for i in range(len(shape))]).astype(int)
+
+        # Calculate the start and end indices for the filled region
+        start = [max(center[i] - size[i] // 2, 0) for i in range(len(shape))]
+        end = [min(start[i] + size[i], shape[i]) for i in range(len(shape))]
+
+        # Ensure indices are within bounds
+        start = [max(0, start[i]) for i in range(len(shape))]
+        end = [min(shape[i], end[i]) for i in range(len(shape))]
+
+        # Check for overlap with already filled regions
+        slices = tuple(slice(start[i], end[i]) for i in range(len(shape)))
+        if np.any(filled_mask[slices]):
+            raise ValueError("Shapes in the sequence overlap. Please ensure non-overlapping shapes.")
+
+        # Fill the specified region with the material value
+        model[slices] = material
+
+        # Update the filled mask
+        filled_mask[slices] = True
+
+    # Square the refractive index to get the permittivity
+    model = model ** 2
+    return model
+
+def create_cuboids_with_permittivity(
+        shape: Sequence[int], # Shape of the simulation domain
+        shapes: Sequence[tuple[Sequence[float], Sequence[float], np.complex64]], # sequence of tuples (centerN, sizeN, material) for each shape
+        background: np.complex64 = np.complex64(1+0j) # background refractive index value
+        ) -> np.ndarray:
+    """
+    Create a 3D NumPy array of complex64 with shape dimensions to define the permittivity distribution of the model.
+    The whole area is filled with the background refractive index value, and the specified regions are filled with
+    the refractive index values of the materials. This function uses `create_ortho_with_permittivity` to handle 3D shapes.
+
+    Args:
+        shape (Sequence[int]): Shape of the 3D array.
+        shapes (Sequence[tuple[Sequence[float], Sequence[float], np.complex64]]):
+            Sequence of tuples where each tuple defines (centerN, sizeN, material).
+        background (np.complex64): The refractive index value of the background.
+
     Returns:
         np.ndarray: 3D array with permittivity distribution.
+
+    Raises:
+        ValueError: If the shapes are not 3D.
     """
-    
-    center = np.floor([centerN[0] * shape[0], centerN[1] * shape[1], centerN[2] * shape[2] ]).astype(int)
-    size =   np.floor([sizeN[0] * shape[0], sizeN[1] * shape[1], sizeN[2] * shape[2] ]).astype(int) 
+    # Check if the domain shape is 3D
+    if len(shape) != 3:
+        raise ValueError("The simulation domain must be 3D.")
 
-    # Create a 3D NumPy array of complex64 with shape dimensions, filled with 1+0j
-    model = np.full(shape, fill_value=np.complex64(1+0j), dtype=np.complex64)
+    # Check if all shapes are 3D
+    for centerN, sizeN, _ in shapes:
+        if len(centerN) != 3 or len(sizeN) != 3:
+            raise ValueError("All shapes must be 3D with center and size defined in 3 dimensions.")
 
-    # Calculate the start and end indices for the filled region
-    start_x = max(center[0] - size[0] // 2, 0)
-    start_y = max(center[1] - size[1] // 2, 0)
-    start_z = max(center[2] - size[2] // 2, 0)
-
-    end_x = min(start_x + size[0], shape[0])
-    end_y = min(start_y + size[1], shape[1])
-    end_z = min(start_z + size[2], shape[2])
-
-    # Ensure indices are within bounds
-    start_x = max(0, start_x)
-    start_y = max(0, start_y)
-    start_z = max(0, start_z)
-
-    end_x = min(shape[0], end_x)
-    end_y = min(shape[1], end_y)
-    end_z = min(shape[2], end_z)
-
-    # Fill the specified region with the refractive index value
-    model[start_x:end_x, start_y:end_y, start_z:end_z] = material
-    model = model ** 2  # Square the refractive index to get the permittivity
-    return model
+    # Delegate the creation of the permittivity distribution to `create_ortho_with_permittivity`
+    return create_ortho_with_permittivity(shape, shapes, background)
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometers
 pixel_size = wavelength / 4  # Pixel size in wavelength units. Devided by 3x the max of the absolute to refractive index
 periodic = (False, False, False)
-boundary_wavelengths = 5  # Boundary width in wavelengths
+boundary_wavelengths = 10  # Boundary width in wavelengths
 
 # Size of the simulation domain
 sim_size = 10 * np.array([2, 3, 4])  # Simulation size in micrometers
@@ -107,9 +145,11 @@ n_size = tuple(n_size.astype(int))  # Convert to integer for indexing
 # Create permittivity map with orthogonal shapes or a random medium
 
 #Create  3D orthogonal blocks that consist of different materials
-permittivity = ortho_shape_with_permittivity(n_size, centerN = [0.5, 0.2, 0.5], sizeN = [0.5, 0.2, 0.5], material = material_PVP)
-#permittivity = ortho_shape_with_permittivity(n_size, centerN = [0.5, 0.4, 0.5], sizeN = [0.5, 0.2, 0.5], material = material_Si)
-
+#permittivity = ortho_shape_with_permittivity(n_size, centerN = [0.5, 0.2, 0.5], sizeN = [0.5, 0.2, 0.5], material = material_PVP)
+orthogonal_shapes = []
+#orthogonal_shapes.append( ([0.5, 0.2, 0.5], [0.2, 0.2, 0.5], material_PVP) ) # PVP - Polyvinylpyrrolidone (a plastic)
+orthogonal_shapes.append( ([0.5, 0.4, 0.5], [0.2, 0.2, 0.5], material_Si) ) # Silicon
+permittivity = create_cuboids_with_permittivity(n_size, orthogonal_shapes) # In2O3-SnO2 (Indium tin oxide, ITO)
 # or just use a random medium
 #permittivity = random_permittivity(n_size)
 
@@ -119,8 +159,8 @@ point_source = construct_source('point', (1, 1, 1))  # Point source
 gaussian_source = construct_source('gaussian_beam', (n_size[0], 1, n_size[2]))  # Gaussian beam in XZ plane at Y start
 
 # append the sources you want to use in the simulation
-sourceList.append( (point_source, np.asarray(permittivity.shape) // 2 ) ) # Point source in the center of the domain
-#sourceList.append( (gaussian_source, [0,0,0] ) ) # Gaussian beam in XZ plane at Y start 
+#sourceList.append( (point_source, np.asarray(permittivity.shape) // 2 ) ) # Point source in the center of the domain
+sourceList.append( (gaussian_source, [0,0,0] ) ) # Gaussian beam in XZ plane at Y start 
 #sourceList.append( (gaussian_source, [0,permittivity.shape[1]//2,0]) ) # Gaussian beam in XZ plane at Y middle
 #sourceList.append( (gaussian_source, [0,permittivity.shape[1],0]) ) # Gaussian beam in XZ plane at Y end
 

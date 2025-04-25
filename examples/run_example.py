@@ -9,7 +9,8 @@ import numpy as np
 from time import time
 
 from simulate import simulate
-from __init__ import random_permittivity, plot_computed
+from __init__ import plot_computed
+from wavesim.utilities.create_medium import random_permittivity
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometers

@@ -38,7 +38,7 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
     print(f"Iteration {iteration}: Residual Norm = {residual_norm:.2e}")
 
     # Stop the loop if iteration exceeds 6000
-    if iteration > 60:
+    if iteration > 6000:
         return False
 
     return True

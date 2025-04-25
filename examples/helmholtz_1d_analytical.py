@@ -27,9 +27,7 @@ source_position = np.asarray(n_size) // 2  # source position (in pixels), center
 # Run the wavesim iteration and get the computed field
 start = time()
 u, iterations, residual_norm = simulate(permittivity=permittivity, 
-                                        source_type_list=['point'],
-                                        source_position_list=[source_position],
-                                        source_shape_list=[None],  # For point source, shape is not needed
+                                        sources=[ ('point', source_position, None) ], # For point source, shape is not needed
                                         wavelength=wavelength,
                                         pixel_size=pixel_size,
                                         boundary_wavelengths=boundary_wavelengths,

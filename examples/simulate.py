@@ -17,9 +17,7 @@ if os.path.basename(os.getcwd()) == "examples":
 
 def simulate(
         permittivity: np.ndarray,
-        source_type_list: Sequence[str],
-        source_position_list: Sequence[shape_like],
-        source_shape_list: Sequence[shape_like],
+        sources: Sequence[tuple [str, shape_like, shape_like] ],
         wavelength: float,
         pixel_size: float,
         boundary_wavelengths: int = 4,
@@ -35,8 +33,8 @@ def simulate(
     This function is a wrapper around the simulate_advanced function and allows for multiple sources of different predefined types.
     Args:
         permittivity: np.ndarray, the permittivity grid. Must be a 3D array of complex numbers. 
-        source_type_list: list of source types. Must be from 'point', 'plane_wave', or 'gaussian_beam'
-        source_position_list: list of the positions of the sources. Must be same length as source_type_list
+        sources: list of sources. Each source is a tuple of type (must be from 'point', 'plane_wave', or 'gaussian_beam'),
+        position in pixels, and size.
         source_shape_list: list of shapes of the sources. Must be same length as source_type_list. 
             Each shape is a tuple of 3 integers and must be smaller than or equal to permittivity.shape. 
             For 'point' sources, input None.
@@ -58,27 +56,19 @@ def simulate(
         iterations: int, number of iterations taken to converge
         residual_norm: float, norm of the residual at convergence
     """
-    #check that source_type_list, source_position_list, and source_shape_list are the same length
-    if len(source_type_list) != len(source_position_list):
-        raise ValueError("source_type_list and source_position_list must be the same length")
-
-    # No source_shape_list needed if source_type is 'point'
-    for i in range(len(source_type_list)):
-        if source_type_list[i] == 'point':
-            source_shape_list[i] = (1, 1, 1)
-
-    if len(source_type_list) != len(source_shape_list):
-        raise ValueError("source_type_list and source_shape_list must be the same length")
-    
-    source_list = []
-    for source_type, source_shape in zip(source_type_list, source_shape_list):
+    advanced_sources = []
+    for source_type, position, dimension in sources:
+        if source_type == 'point':
+            source_shape = (1, 1, 1)
+        else:
+            source_shape = dimension
         source = construct_source(source_type, source_shape)
-        source_list.append(source)
-    
+        advanced_sources.append((source, position))
+   
+   
     return simulate_advanced(
         permittivity=permittivity,
-        source_list=source_list,
-        source_position_list=source_position_list,
+        sources=advanced_sources,
         wavelength=wavelength,
         pixel_size=pixel_size,
         boundary_wavelengths=boundary_wavelengths,
@@ -94,8 +84,7 @@ def simulate(
 
 def simulate_advanced(        
         permittivity: np.ndarray,
-        source_list: Sequence[np.ndarray],
-        source_position_list: Sequence[shape_like],
+        sources: Sequence[tuple [np.ndarray, shape_like] ],
         wavelength: float,
         pixel_size: float,
         boundary_wavelengths: int = 4,
@@ -113,8 +102,7 @@ def simulate_advanced(
     """ Simulate the Helmholtz equation in 3D with a given permittivity grid and source(s). This is an advanced version of the simulate function for defining custom sources.
     Args:
         permittivity: np.ndarray, the permittivity grid. Must be a 3D array of complex numbers. 
-        source_list: list of sources. Each source must be a 3D array of complex numbers.
-        source_position_list: list of the positions of the sources. Must be same length as source_type_list
+        sources: list of sources. Each source is a tuple of an array of complex numbers and the position of the array in pixels.
         wavelength: float, wavelength in um.
         pixel_size: float, pixel size in um (the same for x, y, and z dimensions). Pixel size must be < wavelength/2, but we recommend using a pixel size of wavelength/4.
         boundary_wavelengths: int, the boundary width in number of wavelengths. Default is 4.
@@ -138,10 +126,6 @@ def simulate_advanced(
     if not isinstance(permittivity, np.ndarray):
         raise TypeError("permittivity must be a numpy array")
 
-    # Check that source_list and source_position_list are the same length
-    if len(source_list) != len(source_position_list):
-        raise ValueError("source_list and source_position_list must be the same length")
-
     factory = CupyArray if useGpu else NumpyArray # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
 
     # Parameters
@@ -155,15 +139,16 @@ def simulate_advanced(
     permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
     permittivity = factory(permittivity)
 
+    #sources[i][0] is the source data and sources[i][1] is the source position
     # Create a SparseArray for the first source
-    source = SparseArray(factory(source_list[0], dtype=permittivity.dtype),  # data for the source
-                         at=source_position_list[0] + boundary_widths[:, 0],  # adjust the position (top left corner) of the source by boundary widths
+    source = SparseArray(factory(sources[0][0], dtype=permittivity.dtype),  # data for the source
+                         at=sources[0][1] + boundary_widths[:, 0],  # adjust the position (top left corner) of the source by boundary widths
                          shape=permittivity.shape)  # shape of the simulation domain
     # Add the other sources (if any) to the first one
-    for i in range(1, len(source_list)):
+    for i in range(1, len(sources)):
         source = SparseArray.__add__(source, 
-                                     SparseArray(factory(source_list[i], dtype=permittivity.dtype), 
-                                                 at=source_position_list[i] + boundary_widths[:, 0],
+                                     SparseArray(factory(sources[i][0], dtype=permittivity.dtype), 
+                                                 at=sources[i][1] + boundary_widths[:, 0],
                                                  shape=permittivity.shape))
 
     if n_domains is not None:

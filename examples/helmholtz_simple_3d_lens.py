@@ -26,9 +26,7 @@ source_shape = (1, n_size[1], n_size[2])  # Shape of the source (2D in YZ plane)
 # Run the wavesim iteration and get the computed field
 start = time()
 u, iterations, residual_norm = simulate(permittivity=permittivity, 
-                                        source_type_list=['gaussian_beam'],
-                                        source_position_list=[[0, 0, 0]],
-                                        source_shape_list=[source_shape],
+                                        sources=[ ('gaussian_beam', [0, 0, 0], source_shape) ],  # Gaussian beam in YZ plane at X start],
                                         wavelength=wavelength,
                                         pixel_size=pixel_size
                                         )

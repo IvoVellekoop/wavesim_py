@@ -63,8 +63,7 @@ source = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BIL
 # Run the wavesim iteration and get the computed field
 start = time()
 u, iterations, residual_norm = simulate_advanced(permittivity=permittivity, 
-                                                 source_list=[source], 
-                                                 source_position_list=[[0, 0, 0]], 
+                                                 sources=[(source,[0, 0, 0])],                                                 
                                                  wavelength=wavelength, 
                                                  pixel_size=pixel_size, 
                                                  boundary_wavelengths=boundary_wavelengths,

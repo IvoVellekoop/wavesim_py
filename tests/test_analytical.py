@@ -171,9 +171,7 @@ def test_1d_analytical(n_domains: tuple[int, ...], useGpu):
 
     # Run the wavesim iteration and get the computed field
     u = simulate(permittivity=permittivity, 
-                 source_type_list=['point'], 
-                 source_position_list=[source_position], 
-                 source_shape_list=[None],  # For point source, shape is not needed
+                 sources=[ ('point', source_position, None) ],  
                  wavelength=wavelength, 
                  pixel_size=pixel_size, 
                  boundary_wavelengths=boundary_wavelengths, 

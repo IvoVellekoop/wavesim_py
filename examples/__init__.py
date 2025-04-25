@@ -23,7 +23,8 @@ def plot_computed(x, n_size, pixel_size, normalize_x=True):
     x = np.abs(x)
 
     if normalize_x:
-        x = normalize(x)
+        min_val = np.min(x)
+        x = normalize(x, a=1e-10 if min_val == 0 else 0.01 * min_val)
 
     extent = np.array([0, n_size[0], n_size[1], 0]) * pixel_size
     plt.imshow(x, cmap="inferno", extent=extent, norm=colors.LogNorm())
@@ -77,7 +78,7 @@ def plot_computed_and_reference(x, x_ref, re=None, normalize_x=True):
         if normalize_x:
             min_val = min(np.min(x), np.min(x_ref))
             max_val = max(np.max(x), np.max(x_ref))
-            a = 0
+            a = 1e-10 if min_val == 0 else 0.01 * min_val
             b = 1
             x = normalize(x, min_val, max_val, a, b)
             x_ref = normalize(x_ref, min_val, max_val, a, b)

@@ -27,9 +27,7 @@ refractive_index[99:130] = 1.5  # glass plate with refractive index of 1.5 in th
 # Run the wavesim iteration and get the computed field
 start = time()
 u, iterations, residual_norm = simulate(permittivity=refractive_index**2, 
-                                        source_type_list=['point'], 
-                                        source_position_list=[[0, 0, 0]], 
-                                        source_shape_list=[None], 
+                                        sources=[ ('point', [0, 0, 0], None) ], # For point source, shape is not needed
                                         wavelength=wavelength, 
                                         pixel_size=pixel_size, 
                                         boundary_wavelengths=boundary_wavelengths, 

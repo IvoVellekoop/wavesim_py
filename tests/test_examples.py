@@ -33,9 +33,7 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
 
     # Run the wavesim iteration and get the computed field
     u = simulate(permittivity=refractive_index**2, 
-                 source_type_list=['point'], 
-                 source_position_list=[[0, 0, 0]], 
-                 source_shape_list=[None], 
+                 sources=[ ('point', [0, 0, 0], None) ],  
                  wavelength=wavelength, 
                  pixel_size=pixel_size, 
                  boundary_wavelengths=boundary_wavelengths, 
@@ -198,9 +196,7 @@ def test_3d_disordered(n_domains):
 
     # Run the wavesim iteration and get the computed field
     u = simulate(permittivity=permittivity, 
-                 source_type_list=['point'], 
-                 source_position_list=[source_position], 
-                 source_shape_list=[None],  # For point source, shape is not needed
+                 sources=[ ('point', source_position, None) ],  # For point source, shape is not needed
                  wavelength=wavelength, 
                  pixel_size=pixel_size, 
                  boundary_wavelengths=boundary_wavelengths, 

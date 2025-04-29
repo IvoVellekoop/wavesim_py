@@ -2,15 +2,14 @@ import numpy as np
 from typing import Callable, Optional, Sequence
 
 from .engine import BlockArray, CupyArray, NumpyArray, SparseArray
-from .engine.index_utils import shape_like
+from .utilities import add_absorbing_boundaries, construct_source
 from .helmholtzdomain import HelmholtzDomain
 from .iteration import preconditioned_richardson
-from .utilities import add_absorbing_boundaries, construct_source
 
 
 def simulate(
         permittivity: np.ndarray | NumpyArray,
-        sources: Sequence[tuple [str, shape_like, shape_like] ],
+        sources: Sequence[tuple [str, Sequence[int], Sequence[int]] ],
         wavelength: float,
         pixel_size: float,
         boundary_wavelengths: int = 4,
@@ -74,7 +73,7 @@ def simulate(
 
 def simulate_advanced(        
         permittivity: np.ndarray | NumpyArray,
-        sources: Sequence[tuple [np.ndarray, shape_like] ],
+        sources: Sequence[tuple [np.ndarray, Sequence[int]] ],
         wavelength: float,
         pixel_size: float,
         boundary_wavelengths: int = 4,

@@ -22,7 +22,7 @@ boundary_wavelengths = 5  # Boundary width in wavelengths
 
 # Size of the simulation domain
 sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometers
-n_size = sim_size * wavelength / pixel_size  # Size of the simulation domain in pixels
+n_size = sim_size / pixel_size  # Size of the simulation domain in pixels
 n_size = tuple(n_size.astype(int))  # Convert to integer for indexing
 
 # Create permittivity map with a random medium

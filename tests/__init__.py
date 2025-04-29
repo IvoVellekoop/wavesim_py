@@ -1,4 +1,3 @@
-import os
 import numpy as np
 from typing import Sequence
 from scipy.special import exp1
@@ -10,6 +9,7 @@ from wavesim.engine.index_utils import shape_like
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
 from wavesim.engine.numpyarray import NumpyArray
 
+import os
 if os.path.basename(os.getcwd()) == "tests":
     os.chdir("..")
 

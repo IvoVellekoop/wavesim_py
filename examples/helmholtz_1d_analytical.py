@@ -8,7 +8,9 @@ Compare 1D free-space propagation with analytic solution.
 import numpy as np
 from time import time
 
-from simulate import simulate
+import sys
+sys.path.append(".")
+from wavesim.simulate import simulate
 from tests import analytical_solution, all_close, relative_error
 from __init__ import plot_computed_and_reference
 

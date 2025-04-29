@@ -7,7 +7,9 @@ Example for propagation in 2D homogeneous medium.
 import numpy as np
 from time import time
 
-from simulate import simulate
+import sys
+sys.path.append(".")
+from wavesim.simulate import simulate
 from __init__ import plot_computed
 
 # Parameters

@@ -9,7 +9,9 @@ import numpy as np
 from time import time
 from scipy.io import loadmat
 
-from simulate import simulate
+import sys
+sys.path.append(".")
+from wavesim.simulate import simulate
 from tests import all_close, relative_error
 from __init__ import plot_computed_and_reference
 

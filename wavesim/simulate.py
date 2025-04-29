@@ -1,15 +1,11 @@
-import os
-import sys
-
 import numpy as np
 from typing import Callable, Optional, Sequence
 
-sys.path.append(".")
-from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
-from wavesim.engine.index_utils import shape_like
-from wavesim.helmholtzdomain import HelmholtzDomain
-from wavesim.iteration import preconditioned_richardson
-from wavesim.utilities import add_absorbing_boundaries, construct_source
+from .engine import BlockArray, CupyArray, NumpyArray, SparseArray
+from .engine.index_utils import shape_like
+from .helmholtzdomain import HelmholtzDomain
+from .iteration import preconditioned_richardson
+from .utilities import add_absorbing_boundaries, construct_source
 
 
 def simulate(

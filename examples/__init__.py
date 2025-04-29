@@ -1,13 +1,15 @@
-import os
-import sys
 import numpy as np
 from matplotlib import colors
 import matplotlib.pyplot as plt
 
+import sys
 sys.path.append(".")
 from tests import relative_error
 from wavesim.utilities import normalize
 
+# Copy these lines to the top of your script in case there is an error due to 
+# the current working directory being "examples" (happens in some IDEs)
+import os
 if os.path.basename(os.getcwd()) == "examples":
     os.chdir("..")
 

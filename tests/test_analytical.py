@@ -7,7 +7,7 @@ from wavesim.engine import Array, scale, norm_squared, copy, add, SparseArray
 from wavesim.helmholtzdomain import HelmholtzDomain
 from wavesim.utilities import add_absorbing_boundaries
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
-from examples.simulate import simulate
+from wavesim.simulate import simulate
 from tests import domain_operator, analytical_solution, relative_error
 from . import random_vector, all_close, random_permittivity
 

@@ -8,8 +8,10 @@ random refractive index map using the Helmholtz equation.
 import numpy as np
 from time import time
 
-from simulate import simulate_advanced
-from wavesim.utilities import construct_source, create_medium
+import sys
+sys.path.append(".")
+from wavesim.utilities import create_medium, construct_source
+from wavesim.simulate import simulate_advanced
 from __init__ import plot_computed
 
 #indicative materials. Optical refractive index at 1um (unless otherwise specified)

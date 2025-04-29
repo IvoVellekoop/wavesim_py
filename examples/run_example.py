@@ -8,9 +8,11 @@ random refractive index map using the Helmholtz equation.
 import numpy as np
 from time import time
 
-from simulate import simulate
-from __init__ import plot_computed
+import sys
+sys.path.append(".")
 from wavesim.utilities.create_medium import random_permittivity
+from wavesim.simulate import simulate
+from __init__ import plot_computed
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometers

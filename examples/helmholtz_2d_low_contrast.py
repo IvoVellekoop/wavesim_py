@@ -11,7 +11,9 @@ from time import time
 from scipy.io import loadmat
 from PIL.Image import fromarray, open, Resampling
 
-from simulate import simulate_advanced
+import sys
+sys.path.append(".")
+from wavesim.simulate import simulate_advanced
 from tests import all_close, relative_error
 from __init__ import plot_computed_and_reference
 

@@ -5,7 +5,7 @@ import cupy as cp
 import numpy as np
 from random import choice
 
-from examples.simulate import simulate, simulate_advanced
+from wavesim.simulate import simulate, simulate_advanced
 from . import random_permittivity
 
 

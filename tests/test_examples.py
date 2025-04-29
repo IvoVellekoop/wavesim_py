@@ -4,7 +4,7 @@ import numpy as np
 from scipy.io import loadmat
 from PIL.Image import fromarray, open, Resampling
 
-from examples.simulate import simulate, simulate_advanced
+from wavesim.simulate import simulate, simulate_advanced
 from tests import relative_error
 from . import all_close
 

@@ -3,7 +3,7 @@ from scipy.signal.windows import gaussian
 from wavesim.engine.array import Array, lerp, as_complex
 from wavesim.engine.functions import pad, edges, boundary_spec
 from wavesim.engine.numpyarray import NumpyArray
-
+from wavesim.engine.index_utils import shape_like
 
 def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec, strength: float) -> Array:
     """Pads the permittivity array with absorbing boundaries.
@@ -47,7 +47,7 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
     return permittivity
 
 
-def construct_source(source_type, shape):
+def construct_source(source_type: str, shape: shape_like) -> np.ndarray:
     """ Set up source of source_type and shape=shape.
 
     Args:
@@ -82,7 +82,9 @@ def construct_source(source_type, shape):
     return data
 
 
-def normalize(x, min_val=None, max_val=None, a=0, b=1):
+def normalize(x: np.ndarray, 
+              min_val: float = None, max_val: float = None, 
+              a: float = 0, b:float = 1) -> float:
     """Normalize x to the range [a, b]
 
     :param x: Input array

@@ -1,87 +1,45 @@
 import numpy as np
+from matplotlib import colors
 import matplotlib.pyplot as plt
-from tests import relative_error
-from scipy.signal.windows import gaussian
-from scipy.fft import fftn, ifftn, fftshift
-from PIL.Image import BILINEAR, fromarray, open
 
-from wavesim.engine.index_utils import shape_like
-from wavesim.engine import Array, CupyArray, NumpyArray, SparseArray
+import sys
+sys.path.append(".")
+from tests import relative_error
 from wavesim.utilities import normalize
 
-
-def random_permittivity(shape: shape_like, factory=NumpyArray) -> Array:
-    np.random.seed(0)  # Set the random seed for reproducibility
-    n = (1.0 + np.random.rand(*shape).astype(np.float32) +
-         0.03j * np.random.rand(*shape).astype(np.float32))  # Random refractive index
-    n = smooth_n(n, shape)  # Low pass filter to remove sharp edges
-    n.real = normalize(n.real, a=1.0, b=2.0)  # Normalize to [1, 2]
-    n.imag = normalize(n.imag, a=0.0, b=0.03)  # Normalize to [0, 0.03]
-    # make sure that the imaginary part of n² is positive
-    mask = (n ** 2).imag < 0
-    n.imag[mask] *= -1.0
-
-    n[0:5, :, :] = 1
-    n[-5:, :, :] = 1
-    return factory(n ** 2)
+# Copy these lines to the top of your script in case there is an error due to 
+# the current working directory being "examples" (happens in some IDEs)
+import os
+if os.path.basename(os.getcwd()) == "examples":
+    os.chdir("..")
 
 
-def smooth_n(n, shape):
-    """Low pass filter to remove sharp edges"""
-    n_fft = fftn(n)
-    w = (window(shape[1]).T @ window(shape[0])).T[:, :, None] * window(shape[2]).reshape(1, 1, shape[2])
-    n = ifftn(n_fft * fftshift(w))
-    n = np.clip(n.real, a_min=1.0, a_max=None) + 1.0j * np.clip(n.imag, a_min=0.0, a_max=None)
-
-    assert (n ** 2).imag.min() >= 0, 'Imaginary part of n² is negative'
-    assert n.shape == shape, 'n and shape do not match'
-    assert n.dtype == np.complex64, 'n is not complex64'
-    return n
-
-
-def window(x):
-    """Create a window function for low pass filtering"""
-    c0 = round(x / 4)
-    cl = (x - c0) // 2
-    cr = cl
-    if c0 + cl + cr != x:
-        c0 = x - cl - cr
-    return np.concatenate((np.zeros((1, cl), dtype=np.complex64), 
-                           np.ones((1, c0), dtype=np.complex64), 
-                           np.zeros((1, cr), dtype=np.complex64)), axis=1)
-
-
-def construct_source(source_type, at, shape, factory=NumpyArray):
-    if source_type == 'point':
-        return SparseArray.point(at=at, shape=shape)
-    elif source_type == 'plane_wave':
-        return source_plane_wave(at, shape, factory)
-    elif source_type == 'gaussian_beam':
-        return source_gaussian_beam(at, shape, factory)
+def plot_computed(x, n_size, pixel_size, normalize_x=True):
+    if x.ndim == 2:
+        x = x.T
+    elif x.ndim == 3:
+        x = x[:, :, x.shape[2] // 2].T
     else:
-        raise ValueError(f"Unknown source type: {source_type}")
+        raise ValueError("x must be 2D or 3D")
+    
+    x = np.abs(x)
+
+    if normalize_x:
+        min_val = np.min(x)
+        x = normalize(x, a=1e-10 if min_val == 0 else 0.01 * min_val)
+
+    extent = np.array([0, n_size[0], n_size[1], 0]) * pixel_size
+    plt.imshow(x, cmap="inferno", extent=extent, norm=colors.LogNorm())
+    plt.xlabel(r"$x~(\mu m)$")
+    plt.ylabel(r"$y~(\mu m)$")
+    cbar = plt.colorbar(fraction=0.046, pad=0.04)
+    cbar.ax.set_title(r"$|E|$")
+    plt.tight_layout()
+    plt.show()
+    plt.close('all')
 
 
-def source_plane_wave(at, shape, factory=NumpyArray):
-    """ Set up source, with size same as n + 2*boundary_widths, 
-        and a plane wave source on one edge of the domain """
-    # TODO: use CSR format instead?
-    data = factory(np.ones((1, shape[1], shape[2]), dtype=np.complex64))  # the source itself
-    return SparseArray(data, at=at, shape=shape, dtype=np.complex64)
-
-
-def source_gaussian_beam(at, shape, factory=NumpyArray):
-    """ Set up source, with size same as n + 2*boundary_widths, 
-        and a Gaussian beam source on one edge of the domain """
-    # TODO: use CSR format instead?
-    std = (shape[1] - 1) / (2 * 3)
-    data = gaussian(shape[1], std)
-    data = np.outer(gaussian(shape[2], std), data)
-    data = factory(data[None, ...], dtype=np.complex64)
-    return SparseArray(data, at=at, shape=shape, dtype=np.complex64)
-
-
-def plot(x, x_ref, re=None, normalize_x=True):
+def plot_computed_and_reference(x, x_ref, re=None, normalize_x=True):
     """Plot the computed field x and the reference field x_ref.
     If x and x_ref are 1D arrays, the real and imaginary parts are plotted separately.
     If x and x_ref are 2D arrays, the absolute values are plotted.
@@ -122,7 +80,7 @@ def plot(x, x_ref, re=None, normalize_x=True):
         if normalize_x:
             min_val = min(np.min(x), np.min(x_ref))
             max_val = max(np.max(x), np.max(x_ref))
-            a = 0
+            a = 1e-10 if min_val == 0 else 0.01 * min_val
             b = 1
             x = normalize(x, min_val, max_val, a, b)
             x_ref = normalize(x_ref, min_val, max_val, a, b)

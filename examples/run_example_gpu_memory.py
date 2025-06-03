@@ -1,8 +1,8 @@
 """
 Run Helmholtz (GPU memory) example
 ==================================
-Example script to run a simulation of a point source in a 
-random refractive index map using the Helmholtz equation, 
+Example script to run a simulation of a point source in a
+random refractive index map using the Helmholtz equation,
 and report the GPU memory usage.
 """
 
@@ -11,11 +11,12 @@ import numpy as np
 from time import time
 
 import sys
+
 sys.path.append(".")
 from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
 from wavesim.utilities.create_medium import random_permittivity
 from wavesim.utilities import add_absorbing_boundaries
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.helmholtzdomain import Helmholtz
 from wavesim.iteration import preconditioned_richardson
 from __init__ import plot_computed
 
@@ -54,7 +55,7 @@ if n_domains is not None:
 else:
     n_domains = (1, 1, 1)  # Only used for the file name
 
-domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
+domain = Helmholtz(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
 
 # Record memory after domain creation
 memory_after_domain = pool.total_bytes() / 1024**3
@@ -85,8 +86,8 @@ print(f"Final Free Memory         : {final_free_memory:5.2f} GB")
 
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")
-  
-roi = (slice(boundary_widths[i][0], u.shape[i]-boundary_widths[i][1]) for i in range(3))
+
+roi = (slice(boundary_widths[i][0], u.shape[i] - boundary_widths[i][1]) for i in range(3))
 u = u[*roi].squeeze()
 
 plot_computed(u, n_size, pixel_size)

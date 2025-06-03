@@ -4,7 +4,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 from wavesim.engine import Array, scale, norm_squared, copy, add, SparseArray
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import add_absorbing_boundaries
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
 from wavesim.simulate import simulate
@@ -26,7 +26,7 @@ def test_no_propagation():
     xg = x.gather()
     permittivity = random_permittivity(shape)
     k2 = (2 * np.pi / wavelength) ** 2 * permittivity.gather()  # -(2 π n / λ)²
-    domain = HelmholtzDomain(
+    domain = Helmholtz(
         permittivity=permittivity,
         pixel_size=0.25,
         wavelength=wavelength,
@@ -117,7 +117,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     permittivity = add_absorbing_boundaries(permittivity, boundary_width, strength=1.0)
 
     # construct a simulation
-    domain = HelmholtzDomain(
+    domain = Helmholtz(
         permittivity=permittivity,
         pixel_size=0.25,
         wavelength=1.0,
@@ -131,17 +131,14 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     # Reset the field u to zero
     x = domain.allocate(0)
     out = domain.allocate()
-    buffers = domain.allocate_buffers()
 
     # compute initial residual
     add(x, source, out=x)
-    preconditioner(domain, x, out=x, buffers=buffers)  # [x] = B(L+1)⁻¹y
+    preconditioner(domain, x, out=x)  # [x] = B(L+1)⁻¹y
     init_norm = norm_squared(x)  # inverse of initial norm, 1 / norm([x])
     copy(0, out=x)  # Clear [x]
 
-    residual_norm = preconditioned_iteration(
-        domain, x, out=out, tmp=out, alpha=0.75, compute_norm2=True, source=source, buffers=buffers
-    )
+    residual_norm = preconditioned_iteration(domain, x, out=out, tmp=out, alpha=0.75, compute_norm2=True, source=source)
 
     assert np.allclose(residual_norm, init_norm)
 
@@ -164,21 +161,26 @@ def test_1d_analytical(n_domains: tuple[int, ...], useGpu):
     boundary_wavelengths = 5  # boundary width in wavelengths
 
     # Refractive index map
-    n_size = (512, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
+    n_size = (
+        512,
+        1,
+        1,
+    )  # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
     permittivity = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index squared) of 1
 
     source_position = np.asarray(n_size) // 2  # source position (in pixels), center of the domain
 
     # Run the wavesim iteration and get the computed field
-    u = simulate(permittivity=permittivity, 
-                 sources=[ ('point', source_position, None) ],  
-                 wavelength=wavelength, 
-                 pixel_size=pixel_size, 
-                 boundary_wavelengths=boundary_wavelengths, 
-                 periodic=periodic, 
-                 useGpu=useGpu, 
-                 n_domains=n_domains
-                 )[0]
+    u = simulate(
+        permittivity=permittivity,
+        sources=[("point", source_position, None)],
+        wavelength=wavelength,
+        pixel_size=pixel_size,
+        boundary_wavelengths=boundary_wavelengths,
+        periodic=periodic,
+        useGpu=useGpu,
+        n_domains=n_domains,
+    )[0]
 
     # Compute the analytical solution
     c = pixel_size * np.arange(n_size[0])

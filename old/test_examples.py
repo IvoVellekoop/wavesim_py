@@ -7,7 +7,7 @@ from PIL.Image import BILINEAR, fromarray, open
 import sys
 
 sys.path.append("..")
-from wavesim.helmholtzdomain import HelmholtzSolver
+from wavesim.helmholtzdomain import Helmholtz
 from wavesim.multidomain import MultiDomain
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities import pad_boundaries, add_absorbing_boundaries
@@ -44,7 +44,7 @@ def test_1d_glass_plate(n_domains, periodic):
     source = torch.sparse_coo_tensor(indices, values, n_ext, dtype=torch.complex64)
 
     if n_domains is None:  # 1-domain, periodic boundaries (without wrapping correction)
-        domain = HelmholtzSolver(permittivity=n, periodic=periodic, wavelength=wavelength)
+        domain = Helmholtz(permittivity=n, periodic=periodic, wavelength=wavelength)
     else:  # OR. Domain decomposition
         domain = MultiDomain(permittivity=n, periodic=periodic, wavelength=wavelength, n_domains=n_domains)
 
@@ -96,7 +96,7 @@ def test_2d_low_contrast(n_domains):
 
     if n_domains is None:  # 1-domain, periodic boundaries (without wrapping correction)
         periodic = (True, True, True)  # periodic boundaries, wrapped field.
-        domain = HelmholtzSolver(permittivity=n, periodic=periodic, pixel_size=pixel_size, wavelength=wavelength)
+        domain = Helmholtz(permittivity=n, periodic=periodic, pixel_size=pixel_size, wavelength=wavelength)
     else:  # OR. Domain decomposition
         periodic = np.where(np.array(n_domains) == 1, True, False)  # True for 1 domain in direction, False otherwise
         periodic = tuple(periodic)
@@ -151,7 +151,7 @@ def test_2d_high_contrast(n_domains):
 
     if n_domains is None:  # 1-domain, periodic boundaries (without wrapping correction)
         periodic = (True, True, True)  # periodic boundaries, wrapped field.
-        domain = HelmholtzSolver(permittivity=n, periodic=periodic, pixel_size=pixel_size, wavelength=wavelength)
+        domain = Helmholtz(permittivity=n, periodic=periodic, pixel_size=pixel_size, wavelength=wavelength)
     else:  # OR. Domain decomposition
         periodic = np.where(np.array(n_domains) == 1, True, False)  # True for 1 domain in direction, False otherwise
         periodic = tuple(periodic)
@@ -210,7 +210,7 @@ def test_3d_disordered(n_domains):
 
     if n_domains is None:  # 1-domain, periodic boundaries (without wrapping correction)
         periodic = (True, True, True)  # periodic boundaries, wrapped field.
-        domain = HelmholtzSolver(permittivity=n, periodic=periodic, wavelength=wavelength)
+        domain = Helmholtz(permittivity=n, periodic=periodic, wavelength=wavelength)
     else:  # OR. Domain decomposition
         periodic = np.where(np.array(n_domains) == 1, True, False)  # True for 1 domain in direction, False otherwise
         periodic = tuple(periodic)
@@ -264,7 +264,7 @@ def test_3d_homogeneous(n_domains):
 
     if n_domains is None:  # 1-domain, periodic boundaries (without wrapping correction)
         periodic = (True, True, True)  # periodic boundaries, wrapped field.
-        domain = HelmholtzSolver(permittivity=n, periodic=periodic, wavelength=wavelength)
+        domain = Helmholtz(permittivity=n, periodic=periodic, wavelength=wavelength)
     else:  # OR. Domain decomposition
         periodic = np.where(np.array(n_domains) == 1, True, False)  # True for 1 domain in direction, False otherwise
         periodic = tuple(periodic)

@@ -1,4 +1,4 @@
-from typing import Callable
+from typing import Callable, Sequence
 
 import numpy as np
 
@@ -26,6 +26,38 @@ from wavesim.engine import (
 )
 from wavesim.engine.array import Factory
 from wavesim.utilities import laplace_kernel_1d
+
+
+class DomainControllerV:
+    """Domain controller that implements multi-domain correction through the medium operator."""
+
+    def __init__(self, domains, periodic: Sequence[bool], boundary_width: int, pixel_size: float):
+        """
+
+        Args:
+            allocator: factory of a BlockArray
+            periodic:
+            boundary_width:
+        """
+        self.domains = domains
+        self.periodic = periodic
+        self.ndim = len(self.domains[0].shape)
+
+        # Compute counter for norm of wrapping matrix to determine the scale factor
+        # 2 per axis with more than 1 subdomain
+        correction_count = 2 * (np.asarray(self.domains.shape) > 1)
+
+        # A wrapping correction is always needed, unless we only have a single subdomain along the axis and that
+        # subdomain is periodic.
+        # A transfer correction is needed if we have more than one subdomain along the axis.
+        if any(correction_count) and boundary_width == 0:
+            raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
+        self.boundary_widths = np.full((self.ndim, 2), boundary_width, dtype=int)
+        self.boundary_widths[correction_count == 0, :] = 0
+
+        # compute wrapping matrix and its norm
+        self.v_wrap = _make_wrap_matrix(pixel_size, boundary_width)
+        self.v_norm = np.linalg.norm(self.v_wrap, ord=2).item() * sum(correction_count) if boundary_width > 0 else 0.0
 
 
 class WrapCorrectedDomain(Domain):
@@ -72,67 +104,6 @@ class WrapCorrectedDomain(Domain):
             wavelength=wavelength,
         )
 
-        # parameter validation
-        if any(boundary_width > 0.5 * shape[d] for d, p in enumerate(periodic) if p is False):
-            raise ValueError(
-                f"Domain boundary of {boundary_width} is too large for the given domain size {permittivity.shape}"
-            )
-        if boundary_width < 0:
-            raise ValueError("boundary_width must be non-negative")
-
-        self.propagator_kernel = propagator_kernel
-        self.inverse_propagator_kernel = inverse_propagator_kernel
-
-        n_subdomains = np.array(block_shape(permittivity))
-        
-        # Compute counter for norm of wrapping matrix to determine the scale factor
-        # 2 per axis with more than 1 subdomain
-        correction_count = 2 * (n_subdomains > 1)
-
-        # A wrapping correction is always needed, unless we only have a single subdomain along the axis and that
-        # subdomain is periodic.
-        # A transfer correction is needed if we have more than one subdomain along the axis.
-        if any(correction_count) and boundary_width == 0:
-            raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
-        self.boundary_widths = np.full((self.ndim, 2), boundary_width, dtype=int)
-        self.boundary_widths[correction_count == 0, :] = 0
-
-        # compute wrapping matrix and its norm
-        v_wrap = _make_wrap_matrix(pixel_size, boundary_width)
-        v_wrap_norm = np.linalg.norm(v_wrap, ord=2).item() if v_wrap.size > 0 else 0.0
-
-        # Determine optimum shift to reduce ||V|| and scale so that ||V|| = 0.95
-        # Note that the permittivity needs to be scaled with k0² to get the potential
-        scale(self.k02, permittivity, out=permittivity)  # permittivity = k0² * permittivity
-        self.shift, v_scat_norm = _center(permittivity)
-        self.scale = -0.95j / (v_scat_norm + v_wrap_norm * np.sum(correction_count))
-        scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift = scale * shift + 1
-        permittivity = as_complex(permittivity)
-
-        # Construct the propagator kernels
-        # Due to the way we construct it, there may be a small offset at k=0
-        # which we need to remove.
-        # This same offset needs to be removed from V_wrap, so that the wrapping correction is correct.
-        self.kernels = np.empty((*n_subdomains, self.ndim), dtype=object)
-        self.v_wrap = np.empty((*n_subdomains, self.ndim, 2), dtype=object)
-        for template, shift, v_wrap_, kernels_ in block_iter(permittivity, self.shift, self.v_wrap, self.kernels):
-            offset = 0.0
-            for d in range(self.ndim):
-                kernel_1d = laplace_kernel_1d(self.pixel_size, template.shape[d])
-                kernel_1d = np.fft.fft(kernel_1d).real
-                offset += kernel_1d[0] / kernel_1d.size
-                kernel_1d[0] = 0.0
-                kernel_1d = self.scale * kernel_1d
-                if d == 0:
-                    kernel_1d = kernel_1d + shift.value
-                kernels_[d] = new_like(template, kernel_1d).transpose(0, to=d, ndim=self.ndim)
-
-            v_wrap_[:, 0] = new_like(template, self.scale * (v_wrap - offset))
-            v_wrap_[:, 1] = v_wrap_[0, 0].transpose((1, 0))
-
-        scale(-self.scale, permittivity, offset=self.shift, out=permittivity)  # 1-V_scat
-        self.B_scat = permittivity
-
     def allocate_buffers(self) -> dict:
         """Allocate memory for incoming and outgoing edge corrections. These are used in the medium() function."""
 
@@ -177,7 +148,7 @@ class WrapCorrectedDomain(Domain):
             "wrapping_in": wrapping_in,
         }
 
-    def medium(self, x: Array, /, *, buffers, out: Array):
+    def medium(self, x: Array, /, *, out: Array):
         """Applies the operator 1-V_scat.
 
         Note:
@@ -217,7 +188,7 @@ class WrapCorrectedDomain(Domain):
         for x_, out_, kernels_ in block_iter(x, out, self.kernels):
             fft(x_, axes=axes, out=out_)
             self.propagator_kernel(out_, *tuple(kernels_), out=out_)
-            ifft_normalization(out_, 'forward', axes=axes, out=out_)
+            ifft_normalization(out_, "forward", axes=axes, out=out_)
 
     def inverse_propagator(self, x: Array, out: Array):
         """Applies the operator (L+1) x .
@@ -233,7 +204,7 @@ class WrapCorrectedDomain(Domain):
         for x_, out_, kernels_ in block_iter(x, out, self.kernels):
             fft(x_, axes=axes, out=out_)
             self.inverse_propagator_kernel(out_, *tuple(kernels_), out=out_)
-            ifft_normalization(out_, 'forward', axes=axes, out=out_)
+            ifft_normalization(out_, "forward", axes=axes, out=out_)
 
 
 def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:
@@ -256,24 +227,3 @@ def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:
         wrap_matrix[r, :] = kernel_section[n_boundary - size : 2 * n_boundary - size]
 
     return wrap_matrix
-
-
-def _center(x: Array) -> tuple[Array, float]:
-    """Computes the shift to minimize the norm of x
-
-    Returns an Array that represents the shift, and the norm of the shifted
-    potential. When ``x`` is an ordinary Array, the returned shift array is just a ConstantArray.
-    When ``x`` is a block Array, the returned shift array is a block Array with the same structure as ``x``,
-    holding a ConstantArray that represents the shift for each block.
-    For block arrays, computes a shift for each block independently.
-    """
-    if x.gather().imag.min() < 0:  # todo: change to something more efficient
-        raise ValueError("Permittivity cannot contain gain")
-
-    r_max = 0.0
-    shifted_blocks = np.empty(block_shape(x), dtype=object)
-    for idx, block in block_enumerate(x):
-        c, r = block.enclosing_circle()
-        shifted_blocks[idx] = ConstantArray(c, dtype=block.dtype, shape=block.shape)
-        r_max = max(r_max, r)
-    return BlockArray.new(shifted_blocks), r_max

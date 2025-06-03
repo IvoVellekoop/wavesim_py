@@ -149,7 +149,7 @@ You can run the code with just four inputs:
 
 Apart from the inputs :attr:`~.Domain.permittivity`, :attr:`~.Domain.source`, :attr:`~.pixel_size`, and :attr:`~.wavelength`, all other parameters have defaults. Details about all parameters are given below (with the default values, if defined).
 
-Parameters in the :class:`~.domain.Domain` class: :class:`~.helmholtzdomain.HelmholtzDomain`
+Parameters in the :class:`~.domain.Domain` class: :class:`~.helmholtzdomain.Helmholtz`
 
 * :attr:`~.Domain.permittivity`: 3-dimensional array with refractive index-squared distribution in x, y, and z direction. To set up a 1 or 2-dimensional problem, leave the other dimension(s) as 1.
 
@@ -164,7 +164,7 @@ Parameters in the :class:`~.domain.Domain` class: :class:`~.helmholtzdomain.Helm
 
 Parameters in the :func:`preconditioned_richardson` function
 
-* :attr:`~.domain`: the domain object created by HelmholtzDomain()
+* :attr:`~.domain`: the domain object created by Helmholtz()
 
 * :attr:`~.Domain.source`: source term, a 3-dimensional array, with the same size as permittivity. Set up amplitude(s) at the desired location(s), following the same principle as permittivity for 1, 2, or 3-dimensional problems.
 

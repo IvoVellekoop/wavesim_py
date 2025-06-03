@@ -5,6 +5,7 @@ from wavesim.engine.functions import pad, edges, boundary_spec
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.index_utils import shape_like
 
+
 def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec, strength: float) -> Array:
     """Pads the permittivity array with absorbing boundaries.
 
@@ -48,7 +49,7 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
 
 
 def construct_source(source_type: str, shape: shape_like) -> np.ndarray:
-    """ Set up source of source_type and shape=shape.
+    """Set up source of source_type and shape=shape.
 
     Args:
         source_type: type of source ('point', 'plane_wave', 'gaussian_beam')
@@ -57,22 +58,22 @@ def construct_source(source_type: str, shape: shape_like) -> np.ndarray:
         data: source values (3D array of complex numbers with shape=shape)
     """
 
-    if source_type == 'point':
+    if source_type == "point":
         data = np.ones((1, 1, 1))
-    elif source_type == 'plane_wave' or source_type == 'gaussian_beam':
+    elif source_type == "plane_wave" or source_type == "gaussian_beam":
         # Check that the shape is 3D and has one or two dimensions > 1 and one dimension == 1
         if len(shape) != 3 or (shape.count(1) != 1 and shape.count(1) != 2):
             raise IndexError(f"Shape {shape} is not valid for plane wave or gaussian beam source")
-        if source_type == 'plane_wave':
+        if source_type == "plane_wave":
             data = np.ones(shape)
-        elif source_type == 'gaussian_beam':
+        elif source_type == "gaussian_beam":
             if shape.count(1) == 2:
                 # 1D Gaussian beam
                 axs = np.where(np.asarray(shape) != 1)[0]
                 std = (shape[axs[0]] - 1) / 6
                 data = gaussian(shape[axs[0]], std)
             elif shape.count(1) == 1:
-                axs = np.where(np.asarray(shape)!=1)[0]
+                axs = np.where(np.asarray(shape) != 1)[0]
                 std = (shape[axs[0]] - 1) / 6  # Standard deviation for the Gaussian beam
                 data = gaussian(shape[axs[0]], std)[:, None] * gaussian(shape[axs[1]], std)  # 2D Gaussian beam
             data = np.expand_dims(data, axis=np.where(np.asarray(shape) == 1)[0].tolist())
@@ -82,9 +83,7 @@ def construct_source(source_type: str, shape: shape_like) -> np.ndarray:
     return data
 
 
-def normalize(x: np.ndarray, 
-              min_val: float = None, max_val: float = None, 
-              a: float = 0, b:float = 1) -> float:
+def normalize(x: np.ndarray, min_val: float = None, max_val: float = None, a: float = 0, b: float = 1) -> float:
     """Normalize x to the range [a, b]
 
     :param x: Input array
@@ -105,6 +104,10 @@ def normalize(x: np.ndarray,
 def laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
     """Compute the kernel for the Laplace operator
 
+    This function computes the exact Laplace kernel that corresponds to the second derivative of a sinc basis function,
+    and then truncates it to a finite length. The truncation is done in such a way that the kernel still has
+    an average value of zero, meaning that operating on a constant function will yield zero.
+
     Returns:
         The kernel for the Laplace operator in real space.
         The elements at negative positions are wrapped to the end of the array.
@@ -113,17 +116,26 @@ def laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
     # original way (introduces wrapping artifacts in the kernel)
     # return -self.coordinates_f(dim) ** 2
 
-    # new way: uses exact Laplace kernel in real space, and returns Fourier transform of that
+    if length == 1:
+        return np.zeros((1,))
+
     x = np.fft.ifftshift(np.arange(-np.floor(length / 2), np.ceil(length / 2), dtype=np.float64)) * np.pi
-    if x.size == 1:
-        return x  # = [0.0]
+    # todo: use np.fft.fftfreq
 
     # x_kernel = 2.0 * c / x**2 - 2.0 * s / x**3 + s / x
     # with all s=sin(x)=0
-    x[0] = 1  # prevent division by 0 warning
+    x[0] = 1  # prevent division by 0
     x_kernel = 2.0 * np.cos(x) / x**2
     x_kernel[0] = 1.0 / 3.0  # remove singularity at x=0
     x_kernel *= -np.pi**2 / pixel_size**2
+
+    # adjust end point(s) to ensure the kernel has an average value of zero
+    # todo: find a more elegant way to do this
+    if length % 2 == 0:
+        x_kernel[length // 2] -= np.sum(x_kernel)  # even length, adjust only the furthest end point
+    else:
+        x_kernel[length // 2 : length // 2 + 1] -= 0.5 * np.sum(x_kernel)  # odd length, adjust the two end points
+
     return x_kernel
 
 
@@ -168,7 +180,7 @@ def create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index, cen
     z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center[2]), (1, 1, n_size[2]))
 
     # Calculate refractive index
-    inside = (x_range ** 2 + y_range ** 2 + z_range ** 2) < sphere_radius ** 2
+    inside = (x_range**2 + y_range**2 + z_range**2) < sphere_radius**2
     n = np.ones(n_size) * bg_index + inside * (sphere_index - bg_index)
 
     return n, x_range, y_range, z_range

@@ -18,7 +18,7 @@ from wavesim.engine import (
 from .domain import Domain
 
 
-class BasicMaxwellSolver(Domain):
+class Maxwell(Domain):
     """
     Time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials.
 
@@ -105,7 +105,6 @@ class BasicMaxwellSolver(Domain):
 
         Args:
             x: The input array. Must have shape (N_x, N_y, N_z).
-            buffers: A dictionary of buffers to use for intermediate results, not used
             out: The output array. Must have the same shape as x.
         """
         multiply(x, self.B_scat, out=out)

@@ -12,7 +12,7 @@ import wavesim.engine.functions
 
 sys.path.append(".")
 sys.path.append("..")
-from wavesim.helmholtzdomain import HelmholtzSolver  # when number of domains is 1
+from wavesim.helmholtzdomain import Helmholtz  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
 from wavesim.utilities import add_absorbing_boundaries, normalize
@@ -127,7 +127,7 @@ def sim_3d_random(filename, sim_size, n_domains, n_boundary=8, full_residuals=Fa
         source = construct_source(n_size, boundary_array)
 
         if n_domains is None:  # single domain
-            domain = HelmholtzSolver(
+            domain = Helmholtz(
                 permittivity=n,
                 periodic=periodic,
                 wavelength=wavelength,

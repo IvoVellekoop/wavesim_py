@@ -224,6 +224,22 @@ class Factory:
         f.arguments["dtype"] = dtype
         return f
 
+    def to_real(self):
+        """Return a factory object that creates real arrays"""
+        f = object_copy(self)
+        f.arguments = object_copy(f.arguments)
+        dtype = self.arguments["dtype"]
+        if dtype == np.float32 or dtype == np.float64:
+            return self
+        if dtype == np.complex64:
+            dtype = np.float32
+        elif dtype == np.complex128:
+            dtype = np.float64
+        else:
+            raise ValueError(f"Cannot convert array of dtype {dtype} to real")
+        f.arguments["dtype"] = dtype
+        return f
+
 
 # region scalar implementations (should be the first in the list)
 @dispatch
@@ -409,6 +425,7 @@ def fft(x: Array, /, *, axes: tuple[int, ...], out: Array):  # noqa unused argum
 def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments
     """Perform an in-place inverse FFT along the specified axis"""
     raise NotImplementedError(f"ifft not implemented for {type(x)}->{type(out)}")
+
 
 @dispatch
 def ifft_normalization(x: Array, norm: str, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments

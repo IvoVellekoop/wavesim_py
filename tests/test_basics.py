@@ -14,9 +14,8 @@ from wavesim.engine import (
     subtract,
     clone,
 )
-from wavesim.helmholtzdomain import HelmholtzSolver
+from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import laplace_kernel_1d, diff_kernel_1d
-from wavesim.wrapcorrecteddomain import WrapCorrectedHelmholtzSolver
 from . import all_close, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
@@ -26,7 +25,7 @@ def construct_domain(permittivity, n_domains, periodic, boundary_width=8):
     """Construct a domain or multi-domain"""
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
-    return WrapCorrectedHelmholtzSolver(
+    return Helmholtz(
         permittivity=permittivity, periodic=periodic, boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
     )
 
@@ -150,9 +149,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
             laplace_kernel = (
                 -(k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size**2
             )  # -∇² [negative of laplace kernel]
-            correct_result = (
-                domain.scale * laplace_kernel + domain.subdomains.item(0).shift
-            ) * plane_wave  # L+1 =  scale·(-∇²) + 1.
+            correct_result = (domain.scale * laplace_kernel + domain.shift) * plane_wave  # L+1 =  scale·(-∇²) + 1.
             # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
             # the Fourier-space kernel
             assert all_close(result, correct_result, rtol=0.01)
@@ -171,7 +168,7 @@ def test_basic_wrapping():
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape)
     permittivity = BlockArray(1.0, shape=shape, n_domains=n_domains, factories=NumpyArray)
-    domain = WrapCorrectedHelmholtzSolver(
+    domain = Helmholtz(
         permittivity=permittivity,
         pixel_size=0.25,
         wavelength=1.0,
@@ -201,10 +198,10 @@ def test_basic_wrapping():
     # Check the incoming and outgoing edge transfers
     # For the left domain, we have one incoming transfer from the right and wrapping correction along axis 0
     # For the right domain, we have one outgoing transfer to the left and wrapping correction along axis 0
-    left_transfer = buffers["transfer_in"][0, 0, 0]
-    right_transfer = buffers["transfer_in"][1, 0, 0]
-    left_wrap = buffers["wrapping_in"][0, 0, 0]
-    right_wrap = buffers["wrapping_in"][1, 0, 0]
+    left_transfer = domain.domain_controller.transfer_in[0, 0, 0]
+    right_transfer = domain.domain_controller.transfer_in[1, 0, 0]
+    left_wrap = domain.domain_controller.wrapping_in[0, 0, 0]
+    right_wrap = domain.domain_controller.wrapping_in[1, 0, 0]
 
     # along dimensions 1 and 2 there should be no transfer or wrapping
     for d in range(1, 3):

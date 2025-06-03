@@ -3,28 +3,28 @@ from typing import Callable, Optional, Sequence
 
 from .engine import BlockArray, CupyArray, NumpyArray, SparseArray
 from .utilities import add_absorbing_boundaries, construct_source
-from .helmholtzdomain import HelmholtzDomain
+from .helmholtzdomain import Helmholtz
 from .iteration import preconditioned_richardson
 
 
 def simulate(
-        permittivity: np.ndarray | NumpyArray,
-        sources: Sequence[tuple [str, Sequence[int], Sequence[int]] ],
-        wavelength: float,
-        pixel_size: float,
-        boundary_wavelengths: int = 4,
-        periodic: tuple[bool, bool, bool] = (False, False, False),
-        useGpu: bool = True,
-        n_domains: tuple[int, int, int] = None,
-        max_iterations: int = 10000,
-        threshold: float = 1.0e-6,
-        alpha: float = 0.75,
-        full_residuals: bool = False,
+    permittivity: np.ndarray | NumpyArray,
+    sources: Sequence[tuple[str, Sequence[int], Sequence[int]]],
+    wavelength: float,
+    pixel_size: float,
+    boundary_wavelengths: int = 4,
+    periodic: tuple[bool, bool, bool] = (False, False, False),
+    useGpu: bool = True,
+    n_domains: tuple[int, int, int] = None,
+    max_iterations: int = 10000,
+    threshold: float = 1.0e-6,
+    alpha: float = 0.75,
+    full_residuals: bool = False,
 ):
-    """ Simulate the Helmholtz equation in 3D with a given permittivity grid and source(s).
+    """Simulate the Helmholtz equation in 3D with a given permittivity grid and source(s).
     This function is a wrapper around the simulate_advanced function and allows for multiple sources of different predefined types.
     Args:
-        permittivity: np.ndarray or NumpyArray, the permittivity grid. Must be a 3D array of complex numbers. 
+        permittivity: np.ndarray or NumpyArray, the permittivity grid. Must be a 3D array of complex numbers.
         sources: list of sources. Each source is a tuple of (type, position, shape).
             type: must be from 'point', 'plane_wave', or 'gaussian_beam'.
             position: a tuple of 3 integers, the position of the source in pixels.
@@ -50,11 +50,11 @@ def simulate(
     """
     advanced_sources = []
     for source_type, position, source_shape in sources:
-        if source_type == 'point':
+        if source_type == "point":
             source_shape = (1, 1, 1)
         source = construct_source(source_type, source_shape)
-        advanced_sources.append((source, position))   
-   
+        advanced_sources.append((source, position))
+
     return simulate_advanced(
         permittivity=permittivity,
         sources=advanced_sources,
@@ -71,26 +71,26 @@ def simulate(
     )
 
 
-def simulate_advanced(        
-        permittivity: np.ndarray | NumpyArray,
-        sources: Sequence[tuple [np.ndarray, Sequence[int]] ],
-        wavelength: float,
-        pixel_size: float,
-        boundary_wavelengths: int = 4,
-        periodic: tuple[bool, bool, bool] = (False, False, False),
-        useGpu: bool = True,
-        n_domains: tuple[int, int, int] = None,
-        max_iterations: int = 10000,
-        threshold: float = 1.0e-6,
-        alpha: float = 0.75,
-        full_residuals: bool = False,
-        crop_boundaries: bool = True,
-        callback: Optional[Callable] = None,
-        **kwargs,
+def simulate_advanced(
+    permittivity: np.ndarray | NumpyArray,
+    sources: Sequence[tuple[np.ndarray, Sequence[int]]],
+    wavelength: float,
+    pixel_size: float,
+    boundary_wavelengths: int = 4,
+    periodic: tuple[bool, bool, bool] = (False, False, False),
+    useGpu: bool = True,
+    n_domains: tuple[int, int, int] = None,
+    max_iterations: int = 10000,
+    threshold: float = 1.0e-6,
+    alpha: float = 0.75,
+    full_residuals: bool = False,
+    crop_boundaries: bool = True,
+    callback: Optional[Callable] = None,
+    **kwargs,
 ):
-    """ Simulate the Helmholtz equation in 3D with a given permittivity grid and source(s). This is an advanced version of the simulate function for defining custom sources.
+    """Simulate the Helmholtz equation in 3D with a given permittivity grid and source(s). This is an advanced version of the simulate function for defining custom sources.
     Args:
-        permittivity: np.ndarray, the permittivity grid. Must be a 3D array of complex numbers. 
+        permittivity: np.ndarray, the permittivity grid. Must be a 3D array of complex numbers.
         sources: list of sources. Each source is a tuple of (array of complex numbers containing source values, position).
             array of complex numbers: the source data. Must be a 3D array of complex numbers, and smaller than or equal to permittivity.shape.
             position: a tuple of 3 integers, the position of the source in pixels.
@@ -117,7 +117,7 @@ def simulate_advanced(
     if not isinstance(permittivity, np.ndarray) and not isinstance(permittivity, NumpyArray):
         raise TypeError("permittivity must be a numpy array")
 
-    factory = CupyArray if useGpu else NumpyArray # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
+    factory = CupyArray if useGpu else NumpyArray  # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
 
     # Parameters
     if pixel_size >= wavelength / 2:
@@ -130,37 +130,43 @@ def simulate_advanced(
     permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
     permittivity = factory(permittivity)
 
-    #sources[i][0] is the source data and sources[i][1] is the source position
+    # sources[i][0] is the source data and sources[i][1] is the source position
     # Create a SparseArray for the first source
-    source = SparseArray(factory(sources[0][0], dtype=permittivity.dtype),  # data for the source
-                         at=sources[0][1] + boundary_widths[:, 0],  # adjust the position (top left corner) of the source by boundary widths
-                         shape=permittivity.shape)  # shape of the simulation domain
+    source = SparseArray(
+        factory(sources[0][0], dtype=permittivity.dtype),  # data for the source
+        at=sources[0][1]
+        + boundary_widths[:, 0],  # adjust the position (top left corner) of the source by boundary widths
+        shape=permittivity.shape,
+    )  # shape of the simulation domain
     # Add the other sources (if any) to the first one
     for i in range(1, len(sources)):
-        source = SparseArray.__add__(source, 
-                                     SparseArray(factory(sources[i][0], dtype=permittivity.dtype), 
-                                                 at=sources[i][1] + boundary_widths[:, 0],
-                                                 shape=permittivity.shape))
+        source = SparseArray.__add__(
+            source,
+            SparseArray(
+                factory(sources[i][0], dtype=permittivity.dtype),
+                at=sources[i][1] + boundary_widths[:, 0],
+                shape=permittivity.shape,
+            ),
+        )
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
 
-    domain = HelmholtzDomain(permittivity=permittivity, 
-                             pixel_size=pixel_size, 
-                             wavelength=wavelength, 
-                             periodic=periodic)
+    domain = Helmholtz(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
 
-    u, iterations, residual_norm = preconditioned_richardson(domain, 
-                                                             source, 
-                                                             alpha=alpha, 
-                                                             max_iterations=max_iterations, 
-                                                             threshold=threshold, 
-                                                             full_residuals=full_residuals,
-                                                             callback=callback,
-                                                             **kwargs)
+    u, iterations, residual_norm = preconditioned_richardson(
+        domain,
+        source,
+        alpha=alpha,
+        max_iterations=max_iterations,
+        threshold=threshold,
+        full_residuals=full_residuals,
+        callback=callback,
+        **kwargs,
+    )
     # crop the field
     if crop_boundaries:
-        roi = (slice(boundary_widths[i][0], u.shape[i]-boundary_widths[i][1]) for i in range(3))
+        roi = (slice(boundary_widths[i][0], u.shape[i] - boundary_widths[i][1]) for i in range(3))
         u = u[*roi].squeeze()
 
     return u, iterations, residual_norm

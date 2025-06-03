@@ -8,7 +8,7 @@ from scipy.signal.windows import gaussian, tukey
 
 from wavesim.engine import Array, BlockArray, CupyArray, NumpyArray, SparseArray
 from wavesim.utilities import add_absorbing_boundaries, create_sphere
-from wavesim.maxwelldomain import BasicMaxwellSolver
+from wavesim.maxwelldomain import Maxwell
 from wavesim.iteration import preconditioned_richardson
 from . import relative_error_check
 
@@ -55,7 +55,7 @@ def test_maxwell_mie(n_domains):
 
     # generate a refractive index map
     refractive_index, x_r, y_r, z_r = create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index)
-    permittivity = CupyArray(refractive_index ** 2, dtype=np.complex64)
+    permittivity = CupyArray(refractive_index**2, dtype=np.complex64)
     permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=1.0)
 
     # Define source
@@ -74,7 +74,7 @@ def test_maxwell_mie(n_domains):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = BasicMaxwellSolver(
+    domain = Maxwell(
         permittivity=permittivity,
         pixel_size=pixel_size,
         wavelength=wavelength,
@@ -90,7 +90,7 @@ def test_maxwell_mie(n_domains):
     permittivity_bg = add_absorbing_boundaries(NumpyArray(permittivity_bg**2), boundary_widths, strength=1.0)
     permittivity_bg = factory(permittivity_bg, dtype=np.complex64)
 
-    domain2 = BasicMaxwellSolver(
+    domain2 = Maxwell(
         permittivity=permittivity_bg,
         #        periodic=periodic,
         pixel_size=pixel_size,
@@ -161,19 +161,20 @@ def test_maxwell_2d(n_domains):
         dtype=np.complex64,
     )
     # x-polarization, located at z=0
-    source = SparseArray(source_amplitude, at=np.append(0, boundary_widths[:, 0]),
-                         shape=(3, *permittivity.shape), dtype=np.complex64)
+    source = SparseArray(
+        source_amplitude, at=np.append(0, boundary_widths[:, 0]), shape=(3, *permittivity.shape), dtype=np.complex64
+    )
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = BasicMaxwellSolver(
+    domain = Maxwell(
         permittivity=permittivity,
         pixel_size=pixel_size,
         wavelength=wavelength,
     )
 
     u_computed = preconditioned_richardson(domain, source)[0]
-    roi = (slice(boundary_widths[i][0], u_computed.shape[i+1] - boundary_widths[i][1]) for i in range(3))
+    roi = (slice(boundary_widths[i][0], u_computed.shape[i + 1] - boundary_widths[i][1]) for i in range(3))
     u_computed = u_computed[:, *roi].squeeze()
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation

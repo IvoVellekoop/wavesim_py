@@ -5,39 +5,30 @@ import numpy as np
 from wavesim.domain import Domain
 from wavesim.engine import (
     Array,
-    block_iter,
-    block_edges,
     empty_like,
     block_enumerate,
-    matmul,
-    copy,
-    multiply,
-    subtract,
-    add,
-    fft,
-    ifft_normalization,
     edges,
-    block_map,
+    BlockArray,
 )
-from wavesim.engine.array import Factory
-from wavesim.utilities import laplace_kernel_1d
 
 
 class DomainControllerV:
     """Domain controller that implements multi-domain correction through the medium operator."""
 
-    def __init__(self, domains, periodic: Sequence[bool], boundary_widths: np.ndarray):
+    def __init__(
+        self, domains, periodic: Sequence[bool], boundary_widths: np.ndarray, block_boundaries: list[list[int]]
+    ):
         """
 
         Args:
-            allocator: factory of a BlockArray
             periodic:
-            boundary_width:
+            boundary_widths:
         """
         self.domains = domains
         self.periodic = np.asarray(periodic)
         self.ndim = len(self.domains[0].shape)
         self.boundary_widths = boundary_widths
+        self.block_boundaries = block_boundaries
 
         # Allocate memory for incoming and outgoing edge corrections.
         # for each edge of each subdomain, define four buffers:
@@ -82,7 +73,11 @@ class DomainControllerV:
         """Apply the propagator, allow for multi-domain correction."""
         self._apply_all_domains("propagator", x, out)
 
-    def _apply_all_domains(self, coroutine_name, x: Array, out: Array):
+    def _apply_all_domains(self, coroutine_name, x: Array, out: BlockArray):
+        # handle data that is not split yet (or sparse)
+        if self.domains.size > 1 and not isinstance(x, BlockArray):
+            x = BlockArray(x, boundaries=self.block_boundaries, factories=out.factories)
+
         # start the coroutines for each domain
         coroutines = np.empty_like(self.domains)
         for idx, dom, x_, out_ in block_enumerate(self.domains, x, out):

@@ -80,7 +80,11 @@ class Helmholtz(Domain):
                 boundary_widths,
             )
 
-        self.domain_controller = DomainControllerV(self.domains, periodic, boundary_widths)
+        if isinstance(permittivity, BlockArray):
+            block_boundaries = permittivity.boundaries
+        else:
+            block_boundaries = [] * self.ndim
+        self.domain_controller = DomainControllerV(self.domains, periodic, boundary_widths, block_boundaries)
         self.scale = next(self.domains.flat).scale  # take scale factor of first domain (should be same for all domains)
 
     def medium(self, x: Array, /, *, out: Array):

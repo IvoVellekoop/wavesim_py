@@ -25,8 +25,8 @@ def preconditioned_richardson(
         alpha (float): relaxation parameter for the Richardson iteration
         max_iterations (int): maximum number of iterations
         threshold (float): threshold for the residual norm
-        full_residuals (bool): when True, returns list of residuals for all iterations.
-            Otherwise, returns final residual
+        full_residuals (bool): when True, returns list of residuals for all iterations. 
+                               Otherwise, returns final residual
         callback (Callable): callback function that is called after each iteration.
             The callback function should accept the following arguments:
             - The domain
@@ -38,6 +38,9 @@ def preconditioned_richardson(
                 - max_iterations: the maximum number of iterations
                 - threshold: the threshold for the residual norm squared
                 - anything passed in **kwargs
+            The callback function should return a boolean value:
+            - True: Continue the iteration.
+            - False: Stop the iteration.
 
     Returns:
         tuple: u, iteration count, residuals
@@ -72,7 +75,9 @@ def preconditioned_richardson(
 
         # callback
         if callback:
-            callback(domain, i, x, residual_norm=residual_norm, **callback_kwargs)
+            continue_loop = callback(domain, i + 1, x, residual_norm=residual_norm, **callback_kwargs)
+            if not continue_loop:
+                break
 
         residuals.append(residual_norm) if full_residuals else None
         if residual_norm < threshold:
@@ -82,7 +87,7 @@ def preconditioned_richardson(
         callback(domain, -1, x, residual_norm=residual_norm, **callback_kwargs)  # noqa
 
     # return u and u_iter cropped to roi, residual arrays, and state object with information on run
-    return x.gather(), (i + 1), residuals if full_residuals else residual_norm  # noqa
+    return x.gather(), i + 1, residuals if full_residuals else residual_norm  # noqa
 
 
 def preconditioned_iteration(

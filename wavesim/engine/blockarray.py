@@ -33,7 +33,7 @@ class BlockArray(Array):
         """Construct a new BlockArray (a partitioned array).
 
         There are five ways to construct a BlockArray:
-            1. a un-initialized array. x = None. shape, dtype, and factories should be specified,
+            1. an un-initialized array. x = None. shape, dtype, and factories should be specified,
                 as well as either boundaries or n_domains.
             2. a new array initialized with a scalar. x: scalar. Same requirements as 1.
             3. from a regular ndarray or sequence (of sequences of) values. Factories should be specified.

@@ -7,25 +7,23 @@ from wavesim.engine import (
     NumpyArray,
     Array,
     CupyArray,
-    scale,
-    new_like,
 )
-from .domain import Domain
-from .engine.array import as_complex, copy, fft, ifft, multiply
-from .utilities import laplace_kernel_1d
+from .wrapcorrecteddomain import WrapCorrectedDomain
 
 
-class HelmholtzSolver(Domain):
+# array has methods:
+# get: return data as np array
+# set: set data from np array or scalar
+# mix: replace data by α·self + β·y. Has option for specifying an offset index for array y (which can be smaller than x)
+# convolve: fast convolution with specified kernel
+# edges: return 6-tuple with edge slices of specified width
+# matmul: matrix multiplication with specified matrix along specified axis
+
+
+class HelmholtzDomain(WrapCorrectedDomain):
     """
-    Linear problem of the form :math:`\nabla^2 x + k^2(r) x = -S`.
-
-    This basic form has no special treatment for boundaries; these are treated as periodic in all directions.
-
-    Note: to be consistent with the Maxwell's equations,
-    the wavenumber `k(r)=\omega/v(r)` is specified using a permittivity and a wavelength,
-    such that `k^2(r) = \epsilon(r) \left(\frac{2\pi}{\lambda}\right)^2`,
-    with `\epsilon(r)=n^2(r)` the relative permittivity and `\lambda` the wavelength.
-
+    Represents a domain with wrapping correction using V_wrap.
+    Child classes implement the Helmholtz or Maxwell equations.
     """
 
     def __init__(
@@ -34,78 +32,24 @@ class HelmholtzSolver(Domain):
         permittivity: Array,
         pixel_size: float,
         wavelength: float,
-        center_radius_override: (complex, float) = None,
+        periodic: tuple[bool, bool, bool] = (False, False, False),
+        boundary_width: int = 8,
     ):
-        """
-        Args:
-            permittivity: Relative permittivity (refractive index squared).
-                Absorption is represented by a positive imaginary component of the permittivity.
-            pixel_size:
-            wavelength: Vacuum wavelength.
-            center_radius_override: Override the center and radius of the enclosing circle.
-                When missing (default), the center and radius are determined from the permittivity array.
-        """
         super().__init__(
-            pixel_size=pixel_size,
             shape=permittivity.shape,
-            allocator=permittivity.factory().to_complex(),
-            periodic=(True, True, True),
+            propagator_kernel=_helmholtz_kernel,
+            inverse_propagator_kernel=_inverse_helmholtz_kernel,
+            permittivity=permittivity,
+            pixel_size=pixel_size,
             wavelength=wavelength,
+            allocator=permittivity.factory().to_complex(),
+            periodic=periodic,
+            boundary_width=boundary_width,
         )
-
-        # Determine optimum shift to reduce ||V|| and scale so that ||V|| = 0.95
-        permittivity = as_complex(permittivity)
-        if center_radius_override is None:
-            center, radius = permittivity.enclosing_circle(enforce_gain_free=True)
-        else:
-            center, radius = center_radius_override
-        self.scale = -0.95j / radius
-        self.shift = self.scale * center + 1.0
-
-        # Apply shift and scale. Note that the permittivity needs to be scaled with k0² to get the potential
-        scale(-self.scale, permittivity, offset=self.shift, out=permittivity)  # 1-V_scat
-        self.B_scat = permittivity
-        self.scale = self.scale / self.k02  # we skipped multiplying the permittivity by k0²
-
-        # Construct the propagator kernels
-        kernels = []
-        for d in range(self.ndim):
-            kernel_1d = laplace_kernel_1d(self.pixel_size, permittivity.shape[d])
-            kernel_1d = self.scale * np.fft.fft(kernel_1d).real
-            if d == 0:
-                kernel_1d = kernel_1d + self.shift
-            kernels.append(new_like(permittivity, kernel_1d).transpose(0, to=d, ndim=self.ndim))
-        self.kernels = tuple(kernels)
-
-    def propagator(self, x: Array, /, *, out: Array):
-        """Applies the operator (L+1)^-1 x."""
-        if not x.is_full:
-            copy(x, out=out)
-            x = out
-
-        axes = tuple(range(self.ndim))
-        fft(x, axes=axes, out=out)
-        helmholtz_kernel(out, *self.kernels, out=out)
-        ifft(out, axes=axes, out=out)
-
-    def inverse_propagator(self, x: Array, /, *, out: Array):
-        """Applies the operator (L+1)^-1 x."""
-        if not x.is_full:
-            copy(x, out=out)
-            x = out
-
-        axes = tuple(range(self.ndim))
-        fft(x, axes=axes, out=out)
-        inverse_helmholtz_kernel(out, *self.kernels, out=out)
-        ifft(out, axes=axes, out=out)
-
-    def medium(self, x: Array, /, *, out: Array):
-        """Applies the operator B=1-V."""
-        multiply(x, self.B_scat, out=out)
 
 
 @dispatch
-def helmholtz_kernel(
+def _helmholtz_kernel(
     x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
 ):
     """Applies the operator (L+1)^-1 x.
@@ -117,11 +61,15 @@ def helmholtz_kernel(
         kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
         out: The output array. Must have the same shape as x.
     """
+    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
+        raise ValueError("Kernel sizes do not match the input array size")
     _numba_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
 
 @dispatch
-def helmholtz_kernel(x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray):
+def _helmholtz_kernel(
+    x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray
+):
     """Applies the operator (L+1)^-1 x.
 
     Args:
@@ -131,11 +79,14 @@ def helmholtz_kernel(x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, ker
         kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
         out: The output array. Must have the same shape as x.
     """
-    _cupy_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
+    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
+        raise ValueError("Kernel sizes do not match the input array size")
+    numel = x.shape[0] * x.shape[1] * x.shape[2]
+    _cupy_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, numel, out.d)
 
 
 @dispatch
-def inverse_helmholtz_kernel(
+def _inverse_helmholtz_kernel(
     x: NumpyArray, kernel_x: NumpyArray, kernel_y: NumpyArray, kernel_z: NumpyArray, /, *, out: NumpyArray
 ):
     """Applies the operator (L+1) x.
@@ -147,11 +98,13 @@ def inverse_helmholtz_kernel(
         kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
         out: The output array. Must have the same shape as x.
     """
+    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
+        raise ValueError("Kernel sizes do not match the input array size")
     _numba_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
 
 @dispatch
-def inverse_helmholtz_kernel(
+def _inverse_helmholtz_kernel(
     x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray
 ):
     """Applies the operator (L+1) x.
@@ -163,12 +116,12 @@ def inverse_helmholtz_kernel(
         kernel_z: The kernel along the z-axis. Must have shape (1, 1, N_z).
         out: The output array. Must have the same shape as x.
     """
-    _cupy_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
+    if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
+        raise ValueError("Kernel sizes do not match the input array size")
+    numel = x.shape[0] * x.shape[1] * x.shape[2]
+    _cupy_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, numel, out.d)
 
 
-#
-# actual implementation of the kernels:
-#
 @numba.njit
 def _numba_helmholtz_kernel(
     x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, out: np.ndarray
@@ -186,15 +139,15 @@ def _numba_inverse_helmholtz_kernel(
 
 
 _cupy_helmholtz_kernel = cupy.ElementwiseKernel(
-    "T x, T kernel_x, T kernel_y, T kernel_z",
+    "T x, T kernel_x, T kernel_y, T kernel_z, int32 numel",
     "T out",
-    "out = x / (kernel_x + kernel_y + kernel_z)",
+    "out = x / (kernel_x + kernel_y + kernel_z) / (T)numel",
     "helmholtz_kernel",
 )
 
 _cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
-    "T x, T kernel_x, T kernel_y, T kernel_z",
+    "T x, T kernel_x, T kernel_y, T kernel_z, int32 numel",
     "T out",
-    "out = x * (kernel_x + kernel_y + kernel_z)",
+    "out = x * (kernel_x + kernel_y + kernel_z) / (T)numel",
     "inverse_helmholtz_kernel",
 )

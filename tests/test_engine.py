@@ -87,7 +87,7 @@ def ids(input):
 def vectors(input_count: int, **kwargs):
     """Constructs a sequence of any number of input vectors and one output (out) vectors from different engines
 
-    The sequence contains all combinations of NumpyArray, BlockArray (2 differrent splittings), and SparseArray for the input vectors.
+    The sequence contains all combinations of NumpyArray, BlockArray (2 different splittings), and SparseArray for the input vectors.
     The output vector is either a new NumpyArray or a BlockArray, or one of the inputs, to test in-place operations
 
     Returns: a tuple or Arrays of the vectors, with the output array at the end.

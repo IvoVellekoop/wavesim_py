@@ -1,8 +1,9 @@
 import numpy as np
+from scipy.signal.windows import gaussian
 from wavesim.engine.array import Array, lerp, as_complex
 from wavesim.engine.functions import pad, edges, boundary_spec
 from wavesim.engine.numpyarray import NumpyArray
-
+from wavesim.engine.index_utils import shape_like
 
 def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec, strength: float) -> Array:
     """Pads the permittivity array with absorbing boundaries.
@@ -46,7 +47,44 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
     return permittivity
 
 
-def normalize(x, min_val=None, max_val=None, a=0, b=1):
+def construct_source(source_type: str, shape: shape_like) -> np.ndarray:
+    """ Set up source of source_type and shape=shape.
+
+    Args:
+        source_type: type of source ('point', 'plane_wave', 'gaussian_beam')
+        shape: shape of the source (3D array)
+    Returns:
+        data: source values (3D array of complex numbers with shape=shape)
+    """
+
+    if source_type == 'point':
+        data = np.ones((1, 1, 1))
+    elif source_type == 'plane_wave' or source_type == 'gaussian_beam':
+        # Check that the shape is 3D and has one or two dimensions > 1 and one dimension == 1
+        if len(shape) != 3 or (shape.count(1) != 1 and shape.count(1) != 2):
+            raise IndexError(f"Shape {shape} is not valid for plane wave or gaussian beam source")
+        if source_type == 'plane_wave':
+            data = np.ones(shape)
+        elif source_type == 'gaussian_beam':
+            if shape.count(1) == 2:
+                # 1D Gaussian beam
+                axs = np.where(np.asarray(shape) != 1)[0]
+                std = (shape[axs[0]] - 1) / 6
+                data = gaussian(shape[axs[0]], std)
+            elif shape.count(1) == 1:
+                axs = np.where(np.asarray(shape)!=1)[0]
+                std = (shape[axs[0]] - 1) / 6  # Standard deviation for the Gaussian beam
+                data = gaussian(shape[axs[0]], std)[:, None] * gaussian(shape[axs[1]], std)  # 2D Gaussian beam
+            data = np.expand_dims(data, axis=np.where(np.asarray(shape) == 1)[0].tolist())
+            assert data.shape == shape, f"Data shape {data.shape} does not match expected shape {shape}"
+    else:
+        raise ValueError(f"Invalid source type: {source_type}. Must be one of ['point', 'plane_wave', 'gaussian_beam']")
+    return data
+
+
+def normalize(x: np.ndarray, 
+              min_val: float = None, max_val: float = None, 
+              a: float = 0, b:float = 1) -> float:
     """Normalize x to the range [a, b]
 
     :param x: Input array

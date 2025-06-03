@@ -14,9 +14,9 @@ from wavesim.engine import (
     subtract,
     clone,
 )
-from wavesim.helmholtzdomain import BasicHelmholtzDomain
+from wavesim.helmholtzdomain import HelmholtzSolver
 from wavesim.utilities import laplace_kernel_1d, diff_kernel_1d
-from wavesim.wrapcorrecteddomain import WrapCorrectedHelmholtzDomain
+from wavesim.wrapcorrecteddomain import WrapCorrectedHelmholtzSolver
 from . import all_close, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
@@ -26,7 +26,7 @@ def construct_domain(permittivity, n_domains, periodic, boundary_width=8):
     """Construct a domain or multi-domain"""
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
-    return WrapCorrectedHelmholtzDomain(
+    return WrapCorrectedHelmholtzSolver(
         permittivity=permittivity, periodic=periodic, boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
     )
 
@@ -171,7 +171,7 @@ def test_basic_wrapping():
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape)
     permittivity = BlockArray(1.0, shape=shape, n_domains=n_domains, factories=NumpyArray)
-    domain = WrapCorrectedHelmholtzDomain(
+    domain = WrapCorrectedHelmholtzSolver(
         permittivity=permittivity,
         pixel_size=0.25,
         wavelength=1.0,

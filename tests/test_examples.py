@@ -6,7 +6,7 @@ from PIL.Image import fromarray, open, Resampling
 
 from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
 from wavesim.utilities import add_absorbing_boundaries
-from wavesim.wrapcorrecteddomain import WrapCorrectedHelmholtzDomain
+from wavesim.wrapcorrecteddomain import WrapCorrectedHelmholtzSolver
 from wavesim.iteration import preconditioned_richardson
 from examples import construct_source
 from tests import relative_error
@@ -46,7 +46,7 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = WrapCorrectedHelmholtzDomain(
+    domain = WrapCorrectedHelmholtzSolver(
         permittivity=permittivity,
         pixel_size=pixel_size,
         periodic=periodic,
@@ -114,7 +114,7 @@ def test_2d_low_contrast(n_domains):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = WrapCorrectedHelmholtzDomain(
+    domain = WrapCorrectedHelmholtzSolver(
         permittivity=permittivity,
         periodic=periodic,
         pixel_size=pixel_size,
@@ -181,7 +181,7 @@ def test_2d_high_contrast(n_domains):
     n_domains = None  # number of domains in each direction
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = WrapCorrectedHelmholtzDomain(
+    domain = WrapCorrectedHelmholtzSolver(
         permittivity=permittivity,
         periodic=periodic,
         pixel_size=pixel_size,
@@ -248,7 +248,7 @@ def test_3d_disordered(n_domains):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = WrapCorrectedHelmholtzDomain(
+    domain = WrapCorrectedHelmholtzSolver(
         permittivity=permittivity,
         periodic=periodic,
         pixel_size=pixel_size,

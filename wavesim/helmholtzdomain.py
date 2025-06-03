@@ -15,7 +15,7 @@ from .engine.array import as_complex, copy, fft, ifft, multiply
 from .utilities import laplace_kernel_1d
 
 
-class BasicHelmholtzDomain(Domain):
+class HelmholtzSolver(Domain):
     """
     Linear problem of the form :math:`\nabla^2 x + k^2(r) x = -S`.
 

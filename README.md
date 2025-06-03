@@ -92,7 +92,7 @@ from time import time
 import sys
 
 sys.path.append(".")
-from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
+from wavesim.helmholtzdomain import HelmholtzSolver  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
 from wavesim.utilities import add_absorbing_boundaries
@@ -115,10 +115,10 @@ values = torch.tensor([1.0])  # Amplitude: 1
 n_ext = tuple(np.array(n_size) + 2 * boundary_array)
 source = torch.sparse_coo_tensor(indices, values, n_ext, dtype=torch.complex64)
 
-# Set up the domain operators (HelmholtzDomain() or MultiDomain() depending on number of domains)
+# Set up the domain operators (HelmholtzSolver() or MultiDomain() depending on number of domains)
 # 1-domain, periodic boundaries (without wrapping correction)
 periodic = (True, True, True)  # periodic boundaries, wrapped field.
-domain = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelength)
+domain = HelmholtzSolver(permittivity=n, periodic=periodic, wavelength=wavelength)
 # # OR. Uncomment to test domain decomposition
 # periodic = (False, True, True)  # wrapping correction
 # domain = MultiDomain(permittivity=n, periodic=periodic, wavelength=wavelength, n_domains=(3, 1, 1))
@@ -144,7 +144,7 @@ plot(u_computed, u_ref, re)
 Apart from the inputs `permittivity`, `periodic`, and `source`, all other parameters have defaults. Details about these
 are given below (with the default values, if defined).
 
-Parameters in the `Domain` class: `HelmholtzDomain` or `MultiDomain`
+Parameters in the `Domain` class: `HelmholtzSolver` or `MultiDomain`
 
 * `permittivity`: 4-dimensional array with refractive index-squared distribution in x, y, and z direction, and a
   polarization dimension (unused in Helmholtz case). To set up a 1 or 2-dimensional problem, leave the other dimension(
@@ -169,7 +169,7 @@ Parameters in the `Domain` class: `HelmholtzDomain` or `MultiDomain`
 
 Parameters in the `run_algorithm()` function
 
-* `domain`: the domain object created by HelmholtzDomain() or MultiDomain()
+* `domain`: the domain object created by HelmholtzSolver() or MultiDomain()
 * `source`: source term, a 4-dimensional array, with the same size as permittivity. Set up amplitude(s) at the desired
   location(s), following the same principle as permittivity for 1, 2, or 3-dimensional problems.
 * `alpha` `: float = 0.75`: relaxation parameter for the Richardson iteration

@@ -1,7 +1,7 @@
 """
 Run Helmholtz example
 =====================
-Example script to run a simulation of a point source in a 
+Example script to run a simulation of a point source in a
 random refractive index map using the Helmholtz equation.
 """
 
@@ -16,7 +16,7 @@ from matplotlib import colors
 sys.path.append(".")
 from wavesim.engine import BlockArray, CupyArray, NumpyArray
 from __init__ import random_permittivity, construct_source
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.helmholtzdomain import HelmholtzSolver
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities import add_absorbing_boundaries, normalize
 
@@ -46,7 +46,7 @@ factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)
 
 # construct a source (point, plane wave, or Gaussian beam)
-source = construct_source(source_type='point', at=np.asarray(permittivity.shape) // 2, shape=permittivity.shape)
+source = construct_source(source_type="point", at=np.asarray(permittivity.shape) // 2, shape=permittivity.shape)
 # source = construct_source(source_type='plane_wave', at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape, factory=factory)
 # source = construct_source(source_type='gaussian_beam', at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape, factory=factory)
 
@@ -55,12 +55,14 @@ if n_domains is not None:
     permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
 else:
     n_domains = (1, 1, 1)  # Only used for the file name
-domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
+domain = HelmholtzSolver(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
 
 start = time()
 u, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=1000)
 end = time() - start
-print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
+print(
+    f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s"
+)
 
 # %% Postprocessing
 
@@ -81,7 +83,7 @@ with open("logs/output.txt", "a") as file:
     file.write(output)
 
 # %% crop and save the field
-roi = (slice(boundary_widths[i][0], u_computed.shape[i]-boundary_widths[i][1]) for i in range(3))
+roi = (slice(boundary_widths[i][0], u_computed.shape[i] - boundary_widths[i][1]) for i in range(3))
 u = u[*roi].squeeze()
 np.savez_compressed(f"{file_name}.npz", u=u)  # save the field
 
@@ -96,4 +98,4 @@ cbar.ax.set_title(r"$|E|$")
 plt.tight_layout()
 plt.savefig(f"{file_name}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300)
 plt.show()
-plt.close('all')
+plt.close("all")

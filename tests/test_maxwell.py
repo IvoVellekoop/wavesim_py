@@ -8,7 +8,7 @@ from scipy.signal.windows import gaussian, tukey
 
 from wavesim.engine import Array, BlockArray, CupyArray, NumpyArray, SparseArray
 from wavesim.utilities import add_absorbing_boundaries, create_sphere
-from wavesim.maxwelldomain import BasicMaxwellDomain
+from wavesim.maxwelldomain import BasicMaxwellSolver
 from wavesim.iteration import preconditioned_richardson
 from . import relative_error_check
 
@@ -54,10 +54,9 @@ def test_maxwell_mie(n_domains):
     bg_index = 1
 
     # generate a refractive index map
-    permittivity, x_r, y_r, z_r = create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index)
-    permittivity = add_absorbing_boundaries(NumpyArray(permittivity**2), boundary_widths, strength=1.0)
-    factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
-    permittivity = factory(permittivity, dtype=np.complex64)
+    refractive_index, x_r, y_r, z_r = create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index)
+    permittivity = CupyArray(refractive_index ** 2, dtype=np.complex64)
+    permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=1.0)
 
     # Define source
     # calculate source prefactor
@@ -75,12 +74,10 @@ def test_maxwell_mie(n_domains):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = BasicMaxwellDomain(
+    domain = BasicMaxwellSolver(
         permittivity=permittivity,
-        # periodic=periodic,
         pixel_size=pixel_size,
         wavelength=wavelength,
-        #        boundary_width=boundary_width,
     )
 
     threshold = 1e-16
@@ -93,7 +90,7 @@ def test_maxwell_mie(n_domains):
     permittivity_bg = add_absorbing_boundaries(NumpyArray(permittivity_bg**2), boundary_widths, strength=1.0)
     permittivity_bg = factory(permittivity_bg, dtype=np.complex64)
 
-    domain2 = BasicMaxwellDomain(
+    domain2 = BasicMaxwellSolver(
         permittivity=permittivity_bg,
         #        periodic=periodic,
         pixel_size=pixel_size,
@@ -131,23 +128,20 @@ def test_maxwell_2d(n_domains):
     # generate a refractive index map
     wavelength = 1.0  # Wavelength in micrometers (um)
     periodic = (False, False, True)
-    pixel_size = wavelength / 8  # Pixel size in wavelength units
-    boundary_wavelengths = 4  # Boundary width in wavelengths
-    boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
-    boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
-    boundary_widths[np.array(periodic)] = 0
-
-    # Size of the simulation domain
     sim_size = np.array([16, 32])  # Simulation size in micrometers
+    pixel_size = wavelength / 8  # Pixel size in wavelength units
     n_size = sim_size * wavelength / pixel_size  # Size of the simulation domain in pixels
     n_size = tuple(n_size.astype(int)) + (1,)  # Add 3rd dimension for z-axis
+    boundary_wavelengths = 4  # Boundary width in wavelengths
+    boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
 
-    n1 = 1
-    n2 = 2
-    permittivity = np.ones((n_size[0] // 2, n_size[1]), dtype=np.complex64)
-    permittivity = np.concatenate((n1 * permittivity, n2 * permittivity), axis=0)
-    permittivity = permittivity[..., None]  # Add dimension for z-axis
+    epsilon1 = 1.0
+    epsilon2 = 2.0**2  # todo: check if refractive index is really this high
+    permittivity = np.ones(n_size, dtype=np.complex64) * epsilon1  # medium 1
+    permittivity[n_size[0] // 2 :, ...] = epsilon2  # medium 2
 
+    boundary_widths = np.full((len(n_size), 2), boundary_width, dtype=np.int32)
+    boundary_widths[np.array(periodic)] = 0
     permittivity = add_absorbing_boundaries(NumpyArray(permittivity**2), boundary_widths, strength=1.0)
     factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
     permittivity = factory(permittivity)
@@ -167,17 +161,15 @@ def test_maxwell_2d(n_domains):
         dtype=np.complex64,
     )
     # x-polarization, located at z=0
-    source = SparseArray(source_amplitude, at=np.append(0, boundary_widths[:, 0]), 
+    source = SparseArray(source_amplitude, at=np.append(0, boundary_widths[:, 0]),
                          shape=(3, *permittivity.shape), dtype=np.complex64)
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-    domain = BasicMaxwellDomain(
+    domain = BasicMaxwellSolver(
         permittivity=permittivity,
-        #    periodic=periodic,
         pixel_size=pixel_size,
         wavelength=wavelength,
-        #    boundary_width=boundary_width,
     )
 
     u_computed = preconditioned_richardson(domain, source)[0]

@@ -76,7 +76,7 @@ You can run the code with just three inputs:
 
 Apart from the inputs :attr:`~.Domain.permittivity`, :attr:`~.Domain.periodic`, and :attr:`~.Domain.source`, all other parameters have defaults. Details about these are given below (with the default values, if defined).
 
-Parameters in the :class:`~.domain.Domain` class: :class:`~.helmholtzdomain.HelmholtzDomain` or :class:`~.multidomain.MultiDomain`
+Parameters in the :class:`~.domain.Domain` class: :class:`~.HelmholtzSolver.HelmholtzSolver` or :class:`~.multidomain.MultiDomain`
 
 * :attr:`~.Domain.permittivity`: 4-dimensional array with refractive index-squared distribution in x, y, and z direction, and a polarization dimension (unused in Helmholtz case). To set up a 1 or 2-dimensional problem, leave the other dimension(s) as 1.
 
@@ -103,7 +103,7 @@ Parameters in the :class:`~.domain.Domain` class: :class:`~.helmholtzdomain.Helm
 
 Parameters in the :func:`run_algorithm` function
 
-* :attr:`~.domain`: the domain object created by HelmholtzDomain() or MultiDomain()
+* :attr:`~.domain`: the domain object created by HelmholtzSolver() or MultiDomain()
 
 * :attr:`~.Domain.source`: source term, a 4-dimensional array, with the same size as permittivity. Set up amplitude(s) at the desired location(s), following the same principle as permittivity for 1, 2, or 3-dimensional problems.
 

@@ -17,11 +17,11 @@ from wavesim.engine import (
     BlockArray,
     edges,
 )
-from wavesim.helmholtzdomain import BasicHelmholtzDomain
+from wavesim.helmholtzdomain import HelmholtzSolver
 from wavesim.utilities import laplace_kernel_1d
 
 
-class WrapCorrectedHelmholtzDomain(Domain):
+class WrapCorrectedHelmholtzSolver(Domain):
     """
     Represents a Helmholtz equation simulation with domain decomposition and wrapping correction
 
@@ -78,7 +78,7 @@ class WrapCorrectedHelmholtzDomain(Domain):
         radius += v_wrap_norm / self.k02 * sum(correction_count)
         self.subdomains = np.empty(n_subdomains, dtype=object)
         for idx, permittivity_, center_ in block_enumerate(permittivity, centers):
-            self.subdomains[idx] = BasicHelmholtzDomain(
+            self.subdomains[idx] = HelmholtzSolver(
                 permittivity=permittivity_,
                 pixel_size=pixel_size,
                 wavelength=wavelength,

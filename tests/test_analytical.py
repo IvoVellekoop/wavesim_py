@@ -4,11 +4,11 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 from wavesim.engine import Array, scale, inner_product, norm_squared, copy, add, SparseArray, NumpyArray, BlockArray
-from wavesim.helmholtzdomain import BasicHelmholtzDomain
+from wavesim.helmholtzdomain import HelmholtzSolver
 from wavesim.utilities import add_absorbing_boundaries
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
 from tests import domain_operator, analytical_solution, relative_error
-from wavesim.wrapcorrecteddomain import WrapCorrectedHelmholtzDomain
+from wavesim.wrapcorrecteddomain import WrapCorrectedHelmholtzSolver
 from . import random_vector, all_close, random_permittivity
 
 """Tests to compare the result of Wavesim to analytical results"""
@@ -17,7 +17,7 @@ from . import random_vector, all_close, random_permittivity
 # def test_wrap_correction_decomposition():
 #     shape = (1, 1, 1024)
 #     permittivity = random_permittivity(shape)
-#     domain = Helmholtz(
+#     domain = HelmholtzSolver(
 #         permittivity=permittivity,
 #         pixel_size=0.25,
 #         wavelength=1.0,
@@ -88,7 +88,7 @@ def test_no_propagation():
     xg = x.gather()
     permittivity = random_permittivity(shape)
     k2 = (2 * np.pi / wavelength) ** 2 * permittivity.gather()  # -(2 π n / λ)²
-    domain = Helmholtz(permittivity=permittivity, pixel_size=0.25, wavelength=wavelength)
+    domain = HelmholtzSolver(permittivity=permittivity, pixel_size=0.25, wavelength=wavelength)
     # manually disable the propagator
     L1 = domain.shift
 
@@ -175,12 +175,10 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     )  # permittivity is n², but uses the same variable n
 
     # construct a simulation
-    domain = HelmholtzMultiV(
+    domain = HelmholtzSolver(
         permittivity=permittivity,
         pixel_size=0.25,
         wavelength=1.0,
-        boundary_width=boundary_width,
-        periodic=(True, True, True),
     )
 
     # construct a source term
@@ -228,12 +226,10 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
-    domain = HelmholtzMultiV(
+    domain = HelmholtzSolver(
         permittivity=permittivity,
         pixel_size=pixel_size,
-        periodic=periodic,
         wavelength=wavelength,
-        boundary_width=boundary_width,
     )
 
     u_computed = preconditioned_richardson(domain, source, max_iterations=2000)[0].squeeze()

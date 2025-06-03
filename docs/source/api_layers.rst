@@ -11,11 +11,11 @@ The Wavesim package is organized in several layers, each of which is responsible
   - Exposed interface: ``Array`` class, and the functions that operate on ``Array`` objects. These functions are automatically forwarded to their implementations using a multi-dispatch mechanism.
   - Usage in client code: all data is passed to and from WaveSim in the form of an ``Arrays`` from data. Client code will need to construct ``Arrays`` from data, and extract data from ``Arrays`` when needed. Except when constructing arrays, the client code should not need to know any details of the backend implementation.
 
-2. **The physics layer.** This layer contains the implementations of the physical problems to be solved: ``HelmholtzDomain``, and later ``MaxwellDomain``, etc.
+2. **The physics layer.** This layer contains the implementations of the physical problems to be solved: ``HelmholtzSolver``, and later ``MaxwellSolver``, etc.
 
   - Dependency on other layers: Engine
-  - Exposed interface: ``HelmholtzDomain`` class is intended to be used in client code. It exposes the ``medium`` ``propagator`` and related functions, which are used in the algorithm layer.
-  - Usage in client code: The client code will create a ``HelmholtzDomain`` object, pass the medium properties as an ``Array``, as well as options (wavelength, grid spacing, boundary types, etc. see documentation fo the ``HelmholtzDomain``).
+  - Exposed interface: ``HelmholtzSolver`` class is intended to be used in client code. It exposes the ``medium`` ``propagator`` and related functions, which are used in the algorithm layer.
+  - Usage in client code: The client code will create a ``HelmholtzSolver`` object, pass the medium properties as an ``Array``, as well as options (wavelength, grid spacing, boundary types, etc. see documentation fo the ``HelmholtzSolver``).
 
 3. **The algorithm layer.** This layer contains the implementations of the algorithms used to solve the physical problems. It contains functions for the preconditioned Richardson iteration, as well as lower-level functions for evaluating just the forward operator, the preconditioned operator, the preconditioner itself, etc. Client code will typically only call the preconditioned Richardson iteration function, but the lower-level functions are exposed for advanced users who want to experiment with different algorithms.
 
@@ -23,7 +23,7 @@ The Wavesim package is organized in several layers, each of which is responsible
 
   - Dependency on other layers: Engine, Physics, Algorithm.
     - The client code is responsible for selecting a backend, and constructing an ``Array`` that represents the permittivity distribution.
-    - The client code is responsible for constructing a ``HelmholtzDomain`` object, and passing the permittivity distribution and simulation options (grid spacing, wavelength) to it.
+    - The client code is responsible for constructing a ``HelmholtzSolver`` object, and passing the permittivity distribution and simulation options (grid spacing, wavelength) to it.
     - Finally, the client code is responsible for calling the iterative solver function, optionally providing a callback to report progress or visualise intermediate results.
   - Exposed interface: None
 

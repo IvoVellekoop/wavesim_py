@@ -1,8 +1,8 @@
-""" 
+"""
 Helmholtz 3D disordered medium test
 ===================================
-Test for propagation in a 3D disordered medium. 
-Compare with reference solution (matlab repo result). 
+Test for propagation in a 3D disordered medium.
+Compare with reference solution (matlab repo result).
 """
 
 import os
@@ -15,7 +15,7 @@ from scipy.io import loadmat
 sys.path.append(".")
 from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
 from __init__ import construct_source, plot
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.helmholtzdomain import HelmholtzSolver
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities import add_absorbing_boundaries
 from tests import all_close, relative_error
@@ -33,26 +33,35 @@ boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary
 boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
 boundary_widths[np.array(periodic)] = 0
 
-permittivity = np.ascontiguousarray(loadmat("examples/matlab_results.mat")["n3d_disordered"]) ** 2  # Refractive index map
+permittivity = (
+    np.ascontiguousarray(loadmat("examples/matlab_results.mat")["n3d_disordered"]) ** 2
+)  # Refractive index map
 permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
 factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)
 
 # Source term
-source = construct_source(source_type='point', at=np.asarray(permittivity.shape) // 2 - 1, shape=permittivity.shape)
+source = construct_source(source_type="point", at=np.asarray(permittivity.shape) // 2 - 1, shape=permittivity.shape)
 
-n_domains = None # (1, 1, 1)  # number of domains in each direction
+n_domains = None  # (1, 1, 1)  # number of domains in each direction
 if n_domains is not None:
     permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, 
-                         wavelength=wavelength, boundary_width=boundary_width)
+domain = HelmholtzSolver(
+    permittivity=permittivity,
+    periodic=periodic,
+    pixel_size=pixel_size,
+    wavelength=wavelength,
+    boundary_width=boundary_width,
+)
 
 # Run the wavesim iteration and get the computed field
 start = time()
 u_computed, iterations, residual_norm = preconditioned_richardson(domain, source)
 end = time() - start
-print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
-roi = (slice(boundary_widths[i][0], u_computed.shape[i]-boundary_widths[i][1]) for i in range(3))
+print(
+    f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s"
+)
+roi = (slice(boundary_widths[i][0], u_computed.shape[i] - boundary_widths[i][1]) for i in range(3))
 u_computed = u_computed[*roi].squeeze()
 
 # load dictionary of results from matlab wavesim/anysim for comparison and validation

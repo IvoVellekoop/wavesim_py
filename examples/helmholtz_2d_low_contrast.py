@@ -1,9 +1,9 @@
-""" 
+"""
 Helmholtz 2D low contrast test
 ===============================
-Test for propagation in 2D structure with low refractive index contrast 
-(made of fat and water to mimic biological tissue). 
-Compare with reference solution (matlab repo result). 
+Test for propagation in 2D structure with low refractive index contrast
+(made of fat and water to mimic biological tissue).
+Compare with reference solution (matlab repo result).
 """
 
 import os
@@ -16,7 +16,7 @@ from PIL.Image import fromarray, open, Resampling
 
 sys.path.append(".")
 from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.helmholtzdomain import HelmholtzSolver
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities import add_absorbing_boundaries
 from tests import all_close, relative_error
@@ -42,7 +42,9 @@ im = np.asarray(open("examples/logo_structure_vector.png")) / 255
 n_im = (np.where(im[:, :, 2] > 0.25, 1, 0) * (n_fat - n_water)) + n_water
 n_roi = int(oversampling * n_im.shape[0])  # Size of ROI in pixels
 
-permittivity = np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None] ** 2  # permittivity of the domain
+permittivity = (
+    np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None] ** 2
+)  # permittivity of the domain
 permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
 factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)
@@ -52,18 +54,25 @@ data = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILIN
 data = factory(data, dtype=np.complex64)
 source = SparseArray(data, at=np.asarray(boundary_widths[:, 0]), shape=permittivity.shape, dtype=np.complex64)
 
-n_domains = None # (1, 1, 1)  # number of domains in each direction
+n_domains = None  # (1, 1, 1)  # number of domains in each direction
 if n_domains is not None:
     permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-domain = HelmholtzDomain(permittivity=permittivity, periodic=periodic, pixel_size=pixel_size, 
-                         wavelength=wavelength, boundary_width=boundary_width)
+domain = HelmholtzSolver(
+    permittivity=permittivity,
+    periodic=periodic,
+    pixel_size=pixel_size,
+    wavelength=wavelength,
+    boundary_width=boundary_width,
+)
 
 # Run the wavesim iteration and get the computed field
 start = time()
 u_computed, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=10000)
 end = time() - start
-print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
-roi = (slice(boundary_widths[i][0], u_computed.shape[i]-boundary_widths[i][1]) for i in range(3))
+print(
+    f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s"
+)
+roi = (slice(boundary_widths[i][0], u_computed.shape[i] - boundary_widths[i][1]) for i in range(3))
 u_computed = u_computed[*roi].squeeze()
 
 # load dictionary of results from matlab wavesim/anysim for comparison and validation

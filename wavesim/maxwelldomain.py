@@ -18,7 +18,7 @@ from wavesim.engine import (
 from .domain import Domain
 
 
-class BasicMaxwellDomain(Domain):
+class BasicMaxwellSolver(Domain):
     """
     Time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials.
 

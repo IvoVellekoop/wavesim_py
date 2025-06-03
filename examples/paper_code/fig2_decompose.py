@@ -17,7 +17,7 @@ from matplotlib import rc, rcParams, colors
 
 sys.path.append(".")
 sys.path.append("..")
-from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
+from wavesim.helmholtzdomain import HelmholtzSolver  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.utilities import normalize, add_absorbing_boundaries
 from tests import domain_operator, full_matrix
@@ -57,7 +57,7 @@ boundary_widths = 100
 n_o, boundary_array = add_absorbing_boundaries(n.numpy(), boundary_widths)
 assert n_o.imag.min() >= 0, "Imaginary part of n_o is negative"
 
-domain_o = HelmholtzDomain(
+domain_o = HelmholtzSolver(
     permittivity=n_o, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size, debug=True
 )
 

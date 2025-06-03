@@ -22,7 +22,7 @@ from matplotlib import rc, rcParams, colors
 sys.path.append(".")
 sys.path.append("..")
 from wavesim.domain import Domain
-from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
+from wavesim.helmholtzdomain import HelmholtzSolver  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.utilities import normalize, pad_boundaries, add_absorbing_boundaries
 

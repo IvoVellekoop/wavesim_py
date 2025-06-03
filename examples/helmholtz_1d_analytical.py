@@ -1,7 +1,7 @@
 """
 Helmholtz 1D analytical test
 ============================
-Test to compare the result of Wavesim to analytical results. 
+Test to compare the result of Wavesim to analytical results.
 Compare 1D free-space propagation with analytic solution.
 """
 
@@ -13,7 +13,7 @@ import sys
 sys.path.append(".")
 from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
 from wavesim.utilities import add_absorbing_boundaries
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.helmholtzdomain import HelmholtzSolver
 from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
 from tests import analytical_solution, all_close, relative_error
 from __init__ import plot
@@ -39,17 +39,24 @@ permittivity = factory(permittivity)
 source_pos = np.asarray(n_size) // 2
 source = SparseArray.point(at=source_pos, shape=permittivity.shape)
 
-n_domains = None # (1, 1, 1)
+n_domains = None  # (1, 1, 1)
 if n_domains is not None:
     permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-domain = HelmholtzDomain(permittivity=permittivity, pixel_size=pixel_size, periodic=periodic, 
-                         wavelength=wavelength, boundary_width=boundary_width)
+domain = HelmholtzSolver(
+    permittivity=permittivity,
+    pixel_size=pixel_size,
+    periodic=periodic,
+    wavelength=wavelength,
+    boundary_width=boundary_width,
+)
 
 # Run the wavesim iteration and get the computed field
 start = time()
 u_computed, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=2000)
 end = time() - start
-print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
+print(
+    f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s"
+)
 roi = slice(boundary_width, -boundary_width)
 u_computed = u_computed.squeeze()[roi]
 

@@ -12,7 +12,7 @@ from time import time
 from paper_code.__init__ import random_refractive_index, construct_source
 
 sys.path.append(".")
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.helmholtzdomain import HelmholtzSolver
 from wavesim.multidomain import MultiDomain
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities import add_absorbing_boundaries
@@ -67,11 +67,11 @@ values = torch.tensor([1.0])  # Amplitude: 1
 n_ext = tuple(np.array(n_size) + 2 * boundary_array)
 source = torch.sparse_coo_tensor(indices, values, n_ext, dtype=torch.complex64)
 
-# Set up the domain operators (HelmholtzDomain() or MultiDomain() depending on number of domains)
+# Set up the domain operators (HelmholtzSolver() or MultiDomain() depending on number of domains)
 # # 1-domain, periodic boundaries (without wrapping correction)
 # periodic = (True, True, True)  # periodic boundaries, wrapped field.
 # n_domains = (1, 1, 1)  # number of domains in each direction
-# domain = HelmholtzDomain(permittivity=n, periodic=periodic,
+# domain = HelmholtzSolver(permittivity=n, periodic=periodic,
 #                          wavelength=wavelength, pixel_size=pixel_size)
 
 # OR. Uncomment to test domain decomposition

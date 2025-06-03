@@ -9,6 +9,7 @@ from wavesim.domain import Domain
 from wavesim.engine.index_utils import shape_like
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
 from wavesim.engine.numpyarray import NumpyArray
+from wavesim.utilities import normalize
 
 
 def random_vector(shape: shape_like) -> Array:
@@ -182,6 +183,94 @@ def relative_error(e, e_true):
     return np.nanmean(np.abs(e - e_true) ** 2) / np.nanmean(np.abs(e_true) ** 2)
 
 
+def relative_error_check(e, e_true, threshold=1.0e-3, plot=True):
+    """Check if the relative error exceeds the threshold
+
+    :param e: Computed field
+    :param e_true: True field
+    :param threshold: Threshold for the relative error
+    :param plot: If True, plot the two arrays if the relative error exceeds the threshold
+    :return: True if the relative error exceeds the threshold
+    """
+    re = relative_error(e, e_true)
+    if re > threshold:
+        print(f"Relative error {re:.2e} higher than threshold {threshold:.2e}")
+        if plot:
+            plot_fields(e, e_true, normalize_x=False)
+        return False
+    else:
+        return True
+
+
+def plot_fields(x, x_ref, re=None, normalize_x=True):
+    """Plot the computed field x and the reference field x_ref.
+    If x and x_ref are 1D arrays, the real and imaginary parts are plotted separately.
+    If x and x_ref are 2D arrays, the absolute values are plotted.
+    If x and x_ref are 3D arrays, the central slice is plotted.
+    If normalize_x is True, the values are normalized to the same range.
+    The relative error is (computed, if needed, and) displayed.
+    """
+
+    re = relative_error(x, x_ref) if re is None else re
+
+    if x.ndim == 1 and x_ref.ndim == 1:
+        plt.subplot(211)
+        plt.plot(x_ref.real, label="Reference")
+        plt.plot(x.real, label="Computed")
+        plt.plot((x_ref.real - x.real)*10, label="Difference x 10")
+        plt.legend()
+        plt.title(f"Real part (RE = {relative_error(x.real, x_ref.real):.2e})")
+        plt.grid()
+
+        plt.subplot(212)
+        plt.plot(x_ref.imag, label="Reference")
+        plt.plot(x.imag, label="Computed")
+        plt.plot((x_ref.imag - x.imag)*10, label="Difference x 10")
+        plt.legend()
+        plt.title(f"Imaginary part (RE = {relative_error(x.imag, x_ref.imag):.2e})")
+        plt.grid()
+
+        plt.suptitle(f"Relative error (RE) = {re:.2e}")
+        plt.tight_layout()
+        plt.show()
+    else:
+        if x.ndim == 4 and x_ref.ndim == 4:
+            x = x[0, ...]
+            x_ref = x_ref[0, ...]
+
+        if x.ndim == 3 and x_ref.ndim == 3:
+            x = x[x.shape[0] // 2, ...]
+            x_ref = x_ref[x_ref.shape[0] // 2, ...]
+
+        x = np.abs(x)
+        x_ref = np.abs(x_ref)
+        if normalize_x:
+            min_val = min(np.min(x), np.min(x_ref))
+            max_val = max(np.max(x), np.max(x_ref))
+            a = 0
+            b = 1
+            x = normalize(x, min_val, max_val, a, b)
+            x_ref = normalize(x_ref, min_val, max_val, a, b)
+        else:
+            a = None
+            b = None
+
+        plt.figure(figsize=(10, 5))
+        plt.subplot(121)
+        plt.imshow(x_ref, cmap="hot_r", vmin=a, vmax=b)
+        plt.colorbar(fraction=0.046, pad=0.04)
+        plt.title("Reference")
+
+        plt.subplot(122)
+        plt.imshow(x, cmap="hot_r", vmin=a, vmax=b)
+        plt.colorbar(fraction=0.046, pad=0.04)
+        plt.title("Computed")
+
+        plt.suptitle(f"Relative error (RE) = {re:.2e}")
+        plt.tight_layout()
+        plt.show()
+
+
 def analytical_solution(x: Sequence[float], wavelength: float):
     """Compute analytic solution for 1D propagation in a homogeneous medium with refractive index 1
 
@@ -203,33 +292,3 @@ def analytical_solution(x: Sequence[float], wavelength: float):
     small = np.abs(k * x) < 1.0e-10  # special case for values close to 0
     u_theory[small] = 1.0j * h / (2 * k) * (1 + 2j * np.arctanh(h * k / np.pi) / np.pi)  # exact value at 0.
     return u_theory
-
-
-def create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index, center=None):
-    """
-    Returns a 3-D matrix of refractive indices for single sphere and the coordinate ranges.
-    The refractive index will be sphere_index inside a sphere and bg_index outside the sphere,
-    with radius sphere_radius (in micrometers) and pixel_size (in micrometers).
-
-    Args:
-        n_size: Number of points in each dimension (Nx, Ny, Nz)
-        pixel_size: Pixel size in micrometers
-        sphere_radius: Sphere radius in micrometers
-        sphere_index: Refractive index of the sphere
-        bg_index: Background refractive index
-        center: Center of the sphere (default: [0, 0, 0])
-    """
-
-    center = [0, 0, 0] if center is None else center
-
-    # Calculate coordinate ranges
-    center = (np.array(n_size) / 2) * pixel_size + center
-    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center[0]), (1, n_size[1], 1))
-    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center[1]), (n_size[0], 1, 1))
-    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center[2]), (1, 1, n_size[2]))
-
-    # Calculate refractive index
-    inside = (x_range**2 + y_range**2 + z_range**2) < sphere_radius**2
-    n = np.ones(n_size) * bg_index + inside * (sphere_index - bg_index)
-
-    return n, x_range, y_range, z_range

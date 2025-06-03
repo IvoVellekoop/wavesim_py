@@ -10,7 +10,7 @@ from wavesim.engine import Array, BlockArray, CupyArray, NumpyArray, SparseArray
 from wavesim.utilities import add_absorbing_boundaries, create_sphere
 from wavesim.maxwelldomain import BasicMaxwellDomain
 from wavesim.iteration import preconditioned_richardson
-from tests import relative_error
+from . import relative_error_check
 
 """Tests to compare the results of wavesim_py Maxwell with that of wavesim (MATLAB)"""
 script_dir = Path(__file__).parent
@@ -55,12 +55,9 @@ def test_maxwell_mie(n_domains):
 
     # generate a refractive index map
     permittivity, x_r, y_r, z_r = create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index)
-    # permittivity = permittivity[..., None]  # Add dimension for polarization
     permittivity = add_absorbing_boundaries(NumpyArray(permittivity**2), boundary_widths, strength=1.0)
     factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
     permittivity = factory(permittivity, dtype=np.complex64)
-
-    # n_size += (3,)  # Add 4th dimension for polarization
 
     # Define source
     # calculate source prefactor
@@ -68,13 +65,13 @@ def test_maxwell_mie(n_domains):
     prefactor = 2 * k / (1.0j * pixel_size)
 
     # Linearly-polarized apodized plane wave
-    # (filter edges to reduce diffraction and the source extends into the absorbing boundaries) -- this requires that sx and sy are based on permittivity.shape and not n_size
+    # (filter edges to reduce diffraction and the source extends into the absorbing boundaries)
     src0 = tukey(n_size[0], 0.5).reshape((1, -1, 1, 1))
     src1 = tukey(n_size[1], 0.5).reshape((1, 1, -1, 1))
     source_amplitude = factory(prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * src0 * src1, dtype=np.complex64)
 
     # x-polarization, located at z=0
-    source = SparseArray(source_amplitude, at=(0, 0, 0, 0), shape=(3, *permittivity.shape))
+    source = SparseArray(source_amplitude, at=np.append(0, boundary_widths[:, 0]), shape=(3, *permittivity.shape))
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
@@ -86,13 +83,13 @@ def test_maxwell_mie(n_domains):
         #        boundary_width=boundary_width,
     )
 
-    u_sphere = preconditioned_richardson(domain, source)[0]
+    threshold = 1e-16
+    u_sphere = preconditioned_richardson(domain, source, threshold=threshold)[0]
     roi = [slice(boundary_widths[i][0], -boundary_widths[i][1]) for i in range(3)]
     u_sphere = u_sphere[:, *roi]
 
     # Run similar simulation, but without the medium (to get the background field)
     permittivity_bg = bg_index * np.ones(n_size, dtype=np.complex64)
-    # permittivity_bg = permittivity_bg[..., None]  # Add dimension for polarization
     permittivity_bg = add_absorbing_boundaries(NumpyArray(permittivity_bg**2), boundary_widths, strength=1.0)
     permittivity_bg = factory(permittivity_bg, dtype=np.complex64)
 
@@ -103,18 +100,16 @@ def test_maxwell_mie(n_domains):
         wavelength=wavelength,
         #        boundary_width=boundary_width,
     )
-    u_bg = preconditioned_richardson(domain2, source)[0]
+    u_bg = preconditioned_richardson(domain2, source, threshold=threshold)[0]
     u_bg = u_bg[:, *roi]
 
     u_computed = u_sphere - u_bg
 
     # load results from matlab wavesim for comparison and validation
-    u_ref = np.squeeze(reference_data["maxwell_mie"])[..., 0]
+    u_ref = np.squeeze(reference_data["maxwell_mie"])
+    u_ref = np.moveaxis(u_ref, -1, 0)
 
-    re = relative_error(u_computed, u_ref)
-    print(f"Relative error: {re:.2e}")
-    threshold = 1.0e-3
-    assert re < threshold, f"Relative error {re} higher than {threshold}"
+    assert relative_error_check(u_computed, u_ref)
 
 
 @pytest.mark.parametrize(
@@ -171,7 +166,9 @@ def test_maxwell_2d(n_domains):
         np.concatenate((gaussian(m, std) * np.exp(1j * kx * x[:m]), np.zeros(m))).reshape(1, 1, -1, 1),
         dtype=np.complex64,
     )
-    source = SparseArray(source_amplitude, at=(0, 0, 0, 0), shape=(3, *n_size))
+    # x-polarization, located at z=0
+    source = SparseArray(source_amplitude, at=np.append(0, boundary_widths[:, 0]), 
+                         shape=(3, *permittivity.shape), dtype=np.complex64)
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
@@ -184,13 +181,11 @@ def test_maxwell_2d(n_domains):
     )
 
     u_computed = preconditioned_richardson(domain, source)[0]
-    roi = (slice(boundary_widths[i][0], u_computed.shape[i] - boundary_widths[i][1]) for i in range(3))
-    u_computed = u_computed[*roi].squeeze()
+    roi = (slice(boundary_widths[i][0], u_computed.shape[i+1] - boundary_widths[i][1]) for i in range(3))
+    u_computed = u_computed[:, *roi].squeeze()
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
-    u_ref = np.squeeze(reference_data["maxwell_2d"])[:, :, 0]
+    u_ref = np.squeeze(reference_data["maxwell_2d"])
+    u_ref = np.moveaxis(u_ref, -1, 0)
 
-    re = relative_error(u_computed, u_ref)
-    print(f"Relative error: {re:.2e}")
-    threshold = 1.0e-3
-    assert re < threshold, f"Relative error higher than {threshold}"
+    assert relative_error_check(u_computed, u_ref)

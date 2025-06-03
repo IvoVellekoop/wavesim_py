@@ -39,7 +39,9 @@ def construct_domain(n_size, n_domains, n_boundary, periodic=(False, False, True
     permittivity = random_permittivity(n_size)
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
-    return Helmholtz(permittivity=permittivity, pixel_size=0.25, wavelength=1.0)
+    return Helmholtz(
+        permittivity=permittivity, pixel_size=0.25, wavelength=1.0, periodic=periodic, boundary_width=n_boundary
+    )
 
 
 @pytest.mark.parametrize("params", parameters)

@@ -59,6 +59,8 @@ class Helmholtz(Domain):
             allocator=permittivity.factory().to_complex(),
             periodic=periodic,
         )
+        # todo: more efficient to scale permittivity once, now it is scaled with k02 first and then with self.scale
+        scale(self.k02, permittivity, out=permittivity)
         self.shift, v_scat_norm = _center(permittivity)
         self.domains = np.zeros(block_shape(permittivity), dtype=object)
         periodic = np.asarray(self.periodic)
@@ -73,7 +75,6 @@ class Helmholtz(Domain):
                 pixel_size,
                 self.shift.blocks[idx],
                 v_scat_norm,
-                self.k02,
                 periodic,
                 single_block,
                 boundary_widths,
@@ -101,7 +102,6 @@ class SubDomainV:
         pixel_size: float,
         shift: Array,
         v_scat_norm: float,
-        k02: float,
         periodic: np.ndarray,
         single_block: np.ndarray,
         boundary_widths,
@@ -150,10 +150,8 @@ class SubDomainV:
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm)  # scale factor to reduce ||V|| to 0.95
 
         # scale and shift the kernels and V, and compute B_scat
-        # todo: more effect to scale permittivity once and include k02
         self.shift = shift  # shift to reduce ||V||
         scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift = scale * shift + 1
-        scale(k02, permittivity, out=permittivity)  # permittivity = k0² * permittivity
         scale(-self.scale, permittivity, offset=self.shift, out=permittivity)
         self.B_scat = permittivity
         for d, k in enumerate(self.kernels):

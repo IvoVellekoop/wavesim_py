@@ -104,21 +104,20 @@ def plot_difference(a: np.ndarray, b: np.ndarray, tolerance: float):
 
 def domain_operator(domain: Domain, function: str, **kwargs):
     """Constructs various operators by combining calls to 'medium', 'propagator', etc."""
-    buffers = domain.allocate_buffers()
 
     def potential_(dom, x, *, out):
-        dom.medium(x, buffers=buffers, out=out)
+        dom.medium(x, out=out)
         subtract(x, out, out=out)
 
     fn = {
-        "medium": lambda x, out: domain.medium(x, buffers=buffers, out=out),
-        "propagator": lambda x, out: domain.propagator(x, buffers=buffers, out=out),
+        "medium": lambda x, out: domain.medium(x, out=out),
+        "propagator": lambda x, out: domain.propagator(x, out=out),
         "inverse_propagator": domain.inverse_propagator,
         "potential": potential_,
-        "forward": lambda x, out: forward(domain, x, buffers=buffers, out=out),
-        "preconditioned_operator": lambda x, out: preconditioned_operator(domain, x, buffers=buffers, out=out),
-        "preconditioner": lambda x, out: preconditioner(domain, x, buffers=buffers, out=out),
-        "richardson": lambda x, out: preconditioned_iteration(domain, x, buffers=buffers, out=out, tmp=out, **kwargs),
+        "forward": lambda x, out: forward(domain, x, out=out),
+        "preconditioned_operator": lambda x, out: preconditioned_operator(domain, x, out=out),
+        "preconditioner": lambda x, out: preconditioner(domain, x, out=out),
+        "richardson": lambda x, out: preconditioned_iteration(domain, x, out=out, tmp=out, **kwargs),
     }[function]
 
     def operator_(x):

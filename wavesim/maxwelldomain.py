@@ -73,7 +73,7 @@ class BasicMaxwellDomain(Domain):
             kernels.append(new_like(permittivity, kernel))
         self.kernels = tuple(kernels)
 
-    def propagator(self, x: Array, /, *, buffers: dict | None = None, out: Array):
+    def propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x.
 
         Args:
@@ -100,7 +100,7 @@ class BasicMaxwellDomain(Domain):
         inverse_maxwell_kernel(x, *self.kernels, self.shift, out=out)
         ifft(out, axes=axes, out=out)
 
-    def medium(self, x: Array, /, *, buffers: dict, out: Array):
+    def medium(self, x: Array, /, *, out: Array):
         """Applies the operator B=1-V.
 
         Args:

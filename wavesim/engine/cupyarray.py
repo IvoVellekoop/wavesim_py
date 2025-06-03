@@ -79,7 +79,7 @@ class CupyArray(Array):
         # we could convert this to a kernel to avoid
         # memory allocation in the last step.
         # however, since this is only done once, before
-        # the buffers and other data is allocated,
+        # other data is allocated,
         # it is probably not worth the effort.
         r_min = self.d.real.min()
         r_max = self.d.real.max()

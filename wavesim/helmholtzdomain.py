@@ -77,7 +77,7 @@ class BasicHelmholtzDomain(Domain):
             kernels.append(new_like(permittivity, kernel_1d).transpose(0, to=d, ndim=self.ndim))
         self.kernels = tuple(kernels)
 
-    def propagator(self, x: Array, /, *, buffers: dict | None = None, out: Array):
+    def propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x."""
         if not x.is_full:
             copy(x, out=out)
@@ -99,7 +99,7 @@ class BasicHelmholtzDomain(Domain):
         inverse_helmholtz_kernel(out, *self.kernels, out=out)
         ifft(out, axes=axes, out=out)
 
-    def medium(self, x: Array, /, *, buffers: dict = {}, out: Array):
+    def medium(self, x: Array, /, *, out: Array):
         """Applies the operator B=1-V."""
         multiply(x, self.B_scat, out=out)
 

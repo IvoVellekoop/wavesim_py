@@ -94,10 +94,7 @@ class WrapCorrectedHelmholtzDomain(Domain):
             v_wrap_[:, 0] = new_like(template, v_wrap)
             v_wrap_[:, 1] = v_wrap_[0, 0].transpose((1, 0))
 
-    def allocate_buffers(self) -> dict:
-        return allocate_edge_buffers(self.subdomains, self.boundary_widths, self.periodic)
-
-    def medium(self, x: Array, /, *, buffers, out: Array):
+    def medium(self, x: Array, /, *, out: Array):
         """Applies the operator 1-V_scat.
 
         Note:
@@ -128,7 +125,7 @@ class WrapCorrectedHelmholtzDomain(Domain):
             if w_in_ is not None:
                 add(out_, w_in_, out=out_)
 
-    def propagator(self, x: Array, /, *, buffers: dict | None = None, out: Array):
+    def propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x."""
         if not x.is_full:
             copy(x, out=out)

@@ -17,7 +17,7 @@ from . import random_vector, all_close, random_permittivity
 # def test_wrap_correction_decomposition():
 #     shape = (1, 1, 1024)
 #     permittivity = random_permittivity(shape)
-#     domain = HelmholtzDomain(
+#     domain = Helmholtz(
 #         permittivity=permittivity,
 #         pixel_size=0.25,
 #         wavelength=1.0,
@@ -27,7 +27,7 @@ from . import random_vector, all_close, random_permittivity
 #     x = np.zeros(shape, dtype=np.float32)
 #     x[0] = 1.0
 #     x = domain.allocate(x)
-#     domain.medium(x, out=x, buffers={})
+#     domain.medium(x, out=x)
 #
 #     N = 128
 #     W12 = domain.make_wrap_matrix(N)[0]
@@ -88,15 +88,15 @@ def test_no_propagation():
     xg = x.gather()
     permittivity = random_permittivity(shape)
     k2 = (2 * np.pi / wavelength) ** 2 * permittivity.gather()  # -(2 π n / λ)²
-    domain = BasicHelmholtzDomain(permittivity=permittivity, pixel_size=0.25, wavelength=wavelength)
+    domain = Helmholtz(permittivity=permittivity, pixel_size=0.25, wavelength=wavelength)
     # manually disable the propagator
     L1 = domain.shift
 
-    def propagator_replacement(data: Array, *, out: Array):
+    def propagator_replacement(data: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x, with L only containing shift."""
         scale(1.0 / L1, data, out=out)
 
-    def inverse_propagator_replacement(data: Array, *, out: Array):
+    def inverse_propagator_replacement(data: Array, /, *, out: Array):
         """Applies the operator (L+1) x, with L only containing shift"""
         scale(L1, data, out=out)
 
@@ -175,7 +175,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     )  # permittivity is n², but uses the same variable n
 
     # construct a simulation
-    domain = WrapCorrectedHelmholtzDomain(
+    domain = HelmholtzMultiV(
         permittivity=permittivity,
         pixel_size=0.25,
         wavelength=1.0,
@@ -189,17 +189,14 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     # Reset the field u to zero
     x = domain.allocate(0)
     out = domain.allocate()
-    buffers = domain.allocate_buffers()
 
     # compute initial residual
     add(x, source, out=x)
-    preconditioner(domain, x, out=x, buffers=buffers)  # [x] = B(L+1)⁻¹y
+    preconditioner(domain, x, out=x)  # [x] = B(L+1)⁻¹y
     init_norm = norm_squared(x)  # inverse of initial norm, 1 / norm([x])
     copy(0, out=x)  # Clear [x]
 
-    residual_norm = preconditioned_iteration(
-        domain, x, out=out, tmp=out, alpha=0.75, compute_norm2=True, source=source, buffers=buffers
-    )
+    residual_norm = preconditioned_iteration(domain, x, out=out, tmp=out, alpha=0.75, compute_norm2=True, source=source)
 
     assert np.allclose(residual_norm, init_norm)
 
@@ -231,7 +228,7 @@ def test_1d_analytical(n_domains: tuple[int, ...]):
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
-    domain = WrapCorrectedHelmholtzDomain(
+    domain = HelmholtzMultiV(
         permittivity=permittivity,
         pixel_size=pixel_size,
         periodic=periodic,

@@ -181,7 +181,6 @@ def test_basic_wrapping():
 
     # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly
     x = domain.allocate(0)
-    buffers = domain.allocate_buffers()
     assert isinstance(x, BlockArray)
     assert x.shape == shape
 
@@ -197,7 +196,7 @@ def test_basic_wrapping():
 
     # Apply the wrapping correction and check if the source is wrapped around
     y = domain.allocate()
-    domain.medium(x, buffers=buffers, out=y)
+    domain.medium(x, out=y)
 
     # Check the incoming and outgoing edge transfers
     # For the left domain, we have one incoming transfer from the right and wrapping correction along axis 0
@@ -263,9 +262,8 @@ def test_wrapped_propagator():
         add(u, y, out=u)
         L1 = domain.allocate()
         B = domain.allocate()
-        buffers = domain.allocate_buffers()
         domain.inverse_propagator(u, out=L1)  # (L+1) y
-        domain.medium(u, buffers=buffers, out=B)  # (1-V) y
+        domain.medium(u, out=B)  # (1-V) y
         subtract(L1, B, out=L1)  # (L+V) y
         x[i] = L1.gather() / domain.scale
 

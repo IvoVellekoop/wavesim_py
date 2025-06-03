@@ -14,7 +14,16 @@ from wavesim.engine import (
     ConstantArray,
     BlockArray,
     as_complex,
-    block_map,
+    edges,
+    matmul,
+    copy,
+    multiply,
+    subtract,
+    add,
+    fft,
+    ifft_normalization,
+    ifft,
+    block_iter,
 )
 from wavesim.utilities import laplace_kernel_1d
 from wavesim.wrapcorrecteddomain import DomainControllerV
@@ -51,78 +60,176 @@ class Helmholtz(Domain):
             periodic=periodic,
         )
         self.shift, v_scat_norm = _center(permittivity)
-        self.domains = np.array(block_shape(permittivity), dtype=object)
-        block_periodic = np.logical_and(np.asarray(self.periodic), np.asarray(self.domains) == 1)
+        self.domains = np.zeros(block_shape(permittivity), dtype=object)
+        periodic = np.asarray(self.periodic)
+        single_block = np.asarray(self.domains.shape) == 1  # dimensions along which there is only one subdomain
+        no_correction = [s == 1 and p for p, s in zip(periodic, self.domains.shape)]
+        boundary_widths = np.full((self.ndim, 2), boundary_width)
+        boundary_widths[no_correction, :] = 0
+
         for idx, block in block_enumerate(permittivity):
             self.domains[idx] = SubDomainV(
-                block, pixel_size, self.shift[idx], v_scat_norm, block_periodic, boundary_width
+                block,
+                pixel_size,
+                self.shift.blocks[idx],
+                v_scat_norm,
+                self.k02,
+                periodic,
+                single_block,
+                boundary_widths,
             )
 
-        self.domain_controller = DomainControllerV(self.domains)
+        self.domain_controller = DomainControllerV(self.domains, periodic, boundary_widths)
+        self.scale = next(self.domains.flat).scale  # take scale factor of first domain (should be same for all domains)
+
+    def medium(self, x: Array, /, *, out: Array):
+        self.domain_controller.medium(x, out=out)
+
+    def propagator(self, x: Array, /, *, out: Array):
+        self.domain_controller.propagator(x, out=out)
+
+    def inverse_propagator(self, x: Array, /, *, out: Array):
+        self.domain_controller.inverse_propagator(x, out=out)
 
 
-class SubDomainV(Domain):
+class SubDomainV:
+    """Sub-domain of the Helmholtz equation with a wrapping correction incorporated in the medium operator."""
+
     def __init__(
-        self, permittivity: Array, pixel_size: float, shift: Array, v_scat_norm: float, periodic, boundary_width: int
+        self,
+        permittivity: Array,
+        pixel_size: float,
+        shift: Array,
+        v_scat_norm: float,
+        k02: float,
+        periodic: np.ndarray,
+        single_block: np.ndarray,
+        boundary_widths,
     ):
-        # DomainControllerV
+        #
+        # per domain data:
+        #   - kernels
+        #   - V_wrap
+        #   - B_scat = 1 - V_scat
         permittivity = as_complex(permittivity)
         factory = permittivity.factory()
         ndim = permittivity.ndim
         shape = permittivity.shape
 
         # parameter validation
-        if boundary_width < 0:
+        if any(boundary_widths.flat) < 0:
             raise ValueError("boundary_width must be non-negative")
         for d in range(ndim):
-            if shape[d] <= 2 * boundary_width:
-                raise ValueError(f"Domain shape {shape} is too small for the given boundary width {boundary_width}")
+            if not single_block[d] or not periodic[d]:  # need correction along this dimension
+                if shape[d] < 2 * np.max(boundary_widths[d]):
+                    raise ValueError(
+                        f"Domain shape {shape} is too small for the given boundary width {boundary_widths[d]}"
+                    )
+                if any(boundary_widths[d]) == 0:
+                    raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
 
         # construct the Laplace kernel for each axis
-        self.kernels = [
-            factory(_laplace_kernel(shape[d], periodic[d], pixel_size)).transpose(0, to=d, ndim=ndim) for d in ndim
-        ]
+        self.kernels = tuple(
+            [
+                factory(_laplace_kernel(shape[d], periodic[d], pixel_size)).transpose(0, to=d, ndim=ndim)
+                for d in range(ndim)
+            ]
+        )
 
         # compute the wrapping correction matrix V_wrap and adjust scale
-        V_wrap = ...
-
-        # scale and shift the kernels and V
+        # for the operator norm of the wrapping correction matrices
+        # also compute the number of corrections applied:
+        # one transfer correction each axis that has more than one block
+        # one wrapping correction for each axis that has more than one block or that is not periodic
+        # todo: check!
+        # note: we assume all boundary widths are the same or zero for all axes
+        correction_count = sum(~single_block) + sum(np.logical_or(~single_block, ~periodic))
+        v_wrap = _make_wrap_matrix(pixel_size, np.max(boundary_widths))
+        v_wrap_norm = 0.0 if v_wrap.size == 0 else np.linalg.norm(v_wrap, ord=2) * correction_count
+        print(v_wrap_norm)
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm)  # scale factor to reduce ||V|| to 0.95
-        self.shift = shift  # shift to reduce ||V||, stored as a BlockArray
+
+        # scale and shift the kernels and V, and compute B_scat
+        # todo: more effect to scale permittivity once and include k02
+        self.shift = shift  # shift to reduce ||V||
         scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift = scale * shift + 1
-        scale(self.k02, permittivity, out=permittivity)  # permittivity = k0² * permittivity
-        scale(
-            -self.scale, permittivity, offset=self.shift, out=permittivity
-        )  # 1-V_scat todo: more effectie to scale permittivity once and include k02
+        scale(k02, permittivity, out=permittivity)  # permittivity = k0² * permittivity
+        scale(-self.scale, permittivity, offset=self.shift, out=permittivity)
         self.B_scat = permittivity
         for d, k in enumerate(self.kernels):
-            scale(self.scale, k, offset=self.shift.value() if d == 0 else 0.0, out=k)
+            scale(self.scale, k, offset=self.shift if d == 0 else 0.0, out=k)
 
         # scale V_wrap and pre-compute the transpose
         self.v_wrap = np.empty((ndim, 2), dtype=object)
         self.v_wrap[:, 0] = factory(self.scale * v_wrap)
         self.v_wrap[:, 1] = self.v_wrap[0, 0].transpose((1, 0))
 
-        # allocate wrap buffers
+        # allocate storage for wrap buffers (will be set by the DomainControllerV)
+        self.edges_out = np.empty((ndim, 2), dtype=object)
+        self.transfer_in = np.empty((ndim, 2), dtype=object)
+        self.transfer_out = np.empty((ndim, 2), dtype=object)
+        self.wrapping_in = np.empty((ndim, 2), dtype=object)
+        self.boundary_widths = boundary_widths
 
-        # compute and store B = 1 - V
-        # per domain data:
-        #   - kernels
-        #   - V_wrap
-        #   - B_scat = 1 - V_scat
+    def medium(self, x: Array, /, *, out: Array):
+        """Applies the operator 1-V_scat.
 
-        # DomainControllerG
-        # Preparation: for each domain:
-        # given ||V_raw|| and shift
-        # construct the Laplace kernel for each axis
-        # compute wrapping correction matrices U (apply scaling when doing so)
-        #
-        # scale kernels and V by the scale factor
-        # compute and store B = 1 - V
+        Note:
+            Does not apply the wrapping correction. When part of a multi-domain,
+            the wrapping correction is applied by the medium() function of the multi-domain object
+            and this function should not be called directly.
+        """
+        # compute edge corrections and copy to neighbors input buffer
+        x_edges = edges(x, widths=self.boundary_widths, empty_as_none=True)
+        for idx, x_, v_wrap_, out_, t_out_ in block_enumerate(x_edges, self.v_wrap, self.edges_out, self.transfer_out):
+            if x_ is not None:
+                matmul(v_wrap_, x_, axis=idx[-2], out=out_)
+                if t_out_ is not None:
+                    copy(out_, out=t_out_)
 
-        # Note that the permittivity needs to be scaled with k0² to get the potential
+        # apply the scattering operator
+        multiply(x, self.B_scat, out=out)
 
-        # Notify the domain controller about the shift and scale so that it can compute the kernels correctly
+        # wait until all other domains have computed their edges
+        yield True  # not complete yet
+
+        # apply the edge corrections
+        o_edges = edges(out, widths=self.boundary_widths, empty_as_none=True)
+        for t_in_, w_in_, out_ in block_iter(self.transfer_in, self.wrapping_in, o_edges):
+            if t_in_ is not None:
+                subtract(out_, t_in_, out=out_)
+            if w_in_ is not None:
+                add(out_, w_in_, out=out_)
+
+        yield False  # done
+
+    def propagator(self, x: Array, /, *, out: Array):
+        """Applies the operator (L+1)^-1 x."""
+        if not x.is_full:
+            copy(x, out=out)
+            x = out
+
+        axes = tuple(range(x.ndim))
+        fft(x, axes=axes, out=out)
+        _helmholtz_kernel(out, *self.kernels, out=out)
+        ifft(out, axes=axes, out=out)
+        yield False  # done
+
+    def inverse_propagator(self, x: Array, out: Array):
+        """Applies the operator (L+1) x .
+
+        This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,
+        and can be used to evaluate the residue of the solution.
+        """
+        if not x.is_full:
+            copy(x, out=out)
+            x = out
+
+        axes = tuple(range(x.ndim))
+        fft(x, axes=axes, out=out)
+        _inverse_helmholtz_kernel(out, *self.kernels, out=out)
+        ifft(out, axes=axes, out=out)
+        yield False  # done
 
 
 def _laplace_kernel(length: int, periodic: bool, pixel_size: float) -> np.ndarray:
@@ -132,10 +239,11 @@ def _laplace_kernel(length: int, periodic: bool, pixel_size: float) -> np.ndarra
     and then with the actual scale that is used for the Helmholtz equation.
     """
     if periodic:
-        kernel_1d = -np.fft.fftfreq(length, d=pixel_size) ** 2
+        kernel_1d = -np.fft.fftfreq(length, d=pixel_size / (2.0 * np.pi)) ** 2
     else:
         kernel_1d = laplace_kernel_1d(pixel_size, length)
         kernel_1d = np.fft.fft(kernel_1d).real
+        kernel_1d[0] = 0.0  # remove numerical error, if any
     return kernel_1d
 
     #
@@ -160,7 +268,6 @@ def _helmholtz_kernel(
     kernel_x: NumpyArray,
     kernel_y: NumpyArray,
     kernel_z: NumpyArray,
-    shift: complex,
     /,
     *,
     out: NumpyArray,
@@ -176,12 +283,12 @@ def _helmholtz_kernel(
     """
     if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
         raise ValueError("Kernel sizes do not match the input array size")
-    _numba_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, shift, out.d)
+    _numba_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
 
 @dispatch
 def _helmholtz_kernel(
-    x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, shift: complex, /, *, out: CupyArray
+    x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray
 ):
     """Applies the operator (L+1)^-1 x.
 
@@ -204,7 +311,6 @@ def _inverse_helmholtz_kernel(
     kernel_x: NumpyArray,
     kernel_y: NumpyArray,
     kernel_z: NumpyArray,
-    shift: complex,
     /,
     *,
     out: NumpyArray,
@@ -225,7 +331,7 @@ def _inverse_helmholtz_kernel(
 
 @dispatch
 def _inverse_helmholtz_kernel(
-    x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, shift: complex, /, *, out: CupyArray
+    x: CupyArray, kernel_x: CupyArray, kernel_y: CupyArray, kernel_z: CupyArray, /, *, out: CupyArray
 ):
     """Applies the operator (L+1) x.
 
@@ -244,7 +350,7 @@ def _inverse_helmholtz_kernel(
 
 @numba.njit
 def _numba_helmholtz_kernel(
-    x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, shift: complex, out: np.ndarray
+    x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, out: np.ndarray
 ):
     """Applies the operator (L+1)^-1 x."""
     out[:] = x / (kernel_x + kernel_y + kernel_z)
@@ -252,7 +358,7 @@ def _numba_helmholtz_kernel(
 
 @numba.njit
 def _numba_inverse_helmholtz_kernel(
-    x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, shift: complex, out: np.ndarray
+    x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, out: np.ndarray
 ):
     """Applies the operator (L+1) x."""
     out[:] = x * (kernel_x + kernel_y + kernel_z)
@@ -291,4 +397,25 @@ def _center(x: Array) -> tuple[Array, float]:
         c, r = block.enclosing_circle()
         shifted_blocks[idx] = ConstantArray(c, dtype=block.dtype, shape=block.shape)
         r_max = max(r_max, r)
-    return BlockArray.new(shifted_blocks), r_max
+    return BlockArray(shifted_blocks), r_max
+
+
+def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:
+    """Make the matrices for the wrapping correction
+
+    Args:
+        pixel_size
+        n_boundary: number of pixels in the boundary
+
+    Returns:
+        wrapping correction matrix of size n_boundary × n_boundary
+    """
+    # construct the kernel
+    kernel_section = laplace_kernel_1d(pixel_size, n_boundary * 6 + 1)
+
+    # construct a non-cyclic convolution matrix that computes the wrapping artifacts only
+    wrap_matrix = np.zeros((n_boundary, n_boundary), dtype=np.float64)
+    for r in range(n_boundary):
+        wrap_matrix[r, :] = kernel_section[n_boundary - r : 2 * n_boundary - r]
+
+    return wrap_matrix

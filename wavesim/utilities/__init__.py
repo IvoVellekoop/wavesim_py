@@ -119,8 +119,8 @@ def laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
     if length == 1:
         return np.zeros((1,))
 
-    x = np.fft.ifftshift(np.arange(-np.floor(length / 2), np.ceil(length / 2), dtype=np.float64)) * np.pi
-    # todo: use np.fft.fftfreq
+    # x = [0, π, 2π .... -2π, -π]
+    x = np.fft.fftfreq(length, 1 / (np.pi * length))
 
     # x_kernel = 2.0 * c / x**2 - 2.0 * s / x**3 + s / x
     # with all s=sin(x)=0

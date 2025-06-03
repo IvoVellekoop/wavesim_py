@@ -392,6 +392,10 @@ def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
 
 
 def _as_ndarray(x):
+    """Convert a BlockArray to a numpy ndarray of objects.
+
+    Also accepts Arrays, which are treated as BlockArrays with one block.
+    """
     if isinstance(x, BlockArray):
         return x.blocks
     elif isinstance(x, Array):

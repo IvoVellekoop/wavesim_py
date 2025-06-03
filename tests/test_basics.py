@@ -78,7 +78,8 @@ def test_laplace_kernel(pixel_size, size):
     kernel = as_complex(NumpyArray(laplace_kernel_1d(pixel_size, size)))
     fft(kernel, axes=(0,), out=kernel)
     correct_kernel = -((2 * np.pi * np.fft.fftfreq(size, pixel_size)) ** 2)
-    assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01)
+    # a small difference is possible because the correct kernel assumes periodic boundaries, so it is not 100% correct for the non-periodic case.
+    assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01, atol=1e-4)
 
 
 @pytest.mark.parametrize("pixel_size", [1.0, 0.25])
@@ -149,7 +150,9 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
             laplace_kernel = (
                 -(k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size**2
             )  # -∇² [negative of laplace kernel]
-            correct_result = (domain.scale * laplace_kernel + domain.shift) * plane_wave  # L+1 =  scale·(-∇²) + 1.
+            correct_result = (
+                domain.scale * laplace_kernel + domain.shift.blocks[0, 0, 0].value
+            ) * plane_wave  # L+1 =  scale·(-∇²) + 1.
             # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
             # the Fourier-space kernel
             assert all_close(result, correct_result, rtol=0.01)
@@ -198,10 +201,10 @@ def test_basic_wrapping():
     # Check the incoming and outgoing edge transfers
     # For the left domain, we have one incoming transfer from the right and wrapping correction along axis 0
     # For the right domain, we have one outgoing transfer to the left and wrapping correction along axis 0
-    left_transfer = domain.domain_controller.transfer_in[0, 0, 0]
-    right_transfer = domain.domain_controller.transfer_in[1, 0, 0]
-    left_wrap = domain.domain_controller.wrapping_in[0, 0, 0]
-    right_wrap = domain.domain_controller.wrapping_in[1, 0, 0]
+    left_transfer = domain.domains[0, 0, 0].transfer_in
+    right_transfer = domain.domains[1, 0, 0].transfer_in
+    left_wrap = domain.domains[0, 0, 0].wrapping_in
+    right_wrap = domain.domains[1, 0, 0].wrapping_in
 
     # along dimensions 1 and 2 there should be no transfer or wrapping
     for d in range(1, 3):
@@ -222,6 +225,10 @@ def test_basic_wrapping():
     assert all_close(left_transfer[0, 1], 0.0)  # transfer to the left from the right domain
     assert all_close(right_wrap[0, 0], 0.0)
     assert all_close(right_wrap[0, 1], 0.0)
+    # the source is on the rhs of the domain, so we expect to see wrapping to the lhs
+    # and not to the rhs
+    assert not all_close(left_wrap[0, 0], 0.0, plot=False)
+    assert all_close(left_wrap[0, 1], 0.0)
 
     # after applying the correction, the first n_boundary elements
     # of the left domain should be non-zero (wrapping correction)

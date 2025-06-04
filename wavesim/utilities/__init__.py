@@ -194,6 +194,6 @@ def create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index, cen
 
     # Calculate refractive index
     inside = (x_range**2 + y_range**2 + z_range**2) < sphere_radius**2
-    n = np.ones(n_size) * bg_index + inside * (sphere_index - bg_index)
+    n = np.full(n_size, bg_index) + inside * (sphere_index - bg_index)
 
     return n, x_range, y_range, z_range

@@ -9,18 +9,19 @@ from wavesim.utilities import normalize
 
 def random_permittivity(shape: shape_like) -> Array:
     np.random.seed(0)  # Set the random seed for reproducibility
-    n = (1.0 + np.random.rand(*shape).astype(np.float32) +
-         0.03j * np.random.rand(*shape).astype(np.float32))  # Random refractive index
+    n = (
+        1.0 + np.random.rand(*shape).astype(np.float32) + 0.03j * np.random.rand(*shape).astype(np.float32)
+    )  # Random refractive index
     n = smooth_n(n, shape)  # Low pass filter to remove sharp edges
     n.real = normalize(n.real, a=1.0, b=2.0)  # Normalize to [1, 2]
     n.imag = normalize(n.imag, a=0.0, b=0.03)  # Normalize to [0, 0.03]
     # make sure that the imaginary part of n² is positive
-    mask = (n ** 2).imag < 0
+    mask = (n**2).imag < 0
     n.imag[mask] *= -1.0
 
     n[0:5, :, :] = 1
     n[-5:, :, :] = 1
-    return n ** 2
+    return n**2
 
 
 def smooth_n(n, shape):
@@ -30,9 +31,9 @@ def smooth_n(n, shape):
     n = ifftn(n_fft * fftshift(w))
     n = np.clip(n.real, a_min=1.0, a_max=None) + 1.0j * np.clip(n.imag, a_min=0.0, a_max=None)
 
-    assert (n ** 2).imag.min() >= 0, 'Imaginary part of n² is negative'
-    assert n.shape == shape, 'n and shape do not match'
-    assert n.dtype == np.complex64, 'n is not complex64'
+    assert (n**2).imag.min() >= 0, "Imaginary part of n² is negative"
+    assert n.shape == shape, "n and shape do not match"
+    assert n.dtype == np.complex64, "n is not complex64"
     return n
 
 
@@ -43,16 +44,23 @@ def window(x):
     cr = cl
     if c0 + cl + cr != x:
         c0 = x - cl - cr
-    return np.concatenate((np.zeros((1, cl), dtype=np.complex64), 
-                           np.ones((1, c0), dtype=np.complex64), 
-                           np.zeros((1, cr), dtype=np.complex64)), axis=1)
+    return np.concatenate(
+        (
+            np.zeros((1, cl), dtype=np.complex64),
+            np.ones((1, c0), dtype=np.complex64),
+            np.zeros((1, cr), dtype=np.complex64),
+        ),
+        axis=1,
+    )
 
 
 def cuboids_permittivity(
-        shape: Sequence[int], # Shape of the simulation domain
-        shapes: Sequence[tuple[Sequence[float], Sequence[float], np.complex64]], # sequence of tuples (centerN, sizeN, material) for each shape
-        background: np.complex64 = np.complex64(1+0j) # background refractive index value
-        ) -> np.ndarray:
+    shape: Sequence[int],  # Shape of the simulation domain
+    shapes: Sequence[
+        tuple[Sequence[float], Sequence[float], np.complex64]
+    ],  # sequence of tuples (centerN, sizeN, material) for each shape
+    background: np.complex64 = np.complex64(1 + 0j),  # background refractive index value
+) -> np.ndarray:
     """
     Create a 3D NumPy array of complex64 with shape dimensions to define the permittivity distribution of the model.
     The whole area is filled with the background refractive index value, and the specified regions are filled with
@@ -84,10 +92,12 @@ def cuboids_permittivity(
 
 
 def box_shape_permittivity(
-        shape: Sequence[int], # Shape of the simulation domain
-        shapes: Sequence[tuple[Sequence[float], Sequence[float], np.complex64]], # sequence of tuples (centerN, sizeN, material) for each shape
-        background: np.complex64 = np.complex64(1+0j) # background refractive index value
-        ) -> np.ndarray:
+    shape: Sequence[int],  # Shape of the simulation domain
+    shapes: Sequence[
+        tuple[Sequence[float], Sequence[float], np.complex64]
+    ],  # sequence of tuples (centerN, sizeN, material) for each shape
+    background: np.complex64 = np.complex64(1 + 0j),  # background refractive index value
+) -> np.ndarray:
     """
     Create a NumPy array of complex64 with shape dimensions to define the permittivity distribution of the model.
     The whole area is filled with the background refractive index value, and the specified regions are filled with
@@ -133,7 +143,7 @@ def box_shape_permittivity(
         filled_mask[slices] = True
 
     # Square the refractive index to get the permittivity
-    model = model ** 2
+    model = model**2
     return model
 
 
@@ -162,6 +172,6 @@ def sphere_permittivity(n_size, pixel_size, sphere_radius, sphere_index, bg_inde
 
     # Calculate refractive index
     inside = (x_range**2 + y_range**2 + z_range**2) < sphere_radius**2
-    n = np.ones(n_size) * bg_index + inside * (sphere_index - bg_index)
+    n = np.full(n_size, bg_index) + inside * (sphere_index - bg_index)
 
     return n, x_range, y_range, z_range

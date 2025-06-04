@@ -114,7 +114,7 @@ def sim_3d_random(filename, sim_size, n_domains, n_boundary=8, full_residuals=Fa
         n = random_refractive_index(n_size)  # Random refractive index
 
         # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
-        n, boundary_array = add_absorbing_boundaries(
+        n, boundary_array, roi = add_absorbing_boundaries(
             (n**2), boundary_widths, strength=1.0
         )  # permittivity is n², but uses the same variable n
 

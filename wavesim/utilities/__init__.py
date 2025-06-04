@@ -1,12 +1,16 @@
+from typing import Sequence
+
 import numpy as np
 from scipy.signal.windows import gaussian
-from wavesim.engine.array import Array, lerp, as_complex
+from wavesim.engine.array import Array, lerp, as_complex, new_like
 from wavesim.engine.functions import pad, edges, boundary_spec
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.index_utils import shape_like
 
 
-def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec, strength: float) -> Array:
+def add_absorbing_boundaries(
+    permittivity: Array, boundary_widths: boundary_spec, strength: float, *, periodic: Sequence[bool] | None = None
+) -> tuple[Array, tuple[slice, ...]]:
     """Pads the permittivity array with absorbing boundaries.
 
     Args:
@@ -15,6 +19,13 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
             This is the largest imaginary part of the curve that is added to the permittivity
         boundary_widths: Width of the absorbing boundaries as an array of shape (ndim, 2) or a
             tuple of tuples (boundary_left, boundary_right), or a scalar to indicate all boundaries have the same width
+        periodic: Boolean for each axis, if True the boundary is periodic and no absorbing boundary is added.
+            This is especially useful when passing an integer value as boundary widths.
+
+    Returns:
+        tuple of
+        - permittivity: The permittivity array with absorbing boundaries added.
+        - roi: A tuple of slices that can be used to extract the original permittivity array from the padded array.
     """
     ndim = permittivity.ndim
     permittivity = as_complex(permittivity)  # ensure permittivity has a complex data type
@@ -28,6 +39,8 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
             raise ValueError(
                 "The number of boundary widths must match the number of dimensions of the permittivity array"
             )
+    if periodic is not None:
+        boundary_widths[np.asarray(periodic), :] = 0  # set periodic boundaries to zero width
 
     # pad the permittivity array (repeating the values at the edges)
     # then add a linear-ramp absorption profile to each of the boundaries
@@ -41,11 +54,11 @@ def add_absorbing_boundaries(permittivity: Array, boundary_widths: boundary_spec
         if width == 0:
             continue
         profile = (np.arange(1, width + 1) - 0.21) / (width + 0.66)  # this gives 1 - weight
-        profile = NumpyArray(profile if side == 1 else np.flip(profile))
+        profile = new_like(permittivity, profile if side == 1 else np.flip(profile))
         profile = profile.transpose(0, to=d, ndim=ndim)  # align array along d axis, broadcast along other axes
         lerp(edge, 1.0j * strength, profile, out=edge)
 
-    return permittivity
+    return permittivity, tuple(slice(bw[0], -bw[1] if bw[1] > 0 else None) for bw in boundary_widths)
 
 
 def construct_source(source_type: str, shape: shape_like) -> np.ndarray:

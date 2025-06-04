@@ -127,7 +127,7 @@ def simulate_advanced(
     boundary_widths[np.array(periodic)] = 0
 
     # permittivity shape adjusted to include the absorbing boundaries
-    permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
+    permittivity, roi = add_absorbing_boundaries(NumpyArray(permittivity), boundary_width, strength=1.0, periodic)
     permittivity = factory(permittivity)
 
     # sources[i][0] is the source data and sources[i][1] is the source position

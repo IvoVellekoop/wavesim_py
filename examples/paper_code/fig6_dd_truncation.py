@@ -64,7 +64,7 @@ else:
     n = random_refractive_index(n_size)  # Random refractive index
 
     # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
-    n, boundary_array = add_absorbing_boundaries(
+    n, boundary_array, roi = add_absorbing_boundaries(
         (n**2), boundary_widths
     )  # permittivity is n², but uses the same variable n
 

@@ -132,7 +132,7 @@ class _HelmholtzDomainV:
                 if any(boundary_widths[d]) == 0:
                     raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
 
-        # construct the Laplace kernel for each axis
+        # construct the Laplace kernel  (-kx², or finite domain representation) for each axis
         self.kernels = tuple(
             [
                 factory(_laplace_kernel(shape[d], periodic[d], pixel_size)).transpose(0, to=d, ndim=ndim)
@@ -156,11 +156,14 @@ class _HelmholtzDomainV:
         # scale and shift the kernels and V, and compute B_scat
         # note that we divide the kernel by the number of voxels, so that we don't need the normalization
         # step in the ifft
-        self.shift = shift  # shift to reduce ||V||
-        scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift = scale * shift + 1
+        self.shift = shift  # this is the optimal shift needed to reduce ||V||  (also known as k0²)
+        scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift -> scale * shift + 1
         scale(-self.scale, permittivity, offset=self.shift, out=permittivity)
         self.B_scat = permittivity
         normalization = permittivity.size  # normalization factor for the ifft
+
+        # Scale the kernel components. The sum of these components equals -scale·(kx²+ky²+kz²)+shift
+        # where shift = scale·k0² + 1.0
         for d, k in enumerate(self.kernels):
             scale(self.scale * normalization, k, offset=self.shift.value * normalization if d == 0 else 0.0, out=k)
 

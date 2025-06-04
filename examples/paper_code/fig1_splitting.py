@@ -65,7 +65,7 @@ l = l_plus1 - I
 
 # Get matrices of A, L, and V for large domain without wraparound artifacts
 boundary_widths = 100
-n, boundary_array = add_absorbing_boundaries((n**2).numpy(), boundary_widths)
+n, boundary_array, crop2roi = add_absorbing_boundaries((n**2).numpy(), boundary_widths)
 assert n.imag.min() >= 0, "Imaginary part of n is negative"
 domain_o = Helmholtz(permittivity=n, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size, debug=True)
 

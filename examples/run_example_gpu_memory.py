@@ -41,7 +41,7 @@ initial_memory = pool.total_bytes() / 1024**3
 initial_free_memory = pool.free_bytes() / 1024**3
 
 permittivity = random_permittivity(n_size)
-permittivity = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
+permittivity, roi = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
 factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)
 

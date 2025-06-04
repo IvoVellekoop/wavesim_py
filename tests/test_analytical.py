@@ -114,7 +114,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     permittivity = random_permittivity(shape)
 
     # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
-    permittivity = add_absorbing_boundaries(permittivity, boundary_width, strength=1.0)
+    permittivity, roi = add_absorbing_boundaries(permittivity, boundary_width, strength=1.0)
 
     # construct a simulation
     domain = Helmholtz(

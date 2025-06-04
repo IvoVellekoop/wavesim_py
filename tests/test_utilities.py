@@ -87,7 +87,7 @@ def test_pad():
 )
 def test_add_absorbing_boundaries(boundary_widths, strength):
     permittivity = NumpyArray(np.ones((4, 4, 4)))
-    result = add_absorbing_boundaries(permittivity, boundary_widths, strength)
+    result, roi = add_absorbing_boundaries(permittivity, boundary_widths, strength)
     if isinstance(boundary_widths, int):
         boundary_widths = ((boundary_widths, boundary_widths),) * 3
     assert result.shape == tuple(permittivity.shape + np.sum(boundary_widths, axis=1))

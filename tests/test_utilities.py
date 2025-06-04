@@ -79,7 +79,7 @@ def test_pad():
 
 
 @pytest.mark.parametrize(
-    " boundary_widths, strength",
+    " edge_widths, strength",
     [
         (5, 0.5),
         (((3, 2), (2, 1), (1, 6)), 0.5),
@@ -98,24 +98,29 @@ def test_add_absorbing_boundaries(boundary_widths, strength):
 
 @pytest.mark.parametrize("shape", [None, (1, 1, 1), (3, 4, 5)])
 def test_construct_source_point(shape):
-    source = construct_source('point', shape)
+    source = construct_source("point", shape)
     assert source.shape == (1, 1, 1)
     assert np.all(source == 1.0)
 
 
-@pytest.mark.parametrize("shape", [(1, 4, 5),  # 2D source in YZ plane
-                                   (3, 1, 5),  # 2D source in XZ plane
-                                   (3, 4, 1),  # 2D source in XY plane
-                                   (3, 1, 1),  # 1D source in X direction
-                                   (1, 4, 1),  # 1D source in Y direction
-                                   (1, 1, 5)]) # 1D source in Z direction
-@pytest.mark.parametrize("source_type", ['plane_wave', 'gaussian_beam'])
+@pytest.mark.parametrize(
+    "shape",
+    [
+        (1, 4, 5),  # 2D source in YZ plane
+        (3, 1, 5),  # 2D source in XZ plane
+        (3, 4, 1),  # 2D source in XY plane
+        (3, 1, 1),  # 1D source in X direction
+        (1, 4, 1),  # 1D source in Y direction
+        (1, 1, 5),
+    ],
+)  # 1D source in Z direction
+@pytest.mark.parametrize("source_type", ["plane_wave", "gaussian_beam"])
 def test_construct_source(source_type, shape):
     source = construct_source(source_type, shape)
     assert source.shape == shape
-    if source_type == 'plane_wave':
+    if source_type == "plane_wave":
         assert np.all(source == 1.0)
-    elif source_type == 'gaussian_beam':
+    elif source_type == "gaussian_beam":
         # Check that the center is maximum and the edges are minimum
         center = tuple(s // 2 for s in shape)
         assert np.all(source[center] == source.max())
@@ -129,7 +134,7 @@ def test_construct_source(source_type, shape):
         assert np.all(source[-1, 0, -1] == source.min())
 
 
-@pytest.mark.parametrize("source_type", ['plane_wave', 'gaussian_beam'])
+@pytest.mark.parametrize("source_type", ["plane_wave", "gaussian_beam"])
 @pytest.mark.parametrize("shape", [(1, 1, 1), (3, 4, 5)])
 def test_construct_source_invalid_shape(source_type, shape):
     with pytest.raises(IndexError):
@@ -139,4 +144,4 @@ def test_construct_source_invalid_shape(source_type, shape):
 def test_construct_source_invalid_type():
     shape = (1, 4, 5)
     with pytest.raises(ValueError):
-        construct_source('invalid_source_type', shape)
+        construct_source("invalid_source_type", shape)

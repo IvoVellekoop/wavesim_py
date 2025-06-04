@@ -1,8 +1,7 @@
-from typing import Callable, Sequence
+from typing import Sequence
 
 import numpy as np
 
-from wavesim.domain import Domain
 from wavesim.engine import (
     Array,
     empty_like,
@@ -12,22 +11,20 @@ from wavesim.engine import (
 )
 
 
-class DomainControllerV:
+class DomainController:
     """Domain controller that implements multi-domain correction through the medium operator."""
 
-    def __init__(
-        self, domains, periodic: Sequence[bool], boundary_widths: np.ndarray, block_boundaries: list[list[int]]
-    ):
+    def __init__(self, domains, periodic: Sequence[bool], edge_widths: np.ndarray, block_boundaries: list[list[int]]):
         """
 
         Args:
             periodic:
-            boundary_widths:
+            edge_widths:
         """
         self.domains = domains
         self.periodic = np.asarray(periodic)
         self.ndim = len(self.domains[0].shape)
-        self.boundary_widths = boundary_widths
+        self.edge_widths = edge_widths
         self.block_boundaries = block_boundaries
 
         # Allocate memory for incoming and outgoing edge corrections.
@@ -43,7 +40,7 @@ class DomainControllerV:
         # * zip(edges_out, transfer_out) gives the correct combinations for transfer
         #
         for idx, block in block_enumerate(self.domains):
-            edge_templates = edges(block.B_scat, widths=self.boundary_widths, empty_as_none=True)
+            edge_templates = edges(block.B_scat, widths=self.edge_widths, empty_as_none=True)
             for (d, side), template in np.ndenumerate(edge_templates):
                 if template is None:
                     continue  # no edge corrections needed since boundary_width is zero
@@ -65,11 +62,11 @@ class DomainControllerV:
                 neighbor = self.domains[tuple(neighbor_idx)]
                 neighbor.transfer_out[d, 1 - side] = block.transfer_in[d, side]
 
-    def medium(self, x: Array, out: Array):
+    def medium(self, x: Array, out: BlockArray):
         """Apply the medium operator, allow for multi-domain correction."""
         self._apply_all_domains("medium", x, out)
 
-    def propagator(self, x: Array, out: Array):
+    def propagator(self, x: Array, out: BlockArray):
         """Apply the propagator, allow for multi-domain correction."""
         self._apply_all_domains("propagator", x, out)
 

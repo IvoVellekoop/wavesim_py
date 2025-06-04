@@ -113,7 +113,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     # construct a random permittivity n²
     permittivity = random_permittivity(shape)
 
-    # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
+    # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
     permittivity = add_absorbing_boundaries(permittivity, boundary_width, strength=1.0)
 
     # construct a simulation

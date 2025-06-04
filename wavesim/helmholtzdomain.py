@@ -1,6 +1,7 @@
 import numpy as np
 import numba
 import cupy
+from numpy._typing import NDArray
 
 from wavesim.domain import Domain
 from wavesim.engine import (
@@ -22,11 +23,10 @@ from wavesim.engine import (
     add,
     fft,
     ifft_normalization,
-    ifft,
     block_iter,
 )
 from wavesim.utilities import laplace_kernel_1d
-from wavesim.wrapcorrecteddomain import DomainControllerV
+from wavesim.wrapcorrecteddomain import DomainController
 
 
 # array has methods:
@@ -70,7 +70,7 @@ class Helmholtz(Domain):
         boundary_widths[no_correction, :] = 0
 
         for idx, block in block_enumerate(permittivity):
-            self.domains[idx] = SubDomainV(
+            self.domains[idx] = _HelmholtzDomainV(
                 block,
                 pixel_size,
                 self.shift.blocks[idx],
@@ -84,7 +84,7 @@ class Helmholtz(Domain):
             block_boundaries = permittivity.boundaries
         else:
             block_boundaries = [] * self.ndim
-        self.domain_controller = DomainControllerV(self.domains, periodic, boundary_widths, block_boundaries)
+        self.domain_controller = DomainController(self.domains, periodic, boundary_widths, block_boundaries)
         self.scale = next(self.domains.flat).scale  # take scale factor of first domain (should be same for all domains)
 
     def medium(self, x: Array, /, *, out: Array):
@@ -97,8 +97,8 @@ class Helmholtz(Domain):
         self.domain_controller.inverse_propagator(x, out=out)
 
 
-class SubDomainV:
-    """Sub-domain of the Helmholtz equation with a wrapping correction incorporated in the medium operator."""
+class _HelmholtzDomainV:
+    """Subdomain of the Helmholtz equation with a wrapping correction incorporated in the medium operator."""
 
     def __init__(
         self,
@@ -106,7 +106,7 @@ class SubDomainV:
         pixel_size: float,
         shift: Array,
         v_scat_norm: float,
-        periodic: np.ndarray,
+        periodic: NDArray[bool],
         single_block: np.ndarray,
         boundary_widths,
     ):
@@ -169,7 +169,7 @@ class SubDomainV:
         self.v_wrap[:, 0] = factory(self.scale * v_wrap)
         self.v_wrap[:, 1] = self.v_wrap[0, 0].transpose((1, 0))
 
-        # allocate storage for wrap buffers (will be set by the DomainControllerV)
+        # allocate storage for wrap buffers (will be set by the DomainController)
         self.edges_out = np.empty((ndim, 2), dtype=object)
         self.transfer_in = np.empty((ndim, 2), dtype=object)
         self.transfer_out = np.empty((ndim, 2), dtype=object)
@@ -238,7 +238,7 @@ class SubDomainV:
 
 
 def _laplace_kernel(length: int, periodic: bool, pixel_size: float) -> np.ndarray:
-    """This function is called by the DomainControllerV to compute the Fourier-space Laplace kernel for each block.
+    """This function is called by the DomainController to compute the Fourier-space Laplace kernel for each block.
 
     It is called twice, first with scale = 1.0 to compute the kernel for computing the norm of V_wrap,
     and then with the actual scale that is used for the Helmholtz equation.
@@ -250,21 +250,6 @@ def _laplace_kernel(length: int, periodic: bool, pixel_size: float) -> np.ndarra
         kernel_1d = np.fft.fft(kernel_1d).real
         kernel_1d[0] = 0.0  # remove numerical error, if any
     return kernel_1d
-
-    #
-    # # Construct the propagator kernels
-    # # Due to the way we construct it, there may be a small offset at k=0
-    # # which we need to remove.
-    # # This same offset needs to be removed from V_wrap, so that the wrapping correction is correct.
-    # self.kernels = np.empty((*n_subdomains, self.ndim), dtype=object)
-    # for template, shift, v_wrap_, kernels_ in block_iter(permittivity, self.shift, self.v_wrap, self.kernels):
-    #     for d in range(self.ndim):
-    #         kernel_1d = self.scale * kernel_1d
-    #         if d == 0:
-    #             kernel_1d = kernel_1d + shift.value
-    #         kernels_[d] = new_like(template, kernel_1d).transpose(0, to=d, ndim=self.ndim)
-    #
-    #
 
 
 @dispatch
@@ -330,9 +315,8 @@ def _inverse_helmholtz_kernel(
     """
     if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
         raise ValueError("Kernel sizes do not match the input array size")
-    normalization = (
-        1.0 / x.size**2
-    )  # normalization factor (we included the factor in the kernel, but now need to undo it)
+    # compute the normalization factor (we, it was included in the kernel, but now we use 1/kernel)
+    normalization = 1.0 / x.size**2
     _numba_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, normalization, out.d)
 
 
@@ -351,9 +335,8 @@ def _inverse_helmholtz_kernel(
     """
     if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
         raise ValueError("Kernel sizes do not match the input array size")
-    normalization = (
-        1.0 / x.size**2
-    )  # normalization factor (we included the factor in the kernel, but now need to undo it)
+    # compute the normalization factor (we, it was included in the kernel, but now we use 1/kernel)
+    normalization = 1.0 / x.size**2
     _cupy_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, normalization, out.d)
 
 
@@ -388,7 +371,7 @@ _cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
 )
 
 
-def _center(x: Array) -> tuple[Array, float]:
+def _center(x: Array) -> tuple[BlockArray, float]:
     """Computes the shift to minimize the norm of x
 
     Returns an Array that represents the shift, and the norm of the shifted

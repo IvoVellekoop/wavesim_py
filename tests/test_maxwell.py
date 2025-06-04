@@ -44,8 +44,7 @@ def test_maxwell_mie(n_domains):
     periodic = (False, False, False)
     pixel_size = wavelength / 5  # Pixel size in wavelength units
     boundary_wavelengths = 5  # Boundary width in wavelengths
-    boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # width of the boundary in pixels
-
+    threshold = 1e-6  # 1e-16
     n_size = (60, 40, 30)
     sphere_radius = 1
     sphere_index = 1.2
@@ -53,6 +52,7 @@ def test_maxwell_mie(n_domains):
     factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 
     # generate a refractive index map
+    boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # width of the boundary in pixels
     refractive_index, x_r, y_r, z_r = create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index)
     permittivity = factory(refractive_index**2, dtype=np.complex64)
     permittivity, roi = add_absorbing_boundaries(permittivity, boundary_width, strength=1.0, periodic=periodic)
@@ -82,7 +82,6 @@ def test_maxwell_mie(n_domains):
         wavelength=wavelength,
     )
 
-    threshold = 1e-16
     u_sphere = preconditioned_richardson(domain, source, threshold=threshold)[0]
     u_sphere = u_sphere[:, *roi]
 

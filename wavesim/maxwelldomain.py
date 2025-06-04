@@ -86,7 +86,7 @@ class Maxwell(Domain):
             copy(x, out=out)
             x = out
 
-        axes = tuple(range(self.ndim))
+        axes = tuple(range(1, self.ndim + 1))
         fft(x, axes=axes, out=out)
         maxwell_kernel(x, *self.kernels, self.shift, out=out)
         ifft(out, axes=axes, out=out)
@@ -96,7 +96,7 @@ class Maxwell(Domain):
             copy(x, out=out)
             x = out
 
-        axes = tuple(range(self.ndim))
+        axes = tuple(range(1, self.ndim + 1))
         fft(x, axes=axes, out=out)
         inverse_maxwell_kernel(x, *self.kernels, self.shift, out=out)
         ifft(out, axes=axes, out=out)

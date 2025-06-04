@@ -79,7 +79,7 @@ def test_pad():
 
 
 @pytest.mark.parametrize(
-    " edge_widths, strength",
+    "boundary_widths, strength",
     [
         (5, 0.5),
         (((3, 2), (2, 1), (1, 6)), 0.5),

@@ -7,6 +7,7 @@ from scipy.io import loadmat
 from scipy.signal.windows import gaussian, tukey
 
 from wavesim.engine import Array, BlockArray, CupyArray, NumpyArray, SparseArray, slices_to_pos
+from wavesim.engine.index_utils import roi_start
 from wavesim.utilities import add_absorbing_boundaries, create_sphere
 from wavesim.maxwelldomain import Maxwell
 from wavesim.iteration import preconditioned_richardson
@@ -69,9 +70,7 @@ def test_maxwell_mie(n_domains):
     source_amplitude = factory(prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * src0 * src1, dtype=np.complex64)
 
     # x-polarization, located at z=0
-    source = SparseArray(
-        source_amplitude, at=(0, roi[0].start, roi[1].start, roi[2].start), shape=(3, *permittivity.shape)
-    )
+    source = SparseArray(source_amplitude, at=(0, *roi_start(roi)), shape=(3, *permittivity.shape))
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
@@ -165,7 +164,7 @@ def test_maxwell_2d(n_domains):
     # todo: that this is not a correct source since the polarization is not perpendicular to the propagation direction!
     source = SparseArray(
         source_amplitude,
-        at=(1, roi[0].start, roi[1].start, roi[2].start),
+        at=(1, *roi_start(roi)),
         shape=(3, *permittivity.shape),
         dtype=np.complex64,
     )

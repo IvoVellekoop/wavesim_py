@@ -66,13 +66,14 @@ def construct_source(source_type: str, shape: shape_like) -> np.ndarray:
 
     Args:
         source_type: type of source ('point', 'plane_wave', 'gaussian_beam')
-        shape: shape of the source (3D array)
+        shape: shape of the source (3D array). Ignored for point
     Returns:
         data: source values (3D array of complex numbers with shape=shape)
     """
 
     if source_type == "point":
         data = np.ones((1, 1, 1))
+        shape = (1, 1, 1)  # point source is always a single point
     elif source_type == "plane_wave" or source_type == "gaussian_beam":
         # Check that the shape is 3D and has one or two dimensions > 1 and one dimension == 1
         if len(shape) != 3 or (shape.count(1) != 1 and shape.count(1) != 2):

@@ -151,8 +151,8 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
         (2, 1, 1),
     ],
 )
-@pytest.mark.parametrize("useGpu", [False, True])  # False for CPU, True for GPU acceleration
-def test_1d_analytical(n_domains: tuple[int, ...], useGpu):
+@pytest.mark.parametrize("use_gpu", [False, True])  # False for CPU, True for GPU acceleration
+def test_1d_analytical(n_domains: tuple[int, ...], use_gpu):
     """Test for 1D free-space propagation. Compare with analytic solution"""
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (um)
@@ -178,7 +178,7 @@ def test_1d_analytical(n_domains: tuple[int, ...], useGpu):
         pixel_size=pixel_size,
         boundary_wavelengths=boundary_wavelengths,
         periodic=periodic,
-        useGpu=useGpu,
+        use_gpu=use_gpu,
         n_domains=n_domains,
     )[0]
 

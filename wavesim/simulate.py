@@ -5,6 +5,7 @@ from .engine import BlockArray, CupyArray, NumpyArray, SparseArray, slices_to_po
 from .engine.index_utils import roi_start
 from .utilities import add_absorbing_boundaries, construct_source
 from .helmholtzdomain import Helmholtz
+from .maxwelldomain import Maxwell
 from .iteration import preconditioned_richardson
 
 
@@ -92,7 +93,9 @@ def simulate_advanced(
         permittivity: np.ndarray, the permittivity grid. Must be a 3D array of complex numbers.
         sources: list of sources. Each source is a tuple of (array of complex numbers containing source values, position).
             array of complex numbers: the source data. Must be a 3D array of complex numbers, and smaller than or equal to permittivity.shape.
-            position: a tuple of 3 integers, the position of the source in pixels.
+            position: a tuple of 3 or 4 integers, the position of the source in pixels. 
+                3 integers for solving the Helmholtz equation (scalar).
+                4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector).
         wavelength: float, wavelength in um.
         pixel_size: float, pixel size in um (the same for x, y, and z dimensions). Pixel size must be < wavelength/2, but we recommend using a pixel size of wavelength/4.
         boundary_wavelengths: int, the boundary width in number of wavelengths. Default is 4.
@@ -126,17 +129,31 @@ def simulate_advanced(
     # permittivity shape adjusted to include the absorbing boundaries
     permittivity, roi = add_absorbing_boundaries(factory(permittivity), boundary_width, strength=1.0, periodic=periodic)
 
-    # sources[i][0] is the source data and sources[i][1] is the source position
     # Create a SparseArray for the sources
-    top_left = np.asarray([s.start for s in roi])
+    top_left = [s.start for s in roi]
+    shape = permittivity.shape
+
+    # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
+    if any(len(s[1])==4 for s in sources):  # sources[i][0] is the source data and sources[i][1] is the source position
+        vectorial = True  # Solve time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials
+        # Add polarization dimension to the following variables 
+        roi = (slice(None),) + roi
+        top_left = [0] + top_left
+        shape = (3,) + shape
+    else:
+        vectorial = False  # Solve the Helmholtz equation
     data = [factory(s[0], dtype=permittivity.dtype) for s in sources]
-    positions = [np.asarray(s[1]) + top_left for s in sources]
-    source = SparseArray(data, at=positions, shape=permittivity.shape)
+    positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
+    source = SparseArray(data, at=positions, shape=shape)
 
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
 
-    domain = Helmholtz(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
+    if vectorial:
+        domain = Maxwell
+    else:
+        domain = Helmholtz
+    domain = domain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
 
     u, iterations, residual_norm = preconditioned_richardson(
         domain,

@@ -71,7 +71,10 @@ def test_permittivity_type(permittivity_type: str):
 
 
 valid_source_types = ['point', 'plane_wave', 'gaussian_beam']  
-valid_source_positions = [[0, 0, 0], [4, 5, 6]]
+valid_source_positions = [[0, 0, 0], [4, 5, 6],
+                          [0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0],
+                          [0, 4, 5, 6], [1, 4, 5, 6], [2, 4, 5, 6]
+                         ]
 valid_source_shapes = [(3, 4, 1),  # 2D source in XY plane
                        (1, 4, 5),  # 2D source in YZ plane
                        (3, 1, 5),  # 2D source in XZ plane

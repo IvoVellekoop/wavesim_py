@@ -42,7 +42,7 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
                  )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
-    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u"])
+    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u_1d"])
 
     # Compute relative error with respect to the reference solution
     re = relative_error(u, u_ref)

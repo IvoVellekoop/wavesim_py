@@ -40,7 +40,7 @@ print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim
 print(f"(Residual norm {residual_norm:.2e})")
 
 # load dictionary of results from matlab wavesim/anysim for comparison and validation
-u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u"])
+u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u_1d"])
 
 # Compute relative error with respect to the reference solution
 re = relative_error(u, u_ref)

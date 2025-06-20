@@ -10,8 +10,8 @@ from time import time
 
 import sys
 sys.path.append(".")
-from wavesim.utilities import create_medium, construct_source
-from wavesim.simulate import simulate_advanced
+from wavesim.utilities import create_medium, create_source
+from wavesim.simulate import simulate
 from __init__ import plot_computed
 
 #indicative materials. Optical refractive index at 1um (unless otherwise specified)
@@ -70,8 +70,8 @@ permittivity = create_medium.cuboids_permittivity(n_size, orthogonal_shapes) # I
 
 # Sources term. A list of different sample sources at different locations is prepared. One or more can be combined in the simulation.
 sourceList =[]
-point_source = construct_source('point', (1, 1, 1))  # Point source
-gaussian_source = construct_source('gaussian_beam', (n_size[0], 1, n_size[2]))  # Gaussian beam in XZ plane at Y start
+point_source = create_source.point_source()  # construct_source('point', (1, 1, 1))  # Point source
+gaussian_source = create_source.gaussian_beam(shape=(n_size[0], 1, n_size[2]), alpha=3)  #construct_source('gaussian_beam', (n_size[0], 1, n_size[2]))  # Gaussian beam in XZ plane at Y start
 
 # append the sources you want to use in the simulation
 #sourceList.append( (point_source, np.asarray(permittivity.shape) // 2 ) ) # Point source in the center of the domain
@@ -81,15 +81,16 @@ sourceList.append( (gaussian_source, [0,0,0] ) ) # Gaussian beam in XZ plane at 
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u, iterations, residual_norm = simulate_advanced(permittivity=permittivity,
-                                        sources=sourceList,
-                                        wavelength=wavelength,
-                                        pixel_size=pixel_size,
-                                        periodic=periodic,
-                                        boundary_wavelengths=boundary_wavelengths,
-                                        n_domains=None,
-                                        callback=simulation_callback,
-                                        )
+u, iterations, residual_norm = simulate(
+    permittivity=permittivity, 
+    sources=sourceList, 
+    wavelength=wavelength, 
+    pixel_size=pixel_size, 
+    periodic=periodic, 
+    boundary_wavelengths=boundary_wavelengths, 
+    n_domains=None, 
+    callback=simulation_callback
+)
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")

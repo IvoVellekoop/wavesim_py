@@ -6,6 +6,7 @@ from matplotlib import pyplot as plt
 from wavesim.engine import Array, scale, norm_squared, copy, add, SparseArray
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import add_absorbing_boundaries
+from wavesim.utilities.create_source import point_source
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
 from wavesim.simulate import simulate
 from tests import domain_operator, analytical_solution, relative_error
@@ -168,12 +169,13 @@ def test_1d_analytical(n_domains: tuple[int, ...], use_gpu):
     )  # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
     permittivity = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index squared) of 1
 
+    source_values = point_source()
     source_position = np.asarray(n_size) // 2  # source position (in pixels), center of the domain
 
     # Run the wavesim iteration and get the computed field
     u = simulate(
         permittivity=permittivity,
-        sources=[("point", source_position, None)],
+        sources=[ (source_values, source_position) ], 
         wavelength=wavelength,
         pixel_size=pixel_size,
         boundary_wavelengths=boundary_wavelengths,

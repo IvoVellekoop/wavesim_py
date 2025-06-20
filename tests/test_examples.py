@@ -4,7 +4,8 @@ import numpy as np
 from scipy.io import loadmat
 from PIL.Image import fromarray, open, Resampling
 
-from wavesim.simulate import simulate, simulate_advanced
+from wavesim.utilities.create_source import point_source
+from wavesim.simulate import simulate
 from tests import relative_error
 from . import all_close
 
@@ -31,15 +32,19 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
     refractive_index = np.ones(n_size, dtype=np.complex64)  # background refractive index of 1
     refractive_index[99:130] = 1.5  # glass plate with refractive index of 1.5 in the defined region
 
+    source_values = point_source()
+    source_position = [0, 0, 0]  # source position (in pixels), (starting) edge of the domain
+
     # Run the wavesim iteration and get the computed field
-    u = simulate(permittivity=refractive_index**2, 
-                 sources=[ ('point', [0, 0, 0], None) ],  
-                 wavelength=wavelength, 
-                 pixel_size=pixel_size, 
-                 boundary_wavelengths=boundary_wavelengths, 
-                 periodic=periodic, 
-                 n_domains=n_domains
-                 )[0]
+    u = simulate(
+        permittivity=refractive_index**2, 
+        sources=[ (source_values, source_position) ], 
+        wavelength=wavelength, 
+        pixel_size=pixel_size, 
+        boundary_wavelengths=boundary_wavelengths, 
+        periodic=periodic, 
+        n_domains=n_domains
+    )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
     u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u_1d"])
@@ -83,17 +88,19 @@ def test_2d_low_contrast(n_domains):
     permittivity = np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None] ** 2  # permittivity of the domain
 
     # Source term
-    source = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
+    source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
+    source_position = [0, 0, 0]
 
     # Run the wavesim iteration and get the computed field
-    u = simulate_advanced(permittivity=permittivity, 
-                          sources=[ (source, [0, 0, 0]) ], 
-                          wavelength=wavelength, 
-                          pixel_size=pixel_size, 
-                          boundary_wavelengths=boundary_wavelengths, 
-                          periodic=periodic, 
-                          n_domains=n_domains
-                          )[0]
+    u = simulate(
+        permittivity=permittivity, 
+        sources=[ (source_values, source_position) ], 
+        wavelength=wavelength, 
+        pixel_size=pixel_size, 
+        boundary_wavelengths=boundary_wavelengths, 
+        periodic=periodic, 
+        n_domains=n_domains
+    )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
     u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u2d_lc"])
@@ -136,18 +143,20 @@ def test_2d_high_contrast(n_domains):
     permittivity = permittivity[..., None] ** 2  # Add a dimension to make the array 3D and square it to get permittivity
 
     # Source term
-    source = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
+    source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
+    source_position = [0, 0, 0]
 
     # Run the wavesim iteration and get the computed field
-    u = simulate_advanced(permittivity=permittivity, 
-                          sources=[ (source, [0, 0, 0]) ], 
-                          wavelength=wavelength, 
-                          pixel_size=pixel_size, 
-                          boundary_wavelengths=boundary_wavelengths, 
-                          periodic=periodic, 
-                          n_domains=n_domains, 
-                          max_iterations=int(1.0e5)
-                          )[0]
+    u = simulate(
+        permittivity=permittivity, 
+        sources=[ (source_values, source_position) ], 
+        wavelength=wavelength, 
+        pixel_size=pixel_size, 
+        boundary_wavelengths=boundary_wavelengths, 
+        periodic=periodic, 
+        n_domains=n_domains, 
+        max_iterations=int(1.0e5)
+    )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
     u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u2d_hc"])
@@ -190,17 +199,19 @@ def test_3d_disordered(n_domains):
     permittivity = np.ascontiguousarray(loadmat("examples/matlab_results.mat")["n3d_disordered"]) ** 2
 
     # Source term
+    source_values = point_source()
     source_position = np.asarray(permittivity.shape) // 2 - 1  # Source position (in pixels), center of the domain
 
     # Run the wavesim iteration and get the computed field
-    u = simulate(permittivity=permittivity, 
-                 sources=[ ('point', source_position, None) ],  # For point source, shape is not needed
-                 wavelength=wavelength, 
-                 pixel_size=pixel_size, 
-                 boundary_wavelengths=boundary_wavelengths, 
-                 periodic=periodic, 
-                 n_domains=n_domains
-                 )[0]
+    u = simulate(
+        permittivity=permittivity, 
+        sources=[ (source_values, source_position) ], 
+        wavelength=wavelength, 
+        pixel_size=pixel_size, 
+        boundary_wavelengths=boundary_wavelengths, 
+        periodic=periodic, 
+        n_domains=n_domains
+    )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
     u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u3d_disordered"])

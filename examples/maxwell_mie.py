@@ -12,7 +12,7 @@ from scipy.signal.windows import tukey
 
 import sys
 sys.path.append(".")
-from wavesim.simulate import simulate_advanced
+from wavesim.simulate import simulate
 from wavesim.utilities import create_sphere
 from tests import relative_error
 from __init__ import plot_computed_and_reference
@@ -39,13 +39,14 @@ prefactor = 2 * k / (1.0j * pixel_size)
 # (filter edges to reduce diffraction and the source extends into the absorbing boundaries)
 src0 = tukey(n_size[0], 0.5).reshape((1, -1, 1, 1))
 src1 = tukey(n_size[1], 0.5).reshape((1, 1, -1, 1))
-source = (prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * src0 * src1).astype(np.complex64)
+source_values = (prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * src0 * src1).astype(np.complex64)
+source_position = [1, 0, 0, 0]  # 1 for y-polarization
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u_sphere, iterations, residual_norm = simulate_advanced(
+u_sphere, iterations, residual_norm = simulate(
     permittivity=permittivity,
-    sources=[ (source, [1, 0, 0, 0]) ],  # 1 for y-polarization
+    sources=[ (source_values, source_position) ], 
     wavelength=wavelength,
     pixel_size=pixel_size,
     boundary_wavelengths=boundary_wavelengths,
@@ -59,9 +60,9 @@ print(f"(Residual norm {residual_norm:.2e})")
 permittivity_bg = np.full(n_size, bg_epsilon, dtype=np.complex64)
 
 start = time()
-u_bg, iterations, residual_norm = simulate_advanced(
+u_bg, iterations, residual_norm = simulate(
     permittivity=permittivity_bg,
-    sources=[ (source, [1, 0, 0, 0]) ],  # 1 for y-polarization
+    sources=[ (source_values, source_position) ], 
     wavelength=wavelength,
     pixel_size=pixel_size,
     boundary_wavelengths=boundary_wavelengths,

@@ -6,8 +6,9 @@ import numpy as np
 from scipy.io import loadmat
 from scipy.signal.windows import gaussian, tukey
 
-from wavesim.simulate import simulate_advanced
 from wavesim.utilities import create_sphere
+from wavesim.utilities.create_source import gaussian_beam
+from wavesim.simulate import simulate
 from wavesim.maxwelldomain import Maxwell
 from . import relative_error_check
 
@@ -39,11 +40,12 @@ def test_maxwell_mie():
     # (filter edges to reduce diffraction and the source extends into the absorbing boundaries)
     src0 = tukey(n_size[0], 0.5).reshape((1, -1, 1, 1))
     src1 = tukey(n_size[1], 0.5).reshape((1, 1, -1, 1))
-    source = (prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * src0 * src1).astype(np.complex64)
+    source_values = (prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * src0 * src1).astype(np.complex64)
+    source_position = [1, 0, 0, 0]  # 1 for y-polarization
 
-    u_sphere = simulate_advanced(
+    u_sphere = simulate(
         permittivity=permittivity,
-        sources=[ (source, [1, 0, 0, 0]) ],  # 1 for y-polarization
+        sources=[ (source_values, source_position) ], 
         wavelength=wavelength,
         pixel_size=pixel_size,
         boundary_wavelengths=boundary_wavelengths,
@@ -53,9 +55,9 @@ def test_maxwell_mie():
     # Run similar simulation, but without the medium (to get the background field)
     permittivity_bg = np.full(n_size, bg_epsilon, dtype=np.complex64)
 
-    u_bg = simulate_advanced(
+    u_bg = simulate(
         permittivity=permittivity_bg,
-        sources=[ (source, [1, 0, 0, 0]) ],  # 1 for y-polarization
+        sources=[ (source_values, source_position) ], 
         wavelength=wavelength,
         pixel_size=pixel_size,
         boundary_wavelengths=boundary_wavelengths,
@@ -105,23 +107,18 @@ def test_maxwell_2d(use_gpu):
     permittivity[n_size[0] // 2 :, ...] = epsilon2  # medium 2
 
     # Source term
-    # define plane wave source with Gaussian intensity profile with incident angle theta
-    m = n_size[1] // 2  # number of points in the Gaussian window
-    alpha = 3  # Width factor in MATLAB gausswin
-    # gausswin(m, alpha) from MATLAB gives the same output as gaussian(m, std) from scipy.signal.windows
-    std = (m - 1) / (2 * alpha)  # Standard deviation, sigma
+    # Create a plane wave source with Gaussian intensity profile with incident angle theta
+    source_values = gaussian_beam(
+        shape=(1, n_size[1]//2, 1), 
+        theta=np.pi / 4, 
+        wavelength=wavelength, 
+        pixel_size=pixel_size
+    )[None, ...]  # Add an axis for polarization
+    source_position = [2, 0, 0, 0]  # 2 for z-polarization
 
-    theta = np.pi / 4  # angle of plane wave
-    kx = 2 * np.pi / wavelength * np.sin(theta)
-    x = np.arange(1, n_size[1] + 1) * pixel_size
-
-    source = np.concatenate(
-        (gaussian(m, std) * np.exp(1j * kx * x[:m]), np.zeros(m)), dtype=np.complex64
-    ).reshape(1, 1, -1, 1)
-
-    u = simulate_advanced(
+    u = simulate(
         permittivity=permittivity,
-        sources=[ (source, [2, 0, 0, 0]) ],  # 2 for z-polarization
+        sources=[ (source_values, source_position) ],
         wavelength=wavelength,
         pixel_size=pixel_size,
         boundary_wavelengths=boundary_wavelengths,

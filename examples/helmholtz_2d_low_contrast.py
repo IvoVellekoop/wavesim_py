@@ -13,7 +13,7 @@ from PIL.Image import fromarray, open, Resampling
 
 import sys
 sys.path.append(".")
-from wavesim.simulate import simulate_advanced
+from wavesim.simulate import simulate
 from tests import all_close, relative_error
 from __init__ import plot_computed_and_reference
 
@@ -33,17 +33,19 @@ n_roi = int(oversampling * n_im.shape[0])  # Size of ROI in pixels
 permittivity = np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None] ** 2  # permittivity of the domain
 
 # Source term
-source = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
+source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
+source_position = [0, 0, 0]
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u, iterations, residual_norm = simulate_advanced(permittivity=permittivity,
-                                                 sources=[(source,[0, 0, 0])], 
-                                                 wavelength=wavelength,
-                                                 pixel_size=pixel_size,
-                                                 boundary_wavelengths=boundary_wavelengths,
-                                                 periodic=periodic
-                                                 )
+u, iterations, residual_norm = simulate(
+    permittivity=permittivity, 
+    sources=[ (source_values, source_position) ], 
+    wavelength=wavelength, 
+    pixel_size=pixel_size, 
+    boundary_wavelengths=boundary_wavelengths, 
+    periodic=periodic
+)
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")

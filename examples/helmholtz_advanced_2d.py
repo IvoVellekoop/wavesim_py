@@ -13,7 +13,7 @@ from PIL.Image import fromarray, open, Resampling
 
 import sys
 sys.path.append(".")
-from wavesim.simulate import simulate_advanced
+from wavesim.simulate import simulate
 from tests import all_close, relative_error
 from __init__ import plot_computed_and_reference
 
@@ -32,10 +32,11 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
     Returns:
         bool: True to continue the loop, False to stop.
     """
-    print(f"Iteration {iteration}: Residual Norm = {residual_norm:.2e}")
+    if iteration % 1000 == 0:
+        print(f"Iteration {iteration}: Residual Norm = {residual_norm:.2e}")
 
     # Stop the loop if iteration exceeds 6000
-    if iteration > 6000:
+    if iteration > 17000:
         return False
 
     return True
@@ -60,19 +61,20 @@ permittivity = np.asarray(fromarray(n_im.real).resize((n_roi, n_roi), Resampling
 permittivity = permittivity[..., None] ** 2  # Add a dimension to make the array 3D and square it to get permittivity
 
 # Source term
-source = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
+source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
+source_position = [0, 0, 0]
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u, iterations, residual_norm = simulate_advanced(permittivity=permittivity, 
-                                                 sources=[(source,[0, 0, 0])],                                                 
-                                                 wavelength=wavelength, 
-                                                 pixel_size=pixel_size, 
-                                                 boundary_wavelengths=boundary_wavelengths,
-                                                 periodic=periodic,
-                                                 max_iterations=int(1.0e5), 
-                                                 callback=simulation_callback,
-                                                 )
+u, iterations, residual_norm = simulate(
+    permittivity=permittivity, 
+    sources=[ (source_values, source_position) ], 
+    wavelength=wavelength, 
+    pixel_size=pixel_size, 
+    boundary_wavelengths=boundary_wavelengths, 
+    periodic=periodic, 
+    callback=simulation_callback
+)
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")

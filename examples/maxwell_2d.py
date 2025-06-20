@@ -8,11 +8,11 @@ Compare with reference solution (matlab repo result).
 import numpy as np
 from time import time
 from scipy.io import loadmat
-from scipy.signal.windows import gaussian
 
 import sys
 sys.path.append(".")
-from wavesim.simulate import simulate_advanced
+from wavesim.utilities.create_source import gaussian_beam
+from wavesim.simulate import simulate
 from tests import relative_error
 from __init__ import plot_computed_and_reference
 
@@ -33,28 +33,24 @@ epsilon2 = 2.0 ** 2
 permittivity = np.full(n_size, epsilon1, dtype=np.complex64)  # medium 1
 permittivity[n_size[0] // 2 :, ...] = epsilon2  # medium 2
 
-# Source term
-# define plane wave source with Gaussian intensity profile with incident angle theta
-m = n_size[1] // 2  # number of points in the Gaussian window
-alpha = 3  # Width factor in MATLAB gausswin
-# gausswin(m, alpha) from MATLAB gives the same output as gaussian(m, std) from scipy.signal.windows
-std = (m - 1) / (2 * alpha)  # Standard deviation, sigma
-
-theta = np.pi / 4  # angle of plane wave
-kx = 2 * np.pi / wavelength * np.sin(theta)
-x = np.arange(1, n_size[1] + 1) * pixel_size
-
-source = np.concatenate((gaussian(m, std) * np.exp(1j * kx * x[:m]), np.zeros(m)), 
-                        dtype=np.complex64).reshape(1, 1, -1, 1)
+# Create a plane wave source with Gaussian intensity profile with incident angle theta
+source_values = gaussian_beam(
+    shape=(1, n_size[1]//2, 1), 
+    alpha=3, 
+    theta=np.pi / 4, 
+    wavelength=wavelength, 
+    pixel_size=pixel_size
+)[None, ...]  # Add an axis for polarization
+source_position = [2, 0, 0, 0]  # 2 for z-polarization
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u, iterations, residual_norm = simulate_advanced(
-    permittivity=permittivity,
-    sources=[ (source, [2, 0, 0, 0]) ],  # 2 for z-polarization
-    wavelength=wavelength,
-    pixel_size=pixel_size,
-    boundary_wavelengths=boundary_wavelengths,
+u, iterations, residual_norm = simulate(
+    permittivity=permittivity, 
+    sources=[ (source_values, source_position) ], 
+    wavelength=wavelength, 
+    pixel_size=pixel_size, 
+    boundary_wavelengths=boundary_wavelengths, 
     periodic=periodic
 )
 sim_time = time() - start

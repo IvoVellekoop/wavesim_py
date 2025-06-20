@@ -11,6 +11,7 @@ from scipy.io import loadmat
 
 import sys
 sys.path.append(".")
+from wavesim.utilities.create_source import point_source
 from wavesim.simulate import simulate
 from tests import all_close, relative_error
 from __init__ import plot_computed_and_reference
@@ -25,17 +26,19 @@ boundary_wavelengths = 2  # Boundary width in wavelengths
 permittivity = np.ascontiguousarray(loadmat("examples/matlab_results.mat")["n3d_disordered"]) ** 2
 
 # Source term
+source_values = point_source()
 source_position = np.asarray(permittivity.shape) // 2 - 1  # Source position (in pixels), center of the domain
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u, iterations, residual_norm = simulate(permittivity=permittivity, 
-                                        sources=[ ('point', source_position, None) ],                                        
-                                        wavelength=wavelength, 
-                                        pixel_size=pixel_size, 
-                                        boundary_wavelengths=boundary_wavelengths,
-                                        periodic=periodic
-                                        )
+u, iterations, residual_norm = simulate(
+    permittivity=permittivity, 
+    sources=[ (source_values, source_position) ], 
+    wavelength=wavelength, 
+    pixel_size=pixel_size, 
+    boundary_wavelengths=boundary_wavelengths, 
+    periodic=periodic
+)
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")

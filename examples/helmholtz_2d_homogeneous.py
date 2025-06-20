@@ -9,6 +9,7 @@ from time import time
 
 import sys
 sys.path.append(".")
+from wavesim.utilities.create_source import point_source
 from wavesim.simulate import simulate
 from __init__ import plot_computed
 
@@ -27,17 +28,19 @@ n_size = tuple(n_size.astype(int)) + (1,)  # Convert to integer for indexing
 permittivity = np.ones(n_size, dtype=np.complex64)  # Permittivity (refractive index squared) of 1
 
 # Source term
-source_position = np.asarray(permittivity.shape) // 2 - [1, 1, 0]
+source_values = point_source()
+source_position = np.asarray(permittivity.shape) // 2 - [1, 1, 0]  # source position (in pixels), center of the domain
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u, iterations, residual_norm = simulate(permittivity=permittivity, 
-                                        sources=[ ('point', source_position, None) ],
-                                        wavelength=wavelength,
-                                        pixel_size=pixel_size,
-                                        boundary_wavelengths=boundary_wavelengths,
-                                        periodic=periodic
-                                        )
+u, iterations, residual_norm = simulate(
+    permittivity=permittivity, 
+    sources=[ (source_values, source_position) ], 
+    wavelength=wavelength, 
+    pixel_size=pixel_size, 
+    boundary_wavelengths=boundary_wavelengths, 
+    periodic=periodic
+)
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")

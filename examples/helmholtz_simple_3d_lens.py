@@ -11,6 +11,7 @@ from scipy.io import loadmat
 
 import sys
 sys.path.append(".")
+from wavesim.utilities.create_source import gaussian_beam
 from wavesim.simulate import simulate
 from __init__ import plot_computed
 
@@ -23,15 +24,22 @@ pixel_size = wavelength / 4  # Pixel size in micrometers
 permittivity = np.ascontiguousarray(loadmat('examples/test_lens.mat')['w']).astype(np.complex64) ** 2
 
 n_size = permittivity.shape  # Size of the simulation domain in pixels
-source_shape = (1, n_size[1], n_size[2])  # Shape of the source (2D in YZ plane)
+
+# Create a plane wave source with Gaussian intensity profile
+source_values = gaussian_beam(
+    shape=(1, n_size[1], n_size[2]),  # Shape of the source (2D in YZ plane)
+    alpha=3
+)
+source_position = [0, 0, 0]  # Source position, at X start
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u, iterations, residual_norm = simulate(permittivity=permittivity, 
-                                        sources=[ ('gaussian_beam', [0, 0, 0], source_shape) ],  # Gaussian beam in YZ plane at X start],
-                                        wavelength=wavelength,
-                                        pixel_size=pixel_size
-                                        )
+u, iterations, residual_norm = simulate(
+    permittivity=permittivity, 
+    sources=[ (source_values, source_position) ],
+    wavelength=wavelength, 
+    pixel_size=pixel_size
+)
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")

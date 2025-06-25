@@ -26,7 +26,7 @@ def simulate(
     callback: Optional[Callable] = None,
     **kwargs,
 ):
-    """Simulate the Helmholtz equation in 3D with a given permittivity grid and source(s). This is an advanced version of the simulate function for defining custom sources.
+    """Simulate the Helmholtz equation or time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials in 3D with a given permittivity grid and source(s). This is an advanced version of the simulate function for defining custom sources.
     Args:
         permittivity: np.ndarray, the permittivity grid. Must be a 3D array of complex numbers.
         sources: list of sources. Each source is a tuple of (array of complex numbers containing source values, position).

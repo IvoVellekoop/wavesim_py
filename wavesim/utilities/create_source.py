@@ -10,12 +10,17 @@ def point_source(amplitude: complex = 1.0) -> np.ndarray:
 
 
 def plane_wave(shape: shape_like, 
-    theta: float = None, wavelength: float = None, pixel_size: float = None) -> np.ndarray:
+    amplitude: complex = 1.0, 
+    theta: float = None, 
+    wavelength: float = None, 
+    pixel_size: float = None
+) -> np.ndarray:
     """Define a plane wave source. The source can be given an incident angle theta
 
     Args:
         shape: shape of the source (3D array)
-        theta: angle of incidence of the source
+        amplitude: amplitude to scale the source by. Default is 1.0
+        theta: angle of incidence of the source with respect to the source axis
         wavelength: wavelength in micrometers (um)
         pixel_size: pixel size in wavelength units
     Returns:
@@ -28,12 +33,19 @@ def plane_wave(shape: shape_like,
     data = np.ones(shape=shape, dtype=np.complex64)
     if theta is not None:
         data = source_angled(data, theta, wavelength, pixel_size)
+    data = amplitude * data
     assert data.shape == shape, f"Data shape {data.shape} does not match expected shape {shape}"
     return data.astype(np.complex64)
 
 
-def gaussian_beam(shape: shape_like, alpha: float = 3, sigma: float = None, 
-                  theta: float = None, wavelength: float = None, pixel_size: float = None) -> np.ndarray:
+def gaussian_beam(shape: shape_like, 
+    amplitude: complex = 1.0, 
+    alpha: float = 3, 
+    sigma: float = None, 
+    theta: float = None, 
+    wavelength: float = None, 
+    pixel_size: float = None
+) -> np.ndarray:
     """Define a plane wave source with a Guassian intensity profile, given by 
     :math:`w(n) = e^{ -\frac{1}{2} { \left( \alpha \frac{n}{(m-1)/2} \right) }^2 } = e^{-n^2 / 2\sigma^2}`
 
@@ -44,9 +56,10 @@ def gaussian_beam(shape: shape_like, alpha: float = 3, sigma: float = None,
 
     Args:
         shape: shape of the source (3D array)
+        amplitude: amplitude to scale the source by. Default is 1.0
         alpha: (optional, instead of sigma) width factor for Gaussian window. Default is 3.
         sigma: (optional, instead of alpha) standard deviation
-        theta: angle of incidence of the source
+        theta: angle of incidence of the source with respect to the source axis
         wavelength: wavelength in micrometers (um)
         pixel_size: pixel size in wavelength units
     Returns:
@@ -66,8 +79,9 @@ def gaussian_beam(shape: shape_like, alpha: float = 3, sigma: float = None,
         data = source_angled(data, theta, wavelength, pixel_size)
 
     if shape.count(1) == 1:  # shape is 1 in one axes, for e.g. (1, y, z), so a 2D Gaussian beam
-        data = data[:, None] * gaussian(shape[axs[1]], sigma)  # 2D Gaussian beam
-    data = np.expand_dims(data, axis=np.where(np.asarray(shape) == 1)[0].tolist())
+        data_ = gaussian(shape[axs[1]], sigma)
+        data = data[:, None] * data_  # 2D Gaussian beam
+    data = np.expand_dims(amplitude * data, axis=np.where(np.asarray(shape) == 1)[0].tolist())
     assert data.shape == shape, f"Data shape {data.shape} does not match expected shape {shape}"
     return data.astype(np.complex64)
 

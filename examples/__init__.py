@@ -14,11 +14,11 @@ if os.path.basename(os.getcwd()) == "examples":
     os.chdir("..")
 
 
-def plot_computed(x, n_size, pixel_size, normalize_x=True):
+def plot_computed(x, pixel_size, normalize_x=True):
     if x.ndim == 2:
-        x = x.T
+        x = x
     elif x.ndim == 3:
-        x = x[:, :, x.shape[2] // 2].T
+        x = x[:, :, x.shape[2] // 2]
     else:
         raise ValueError("x must be 2D or 3D")
 
@@ -28,8 +28,8 @@ def plot_computed(x, n_size, pixel_size, normalize_x=True):
         min_val = np.min(x)
         x = normalize(x, a=1e-10 if min_val == 0 else 0.01 * min_val)
 
-    extent = np.array([0, n_size[0], n_size[1], 0]) * pixel_size
-    plt.imshow(x, cmap="inferno", extent=extent, norm=colors.LogNorm())
+    extent = np.array([0, x.shape[0], x.shape[1], 0]) * pixel_size
+    plt.imshow(x.T, cmap="inferno", extent=extent, norm=colors.LogNorm())
     plt.xlabel(r"$x~(\mu m)$")
     plt.ylabel(r"$y~(\mu m)$")
     cbar = plt.colorbar(fraction=0.046, pad=0.04)

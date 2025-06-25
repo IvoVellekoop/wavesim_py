@@ -90,4 +90,4 @@ print(f"(Residual norm {residual_norm:.2e})")
 roi = (slice(boundary_widths[i][0], u.shape[i] - boundary_widths[i][1]) for i in range(3))
 u = u[*roi].squeeze()
 
-plot_computed(u, n_size, pixel_size)
+plot_computed(u, pixel_size)

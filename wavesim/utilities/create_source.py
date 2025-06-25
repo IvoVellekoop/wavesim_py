@@ -12,6 +12,7 @@ def point_source(amplitude: complex = 1.0) -> np.ndarray:
 def plane_wave(shape: shape_like, 
     amplitude: complex = 1.0, 
     theta: float = None, 
+    phi: float = None, 
     wavelength: float = None, 
     pixel_size: float = None
 ) -> np.ndarray:
@@ -21,6 +22,7 @@ def plane_wave(shape: shape_like,
         shape: shape of the source (3D array)
         amplitude: amplitude to scale the source by. Default is 1.0
         theta: angle of incidence of the source with respect to the source axis
+        phi: angle of incidence of the source in the plane orthogonal to the source axis
         wavelength: wavelength in micrometers (um)
         pixel_size: pixel size in wavelength units
     Returns:
@@ -43,6 +45,7 @@ def gaussian_beam(shape: shape_like,
     alpha: float = 3, 
     sigma: float = None, 
     theta: float = None, 
+    phi: float = None, 
     wavelength: float = None, 
     pixel_size: float = None
 ) -> np.ndarray:
@@ -60,6 +63,7 @@ def gaussian_beam(shape: shape_like,
         alpha: (optional, instead of sigma) width factor for Gaussian window. Default is 3.
         sigma: (optional, instead of alpha) standard deviation
         theta: angle of incidence of the source with respect to the source axis
+        phi: angle of incidence of the source in the plane orthogonal to the source axis
         wavelength: wavelength in micrometers (um)
         pixel_size: pixel size in wavelength units
     Returns:
@@ -80,13 +84,15 @@ def gaussian_beam(shape: shape_like,
 
     if shape.count(1) == 1:  # shape is 1 in one axes, for e.g. (1, y, z), so a 2D Gaussian beam
         data_ = gaussian(shape[axs[1]], sigma)
+        if phi is not None:
+            data_ = source_angled(data_, phi, wavelength, pixel_size)
         data = data[:, None] * data_  # 2D Gaussian beam
     data = np.expand_dims(amplitude * data, axis=np.where(np.asarray(shape) == 1)[0].tolist())
     assert data.shape == shape, f"Data shape {data.shape} does not match expected shape {shape}"
     return data.astype(np.complex64)
 
 
-def source_angled(source, theta, wavelength, pixel_size):
-    kx = 2 * np.pi / wavelength * np.sin(theta)
+def source_angled(source, angle, wavelength, pixel_size):
+    kx = 2 * np.pi / wavelength * np.sin(angle)
     x = np.arange(1, source.shape[0] + 1) * pixel_size
     return source * np.exp(1j * kx * x)

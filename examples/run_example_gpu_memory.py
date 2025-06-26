@@ -41,7 +41,7 @@ initial_memory = pool.total_bytes() / 1024**3
 initial_free_memory = pool.free_bytes() / 1024**3
 
 permittivity = random_permittivity(n_size)
-permittivity, roi = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
+permittivity, roi = add_absorbing_boundaries(NumpyArray(permittivity, pixel_size=pixel_size), boundary_widths, strength=1.0)
 factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)
 
@@ -55,7 +55,7 @@ if n_domains is not None:
 else:
     n_domains = (1, 1, 1)  # Only used for the file name
 
-domain = Helmholtz(permittivity=permittivity, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
+domain = Helmholtz(permittivity=permittivity, periodic=periodic, wavelength=wavelength)
 
 # Record memory after domain creation
 memory_after_domain = pool.total_bytes() / 1024**3

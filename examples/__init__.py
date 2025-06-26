@@ -39,7 +39,7 @@ def plot_computed(x, pixel_size, normalize_x=True):
     plt.close('all')
 
 
-def plot_computed_and_reference(x, x_ref, re=None, normalize_x=True):
+def plot_computed_and_reference(x, x_ref, pixel_size, re=None, normalize_x=True):
     """Plot the computed field x and the reference field x_ref.
     If x and x_ref are 1D arrays, the real and imaginary parts are plotted separately.
     If x and x_ref are 2D arrays, the absolute values are plotted.
@@ -49,20 +49,23 @@ def plot_computed_and_reference(x, x_ref, re=None, normalize_x=True):
     """
 
     re = relative_error(x, x_ref) if re is None else re
+    x_range = np.arange(x.shape[0]) * pixel_size
 
     if x.ndim == 1 and x_ref.ndim == 1:
         plt.subplot(211)
-        plt.plot(x_ref.real, label="Reference")
-        plt.plot(x.real, label="Computed")
-        plt.plot((x_ref.real - x.real)*10, label="Difference x 10")
+        plt.plot(x_range, x_ref.real, label="Reference")
+        plt.plot(x_range, x.real, label="Computed")
+        plt.plot(x_range, (x_ref.real - x.real)*10, label="Difference x 10")
+        plt.xlabel(r"$x~(\mu m)$")
         plt.legend()
         plt.title(f"Real part (RE = {relative_error(x.real, x_ref.real):.2e})")
         plt.grid()
 
         plt.subplot(212)
-        plt.plot(x_ref.imag, label="Reference")
-        plt.plot(x.imag, label="Computed")
-        plt.plot((x_ref.imag - x.imag)*10, label="Difference x 10")
+        plt.plot(x_range, x_ref.imag, label="Reference")
+        plt.plot(x_range, x.imag, label="Computed")
+        plt.plot(x_range, (x_ref.imag - x.imag)*10, label="Difference x 10")
+        plt.xlabel(r"$x~(\mu m)$")
         plt.legend()
         plt.title(f"Imaginary part (RE = {relative_error(x.imag, x_ref.imag):.2e})")
         plt.grid()
@@ -89,16 +92,21 @@ def plot_computed_and_reference(x, x_ref, re=None, normalize_x=True):
             b = None
 
         cmap = "inferno"
+        extent = np.array([0, x.shape[0], x.shape[1], 0]) * pixel_size
 
         plt.figure(figsize=(10, 5))
         plt.subplot(121)
-        plt.imshow(x_ref, cmap=cmap, vmin=a, vmax=b)
+        plt.imshow(x_ref, cmap=cmap, vmin=a, vmax=b, extent=extent)
         plt.colorbar(fraction=0.046, pad=0.04)
+        plt.xlabel(r"$x~(\mu m)$")
+        plt.ylabel(r"$y~(\mu m)$")
         plt.title("Reference")
 
         plt.subplot(122)
-        plt.imshow(x, cmap=cmap, vmin=a, vmax=b)
+        plt.imshow(x, cmap=cmap, vmin=a, vmax=b, extent=extent)
         plt.colorbar(fraction=0.046, pad=0.04)
+        plt.xlabel(r"$x~(\mu m)$")
+        plt.ylabel(r"$y~(\mu m)$")
         plt.title("Computed")
 
         plt.suptitle(f"Relative error (RE) = {re:.2e}")

@@ -15,22 +15,24 @@ if os.path.basename(os.getcwd()) == "tests":
     os.chdir("..")
 
 
-def random_vector(shape: shape_like) -> Array:
+def random_vector(shape: shape_like, pixel_size: float=0.25) -> Array:
     """Construct a random vector for testing operators"""
     scale = np.sqrt(0.5)
     return NumpyArray(
         (np.random.normal(scale=scale, size=shape) + 1.0j * np.random.normal(scale=scale, size=shape)).astype(
             np.complex64
-        )
+        ),
+        pixel_size=pixel_size
     )
 
 
-def random_permittivity(shape: shape_like) -> Array:
+def random_permittivity(shape: shape_like, pixel_size: float=0.25) -> Array:
     """Construct a random permittivity (n^2) between 1 and 4 with a small positive imaginary part"""
     return NumpyArray(
         (
             np.random.uniform(low=1.0, high=4.0, size=shape) + 1.0j * np.random.uniform(low=0.0, high=0.4, size=shape)
-        ).astype(np.complex64)
+        ).astype(np.complex64),
+        pixel_size=pixel_size
     )
 
 

@@ -83,7 +83,7 @@ re = relative_error(u, u_ref)
 print(f"Relative error: {re:.2e}")
 
 # Plot the results
-plot_computed_and_reference(u, u_ref, re)
+plot_computed_and_reference(u, u_ref, pixel_size, re)
 
 threshold = 2.0e-2  # In this simulation, the maximum accuracy is limited by the discretization of the Mie sphere, and can be further improved by performing the simulation on a finer grid. (Osnabrugge et al., 2021)
 assert re < threshold, f"Relative error {re} higher than {threshold}"

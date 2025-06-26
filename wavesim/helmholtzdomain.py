@@ -47,14 +47,13 @@ class Helmholtz(Domain):
         self,
         *,
         permittivity: Array,
-        pixel_size: float,
         wavelength: float,
         periodic: tuple[bool, bool, bool] = (False, False, False),
         boundary_width: int = 8,
     ):
         super().__init__(
             shape=permittivity.shape,
-            pixel_size=pixel_size,
+            pixel_size=permittivity.pixel_size,
             wavelength=wavelength,
             allocator=permittivity.factory().to_complex(),
             periodic=periodic,
@@ -72,7 +71,7 @@ class Helmholtz(Domain):
         for idx, block in block_enumerate(permittivity):
             self.domains[idx] = _HelmholtzDomainV(
                 block,
-                pixel_size,
+                self.pixel_size,
                 self.shift.blocks[idx],
                 v_scat_norm,
                 periodic,

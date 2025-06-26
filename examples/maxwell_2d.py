@@ -76,7 +76,7 @@ u, iterations, residual_norm = simulate(
     wavelength=wavelength, 
     pixel_size=pixel_size, 
     boundary_wavelengths=boundary_wavelengths, 
-    periodic=periodic
+    periodic=periodic,
     callback=simulation_callback
 )
 sim_time = time() - start
@@ -93,7 +93,7 @@ re = relative_error(u, u_ref)
 print(f"Relative error with reference: {re:.2e}")
 
 # Plot the results
-plot_computed_and_reference(u[2, ...], u_ref[2, ...], re)  # Plot the z-polarization component
+plot_computed_and_reference(u[2, ...], u_ref[2, ...], pixel_size, re)  # Plot the z-polarization component
 
 threshold = 1.0e-3
 assert re < threshold, f"Relative error {re} higher than {threshold}"

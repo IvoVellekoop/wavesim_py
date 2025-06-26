@@ -24,9 +24,9 @@ from . import all_close, random_vector, random_permittivity
 def construct_domain(permittivity, n_domains, periodic, boundary_width=8):
     """Construct a domain or multi-domain"""
     if n_domains is not None:
-        permittivity = BlockArray(permittivity, n_domains=n_domains)
+        permittivity = BlockArray(permittivity, pixel_size=0.25, n_domains=n_domains)
     return Helmholtz(
-        permittivity=permittivity, periodic=periodic, boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
+        permittivity=permittivity, periodic=periodic, boundary_width=boundary_width, wavelength=1.0
     )
 
 
@@ -110,7 +110,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
     """
 
     # construct the (multi-) domain operator
-    permittivity = random_permittivity(n_size)
+    permittivity = random_permittivity(n_size, pixel_size=0.25)
     domain = construct_domain(permittivity, n_domains, periodic=(False, True, True))
 
     # assert that (L+1) (L+1)^-1 x = x
@@ -170,10 +170,9 @@ def test_basic_wrapping():
     n_domains = (2, 1, 1)
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape)
-    permittivity = BlockArray(1.0, shape=shape, n_domains=n_domains, factories=NumpyArray)
+    permittivity = BlockArray(1.0, shape=shape, pixel_size=0.25, n_domains=n_domains, factories=NumpyArray)
     domain = Helmholtz(
         permittivity=permittivity,
-        pixel_size=0.25,
         wavelength=1.0,
         boundary_width=n_boundary,
         periodic=(False, True, True),
@@ -247,7 +246,7 @@ def test_wrapped_propagator():
     # shape = (128, 100, 93, 1)
     shape = (3 * 32 * 1024, 1, 1)
     boundary_width = 16
-    permittivity = random_permittivity(shape)
+    permittivity = random_permittivity(shape, pixel_size=0.25)
     domain_single = construct_domain(
         clone(permittivity), n_domains=None, periodic=(True, True, True), boundary_width=boundary_width
     )

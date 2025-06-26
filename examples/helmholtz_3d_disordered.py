@@ -51,7 +51,7 @@ re = relative_error(u, u_ref)
 print(f"Relative error with reference: {re:.2e}")
 
 # Plot the results
-plot_computed_and_reference(u, u_ref, re)
+plot_computed_and_reference(u, u_ref, pixel_size, re)
 
 threshold = 1.0e-3
 assert re < threshold, f"Relative error {re} higher than {threshold}"

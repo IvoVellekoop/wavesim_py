@@ -19,6 +19,7 @@ class CupyArray(Array):
         *,
         device: cuda.Device | int | None = None,
         shape: shape_like | None = None,
+        pixel_size: float = None,
         copy: bool = False,
         dtype=None,
     ):
@@ -55,7 +56,7 @@ class CupyArray(Array):
             else:
                 self.d = cp.array(data, dtype=dtype) if copy else cp.asarray(data, dtype=dtype)
 
-        super().__init__(shape=self.d.shape, dtype=self.d.dtype)
+        super().__init__(shape=self.d.shape, dtype=self.d.dtype, pixel_size=pixel_size)
 
     def _slice(self, start: np.array, stop: np.array) -> "CupyArray":
         return CupyArray(self.d[*pos_to_slices(start, stop)])

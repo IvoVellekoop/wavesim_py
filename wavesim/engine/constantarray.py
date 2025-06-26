@@ -10,7 +10,7 @@ from .index_utils import shape_like
 class ConstantArray(Array):
     """Array that contains a constant value, not writable"""
 
-    def __init__(self, data: scalar, /, *, shape: shape_like, copy=True, dtype=None):
+    def __init__(self, data: scalar, /, *, shape: shape_like, copy=True, dtype=None, pixel_size: float=None):
         """
 
         Args:
@@ -18,6 +18,7 @@ class ConstantArray(Array):
             shape:
             copy: provided for compatibility of the signature only, data is always copied
             dtype:
+            pixel_size:
         """
         if isinstance(data, float):
             dtype = dtype or np.float32
@@ -27,7 +28,7 @@ class ConstantArray(Array):
             raise ValueError(f"Unsupported value type {type(data)}")
 
         self.value = data
-        super().__init__(shape=shape, dtype=dtype)
+        super().__init__(shape=shape, dtype=dtype, pixel_size=pixel_size)
 
     def gather(self) -> np.ndarray:
         return np.full(self.shape, self.value, dtype=self.dtype)

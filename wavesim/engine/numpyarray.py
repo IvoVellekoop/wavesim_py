@@ -22,6 +22,7 @@ class NumpyArray(Array):
         shape: shape_like | None = None,
         copy: bool = False,
         dtype=None,
+        pixel_size: float = None
     ):
         """Constructs a new NumpyArray.
         Args:
@@ -44,7 +45,7 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
         else:
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
-        super().__init__(shape=self.d.shape, dtype=self.d.dtype)
+        super().__init__(shape=self.d.shape, dtype=self.d.dtype, pixel_size=pixel_size)
 
     def _slice(self, start: np.array, stop: np.array) -> "NumpyArray":
         return NumpyArray(self.d[*pos_to_slices(start, stop)])

@@ -26,6 +26,7 @@ class BlockArray(Array):
         *,
         shape: shape_like | None = None,
         dtype=None,
+        pixel_size: float = None,
         n_domains: shape_like | None = None,
         boundaries: Sequence[Sequence[int]] | None = None,
         factories: NDArray[object] | Sequence[Factory] | Factory | None = None,
@@ -74,6 +75,7 @@ class BlockArray(Array):
             shape = x.shape
             factories = x.factory() if factories is None else factories
             dtype = x.dtype if dtype is None else dtype
+            pixel_size = x.pixel_size
         elif isinstance(x, np.ndarray) and x.dtype == object:
             # pre-split data (case 5)
             factories = block_map(x, lambda b: b.factory()) if factories is None else factories
@@ -82,9 +84,10 @@ class BlockArray(Array):
             blocks = x
         else:
             # regular ndarray data, or anything that can converted to it (case 3)
-            x = NumpyArray(x, dtype=dtype, shape=shape, copy=False)
+            x = NumpyArray(x, dtype=dtype, shape=shape, pixel_size=pixel_size, copy=False)
             shape = x.shape
             dtype = x.dtype
+            pixel_size = x.pixel_size
 
         # at this point, shape, dtype, and factories should be defined, as well as boundaries and/or n_domains
         # x is an Array, a scalar, or None
@@ -134,7 +137,7 @@ class BlockArray(Array):
         self.boundaries = boundaries
         self.blocks = blocks
         self.factories = factories
-        super().__init__(shape=shape, dtype=dtype, factories=factories, boundaries=self.boundaries)
+        super().__init__(shape=shape, dtype=dtype, pixel_size=pixel_size, factories=factories, boundaries=self.boundaries)
 
     def gather(self) -> np.ndarray:
         """Combine the subarrays into a single array

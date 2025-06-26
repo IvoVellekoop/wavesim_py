@@ -65,7 +65,7 @@ def simulate(
     boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
 
     # permittivity shape adjusted to include the absorbing boundaries
-    permittivity, roi = add_absorbing_boundaries(factory(permittivity), boundary_width, strength=1.0, periodic=periodic)
+    permittivity, roi = add_absorbing_boundaries(factory(permittivity, pixel_size=pixel_size), boundary_width, strength=1.0, periodic=periodic)
 
     # Create a SparseArray for the sources
     top_left = [s.start for s in roi]
@@ -91,7 +91,7 @@ def simulate(
         domain = Maxwell
     else:
         domain = Helmholtz
-    domain = domain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
+    domain = domain(permittivity=permittivity, wavelength=wavelength, periodic=periodic)
 
     u, iterations, residual_norm = preconditioned_richardson(
         domain,

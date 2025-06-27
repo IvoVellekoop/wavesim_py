@@ -19,7 +19,8 @@ class SparseArray(Array):
         at: shape_like | Sequence[shape_like], 
         shape: shape_like, 
         dtype = None,
-        pixel_size: float = None
+        pixel_size: float = None,
+        periodic: tuple[bool, bool, bool] = (False, False, False)
     ):
         self.data = (data,) if isinstance(data, Array) else tuple(data)
         self.positions = np.asarray(at).reshape(-1, len(shape))
@@ -42,10 +43,10 @@ class SparseArray(Array):
             if a.dtype != dtype:
                 raise ValueError("All arrays must have the same data type")
 
-        super().__init__(shape=shape, dtype=dtype, at=at, pixel_size=pixel_size)
+        super().__init__(shape=shape, dtype=dtype, at=at, pixel_size=pixel_size, periodic=periodic)
 
     def gather(self) -> np.ndarray:
-        result = NumpyArray(None, shape=self.shape, dtype=self.dtype, pixel_size=self.pixel_size)
+        result = NumpyArray(None, shape=self.shape, dtype=self.dtype, pixel_size=self.pixel_size, periodic=self.periodic)
         copy(self, out=result)
         return result.gather()
 

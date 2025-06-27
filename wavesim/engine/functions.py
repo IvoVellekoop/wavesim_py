@@ -96,7 +96,7 @@ def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool =
     if blocks.size == 1:
         return x
 
-    padded = BlockArray(blocks, pixel_size=x.pixel_size)
+    padded = BlockArray(blocks, pixel_size=x.pixel_size, periodic=x.periodic)
     if block_array:
         return padded
     else:

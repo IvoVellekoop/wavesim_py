@@ -20,20 +20,25 @@ class CupyArray(Array):
         device: cuda.Device | int | None = None,
         shape: shape_like | None = None,
         pixel_size: float = None,
+        periodic: tuple[bool, bool, bool] = (False, False, False),
         copy: bool = False,
         dtype=None,
     ):
         """Constructs a new CupyArray.
         Args:
             data: numpy array to copy into the new array
-            shape: shape of the array, only used when data is a scalar, ignored otherwise.
             device: cuda device (from cupy) or integer enumeration of the device to place the array on.
                 If None, the currently active device is used.
+            shape: shape of the array, only used when data is a scalar, ignored otherwise.
+            pixel_size:
+            periodic:
             copy:
                 If False (default) and the data is a ndarray of the correct type, the data array is stored directly.
                 if True, the data is copied into the new array. This value is ignored for scalars.
         """
         if isinstance(data, CupyArray):
+            pixel_size = data.pixel_size if pixel_size is None else pixel_size
+            periodic = data.periodic if periodic is None else periodic
             data = data.d
         with cp.cuda.Device(device) as device:
             if data is None:
@@ -51,12 +56,14 @@ class CupyArray(Array):
                     self.d = cp.empty_like(data)
                     cp.copyto(self.d, data)
             elif isinstance(data, Array):
+                pixel_size = data.pixel_size if pixel_size is None else pixel_size
+                periodic = data.periodic if periodic is None else periodic
                 data = data.gather()
                 self.d = cp.array(data, dtype=dtype) if copy else cp.asarray(data, dtype=dtype)
             else:
                 self.d = cp.array(data, dtype=dtype) if copy else cp.asarray(data, dtype=dtype)
 
-        super().__init__(shape=self.d.shape, dtype=self.d.dtype, pixel_size=pixel_size)
+        super().__init__(shape=self.d.shape, dtype=self.d.dtype, pixel_size=pixel_size, periodic=periodic)
 
     def _slice(self, start: np.array, stop: np.array) -> "CupyArray":
         return CupyArray(self.d[*pos_to_slices(start, stop)])

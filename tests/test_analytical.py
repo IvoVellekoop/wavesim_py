@@ -25,12 +25,11 @@ def test_no_propagation():
     x = random_vector(shape)
     wavelength = 0.7
     xg = x.gather()
-    permittivity = random_permittivity(shape, pixel_size=0.25)
+    permittivity = random_permittivity(shape, pixel_size=0.25, periodic=(True, True, True))
     k2 = (2 * np.pi / wavelength) ** 2 * permittivity.gather()  # -(2 π n / λ)²
     domain = Helmholtz(
         permittivity=permittivity,
         wavelength=wavelength,
-        periodic=(True, True, True),
         boundary_width=0,
     )
     # manually disable the propagator
@@ -111,7 +110,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     norm of preconditioned source = norm( B(L+1)⁻¹y )
     """
     # construct a random permittivity n²
-    permittivity = random_permittivity(shape, pixel_size=0.25)
+    permittivity = random_permittivity(shape, pixel_size=0.25, periodic=(True, True, True))
 
     # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
     permittivity, roi = add_absorbing_boundaries(permittivity, boundary_width, strength=1.0)
@@ -120,8 +119,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     domain = Helmholtz(
         permittivity=permittivity,
         wavelength=1.0,
-        boundary_width=boundary_width,
-        periodic=(True, True, True),
+        boundary_width=boundary_width
     )
 
     # construct a source term

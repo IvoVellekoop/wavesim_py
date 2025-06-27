@@ -48,7 +48,6 @@ class Helmholtz(Domain):
         *,
         permittivity: Array,
         wavelength: float,
-        periodic: tuple[bool, bool, bool] = (False, False, False),
         boundary_width: int = 8,
     ):
         super().__init__(
@@ -56,7 +55,7 @@ class Helmholtz(Domain):
             pixel_size=permittivity.pixel_size,
             wavelength=wavelength,
             allocator=permittivity.factory().to_complex(),
-            periodic=periodic,
+            periodic=permittivity.periodic,
         )
         # todo: more efficient to scale permittivity once, now it is scaled with k02 first and then with self.scale
         scale(self.k02, permittivity, out=permittivity)

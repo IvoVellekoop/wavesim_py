@@ -22,7 +22,8 @@ class NumpyArray(Array):
         shape: shape_like | None = None,
         copy: bool = False,
         dtype=None,
-        pixel_size: float = None
+        pixel_size: float = None,
+        periodic: tuple[bool, bool, bool] = (False, False, False)
     ):
         """Constructs a new NumpyArray.
         Args:
@@ -31,6 +32,9 @@ class NumpyArray(Array):
             copy:
                 If False (default) and the data is a ndarray of the correct type, the data array is stored directly.
                 if True, the data is copied into the new array. This value is ignored for scalars.
+            dtype:
+            pixel_size:
+            periodic:
         """
         if data is None:
             if shape is None:
@@ -45,7 +49,7 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
         else:
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
-        super().__init__(shape=self.d.shape, dtype=self.d.dtype, pixel_size=pixel_size)
+        super().__init__(shape=self.d.shape, dtype=self.d.dtype, pixel_size=pixel_size, periodic=periodic)
 
     def _slice(self, start: np.array, stop: np.array) -> "NumpyArray":
         return NumpyArray(self.d[*pos_to_slices(start, stop)])

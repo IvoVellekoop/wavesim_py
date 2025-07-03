@@ -16,8 +16,8 @@ from wavesim.simulate import simulate
 from __init__ import plot_computed
 
 # Parameters
-wavelength = 1.  # Wavelength in micrometers
-pixel_size = wavelength / 4  # Pixel size in micrometers
+wavelength = 1.  # Wavelength in micrometer (μm)
+pixel_size = wavelength / 4  # Pixel size in micrometer (μm)
 
 # Load refractive index map from a .mat file and square it to get permittivity.
 # Contains a lens with a radius of 2 um and refractive index of 1.5. The background refractive index is 1.0.
@@ -27,10 +27,14 @@ n_size = permittivity.shape  # Size of the simulation domain in pixels
 
 # Create a plane wave source with Gaussian intensity profile
 source_values = gaussian_beam(
-    shape=(1, n_size[1], n_size[2]),  # Shape of the source (2D in YZ plane)
-    alpha=3
+    shape=(n_size[1], n_size[2]),  # Shape of the source, 2D in YZ plane, in micrometer (μm)
+    position=[0, 0, 0],  # source position in (x, y, z) in micrometer (μm)
+    source_plane='yz',  # The string is always sorted by alphabetical order, so 'yz' and 'zy' are both recognized as 'yz'.
+    wavelength=wavelength, 
+    pixel_size=pixel_size,
+    alpha=3, # width factor for Gaussian window
 )
-source_position = [0, 0, 0]  # Source position, at X start
+source_position = [0, 0, 0]  # Source position, at X start, in pixels
 
 # Run the wavesim iteration and get the computed field
 start = time()

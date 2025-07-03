@@ -20,7 +20,7 @@ from __init__ import plot_computed_and_reference
 # Parameters
 n_water = 1.33
 n_fat = 1.46
-wavelength = 0.532  # Wavelength in micrometers
+wavelength = 0.532  # Wavelength in micrometer (μm)
 pixel_size = wavelength / (3 * abs(n_fat))  # Pixel size in wavelength units
 periodic = (False, False, True)
 boundary_wavelengths = 5  # Boundary width in wavelengths
@@ -34,7 +34,7 @@ permittivity = np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILI
 
 # Source term
 source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
-source_position = [0, 0, 0]
+source_position = [0, 0, 0]  # source position in (x, y, z) in pixels
 
 # Run the wavesim iteration and get the computed field
 start = time()

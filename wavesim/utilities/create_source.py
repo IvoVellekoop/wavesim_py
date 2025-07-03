@@ -2,97 +2,209 @@ import numpy as np
 from typing import Sequence
 from scipy.signal.windows import gaussian
 
-from wavesim.engine import SparseArray
 from wavesim.engine.index_utils import shape_like
 
-def point_source(amplitude: complex = 1.0) -> np.ndarray:
-    return np.full(shape=(1, 1, 1), fill_value=amplitude, dtype=np.complex64)
+def point_source(
+    position: Sequence[int],
+    wavelength: float, 
+    pixel_size: float,
+    amplitude: complex = 1.0, 
+    ):
+    """Define a point source with given amplitude (default 1), and position
+    Args:
+        position: a tuple of 3 integers, the position of the source in micrometer (um).
+        wavelength: wavelength in micrometer (um)
+        pixel_size: pixel size in wavelength units
+        amplitude: amplitude to scale the source by. Default is 1.0
+    Returns:
+        source_values: 3D array of complex numbers with shape (1, 1, 1)
+        position: a tuple of 3 integers, the position of the source in pixels.
+    """
+    p = check_source_parameters(position)
+    shape = (1, 1, 1, 1) if p else (1, 1, 1)
+    position = np.asarray(position)
+    position[p:] = position[p:] * wavelength / pixel_size
+    position = tuple(position.astype(int))
+    return np.full(shape=shape, fill_value=amplitude, dtype=np.complex64), position
 
 
-def plane_wave(shape: shape_like, 
+def plane_wave(
+    shape: shape_like, 
+    position: Sequence[int],
+    source_plane: str,
+    wavelength: float, 
+    pixel_size: float,
     amplitude: complex = 1.0, 
     theta: float = None, 
     phi: float = None, 
-    wavelength: float = None, 
-    pixel_size: float = None
-) -> np.ndarray:
-    """Define a plane wave source. The source can be given an incident angle theta
+):
+    """Define a plane wave source. The source can be given an incident angle theta 
+    or azimuthal angle phi in radians.
 
     Args:
-        shape: shape of the source (3D array)
-        amplitude: amplitude to scale the source by. Default is 1.0
-        theta: angle of incidence of the source with respect to the source axis
-        phi: angle of incidence of the source in the plane orthogonal to the source axis
-        wavelength: wavelength in micrometers (um)
+        shape: shape of the source (3D array) in micrometer (um)
+        position: a tuple of 3 integers, the position of the source in micrometer (um).
+        source_plane: plane to define the source in. should be a string of one or two axes from x, y, and z. 
+            For example, for a 2D plane wave source in the xz plane, source_plane='xz'. 
+            The string is always sorted by alphabetical order, so 'xy' and 'yx' are both recognized as 'xy'.
+        wavelength: wavelength in micrometer (um)
         pixel_size: pixel size in wavelength units
+        amplitude: amplitude to scale the source by. Default is 1.0
+        theta: angle of incidence of the source with respect to the source axis in radians
+        phi: angle of incidence of the source in the plane orthogonal to the source axis in radians
     Returns:
-        data: source values (3D array of complex numbers with shape=shape)
+        source_values: 3D array of complex numbers with shape determined by shape and source_plane
+        position: a tuple of 3 integers, the position of the source in pixels.
     """
-    # Check that the shape is 3D and has one or two dimensions > 1 and one dimension == 1
-    if len(shape) != 3 or (shape.count(1) != 1 and shape.count(1) != 2):
-        raise IndexError(f"Shape {shape} is not valid for plane wave source")
+    source_plane = ''.join(sorted(source_plane.lower()))
 
-    data = np.ones(shape=shape, dtype=np.complex64)
+    p = check_source_parameters(position, shape, source_plane)
+
+    # convert shape from micrometers to pixels
+    shape = (np.asarray(shape) * wavelength / pixel_size).astype(int)
+    shape = (shape,) if isinstance(shape, int) or isinstance(shape, np.int64) else tuple(shape)
+
+    source_values = np.ones(shape=shape[0], dtype=np.complex64)
     if theta is not None:
-        data = source_angled(data, theta, wavelength, pixel_size)
-    data = amplitude * data
-    assert data.shape == shape, f"Data shape {data.shape} does not match expected shape {shape}"
-    return data.astype(np.complex64)
+        source_values = source_angled(source_values, theta, wavelength, pixel_size)
+
+    if len(shape) == 2:  # a 2D plane wave
+        source_values_ = np.ones(shape=shape[1], dtype=np.complex64)
+        if phi is not None:
+            source_values_ = source_angled(source_values_, phi, wavelength, pixel_size)
+        source_values = source_values[:, None] * source_values_  # 2D plane wave
+
+    source_values *= amplitude
+    assert source_values.shape == shape, f"Source shape {source_values.shape} does not match expected shape {shape}"
+    source_values = expand_source_shape(source_values, source_plane)
+    
+    source_values = source_values[None, ...] if p else source_values  # Add polarization dimension if polarization (p) is True
+    if p:
+        assert source_values.ndim == 4, f"Expected source shape {source_values.shape} to be 4D"
+    else:
+        assert source_values.ndim == 3, f"Expected source shape {source_values.shape} to be 3D"
+    position = np.asarray(position)
+    position[p:] = position[p:] * wavelength / pixel_size
+    position = tuple(position.astype(int))
+
+    return source_values.astype(np.complex64), position
 
 
-def gaussian_beam(shape: shape_like, 
+def gaussian_beam(
+    shape: shape_like, 
+    position: Sequence[int],
+    source_plane: str,
+    wavelength: float, 
+    pixel_size: float,
     amplitude: complex = 1.0, 
-    alpha: float = 3, 
-    sigma: float = None, 
     theta: float = None, 
     phi: float = None, 
-    wavelength: float = None, 
-    pixel_size: float = None
-) -> np.ndarray:
+    alpha: float = 3, 
+    sigma: float = None, 
+):
     """Define a plane wave source with a Guassian intensity profile, given by 
     :math:`w(n) = e^{ -\frac{1}{2} { \left( \alpha \frac{n}{(m-1)/2} \right) }^2 } = e^{-n^2 / 2\sigma^2}`
 
     gaussian(m, sigma) from scipy.signal.windows gives the same output as gausswin(m, alpha) from MATLAB,
     where m is the number of points in the Gaussian window. sigma = (m - 1) / (2 * alpha)
 
-    The Guassian beam can be given an incident angle theta
+    The Guassian beam can be given an incident angle theta or azimuthal angle phi in radians.
 
     Args:
-        shape: shape of the source (3D array)
+        shape: shape of the source (3D array) in micrometer (um)
+        position: a tuple of 3 integers, the position of the source in micrometer (um).
+        source_plane: plane to define the source in. should be a string of one or two axes from x, y, and z. 
+            For example, for a 2D Gaussian beam source in the xz plane, source_plane='xz'.
+            The string is always sorted by alphabetical order, so 'xy' and 'yx' are both recognized as 'xy'.
+        wavelength: wavelength in micrometer (um)
+        pixel_size: pixel size in wavelength units
         amplitude: amplitude to scale the source by. Default is 1.0
+        theta: angle of incidence of the source with respect to the source axis in radians
+        phi: angle of incidence of the source in the plane orthogonal to the source axis in radians
         alpha: (optional, instead of sigma) width factor for Gaussian window. Default is 3.
         sigma: (optional, instead of alpha) standard deviation
-        theta: angle of incidence of the source with respect to the source axis
-        phi: angle of incidence of the source in the plane orthogonal to the source axis
-        wavelength: wavelength in micrometers (um)
-        pixel_size: pixel size in wavelength units
     Returns:
-        data: source values (3D array of complex numbers with shape=shape)
+        source_values: 3D array of complex numbers with shape determined by shape and source_plane
+        position: a tuple of 3 integers, the position of the source in pixels.
     """
+    source_plane = ''.join(sorted(source_plane.lower()))
 
-    # Check that the shape is 3D and has one or two dimensions > 1 and one dimension == 1
-    if len(shape) != 3 or (shape.count(1) != 1 and shape.count(1) != 2):
-        raise IndexError(f"Shape {shape} is not valid for gaussian beam source")
+    p = check_source_parameters(position, shape, source_plane)
 
-    axs = np.where(np.asarray(shape) != 1)[0]
-    m = shape[axs[0]]  # number of points in the Gaussian window
+    # convert shape from micrometers to pixels
+    shape = (np.asarray(shape) * wavelength / pixel_size).astype(int)
+    shape = (shape,) if isinstance(shape, int) or isinstance(shape, np.int64) else tuple(shape)
+
+    m = shape[0]  # number of points in the Gaussian window
     if sigma is None:  # alpha is given as input and sigma is computed from it
         sigma = (m - 1) / (2 * alpha)  # Standard deviation for the Gaussian beam
-    data = gaussian(m, sigma)
+    source_values = gaussian(m, sigma)
     if theta is not None:
-        data = source_angled(data, theta, wavelength, pixel_size)
+        source_values = source_angled(source_values, theta, wavelength, pixel_size)
 
-    if shape.count(1) == 1:  # shape is 1 in one axes, for e.g. (1, y, z), so a 2D Gaussian beam
-        data_ = gaussian(shape[axs[1]], sigma)
+    if len(shape) == 2:  # a 2D Gaussian beam
+        source_values_ = gaussian(shape[1], sigma)
         if phi is not None:
-            data_ = source_angled(data_, phi, wavelength, pixel_size)
-        data = data[:, None] * data_  # 2D Gaussian beam
-    data = np.expand_dims(amplitude * data, axis=np.where(np.asarray(shape) == 1)[0].tolist())
-    assert data.shape == shape, f"Data shape {data.shape} does not match expected shape {shape}"
-    return data.astype(np.complex64)
+            source_values_ = source_angled(source_values_, phi, wavelength, pixel_size)
+        source_values = source_values[:, None] * source_values_  # 2D Gaussian beam
+
+    source_values *= amplitude
+    assert source_values.shape == shape, f"Source shape {source_values.shape} does not match expected shape {shape}"
+    source_values = expand_source_shape(source_values, source_plane)
+
+    source_values = source_values[None, ...] if p else source_values  # Add polarization dimension if polarization (p) is True
+    if p:
+        assert source_values.ndim == 4, f"Expected source shape {source_values.shape} to be 4D"
+    else:
+        assert source_values.ndim == 3, f"Expected source shape {source_values.shape} to be 3D"
+    position = np.asarray(position)
+    position[p:] = position[p:] * wavelength / pixel_size
+    position = tuple(position.astype(int))
+
+    return source_values.astype(np.complex64), position
 
 
-def source_angled(source, angle, wavelength, pixel_size):
+def source_angled(source_values, angle, wavelength, pixel_size):
     kx = 2 * np.pi / wavelength * np.sin(angle)
-    x = np.arange(1, source.shape[0] + 1) * pixel_size
-    return source * np.exp(1j * kx * x)
+    x = np.arange(1, source_values.shape[0] + 1) * pixel_size
+    return source_values * np.exp(1j * kx * x)
+
+
+def expand_source_shape(source_values, plane: str):
+    if plane == 'x':
+        return np.expand_dims(source_values, axis=(1, 2))
+    elif plane == 'y':
+        return np.expand_dims(source_values, axis=(0, 2))
+    elif plane == 'z':
+        return np.expand_dims(source_values, axis=(0, 1))
+    elif plane == 'xy':
+        return np.expand_dims(source_values, axis=(2))
+    elif plane == 'yz':
+        return np.expand_dims(source_values, axis=(0))
+    elif plane == 'xz':
+        return np.expand_dims(source_values, axis=(1))
+    else:
+        raise ValueError("source_plane should be in ['x', 'y', 'z', 'xy', 'yz', 'xz']")
+
+
+def check_source_parameters(position, shape=None, source_plane=None):
+    if len(tuple(position)) != 3 and len(tuple(position)) != 4:
+        raise ValueError(f"Source position {position} invalid, should be a tuple of 3 (or 4) integers indicating the (polarization axis and the) position in x, y, and z axes in micrometer (um)")
+    p = int(len(tuple(position)) == 4)  # polarization True (1) or False (0)
+    if p:
+        assert position[0] in [0, 1, 2], f"polarization axis, i.e., position[0], must be 0, 1, or 2 for x, y, or z polarization, respectively"
+
+    if shape is not None and source_plane is not None:
+        if source_plane in ['x', 'y', 'z']:
+            try:
+                len(shape) == 1
+            except TypeError:
+                isinstance(shape, int)
+            else:
+                print(f"Source shape {shape} invalid, should be 1D for source_plane='{source_plane}'")
+        elif source_plane in ['xy', 'yz', 'xz']:
+            assert len(shape) == 2, f"Source shape {shape} invalid, should be 2D for source_plane='{source_plane}'"
+        else:
+            raise ValueError("source_plane should be in ['x', 'y', 'z', 'xy', 'yz', 'xz']")
+
+    return p

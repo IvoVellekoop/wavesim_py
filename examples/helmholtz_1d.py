@@ -17,18 +17,21 @@ from tests import all_close, relative_error
 from __init__ import plot_computed_and_reference
 
 # Parameters
-wavelength = 1.0  # wavelength in micrometer (um)
+wavelength = 1.0  # wavelength in micrometer (μm)
 pixel_size = wavelength / 4  # pixel size in wavelength units
 periodic = (False, True, True)
 boundary_wavelengths = 5  # boundary width in wavelengths
 
 # Create refractive index map
-n_size = (256, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
+n_size = (256, 1, 1)  # size of simulation domain in the x, y, and z direction in pixels. We want to set up a 1D simulation, so y and z are 1.
 refractive_index = np.ones(n_size, dtype=np.complex64)  # background refractive index of 1
 refractive_index[99:130] = 1.5  # glass plate with refractive index of 1.5 in the defined region
 
-source_values = point_source()
-source_position = [0, 0, 0]  # source position (in pixels), (starting) edge of the domain
+source_values, source_position = point_source(
+    position=[0, 0, 0],  # source position at the (starting) edge of the domain in micrometer (μm)
+    wavelength=wavelength,
+    pixel_size=pixel_size
+)
 
 # Run the wavesim iteration and get the computed field
 start = time()

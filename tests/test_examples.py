@@ -22,7 +22,7 @@ from . import all_close
 def test_1d_glass_plate(n_domains: tuple[int, ...]):
     """Test for 1D propagation through glass plate. Compare with reference solution (matlab repo result)."""
     # Parameters
-    wavelength = 1.0  # wavelength in micrometer (um)
+    wavelength = 1.0  # wavelength in micrometer (μm)
     pixel_size = wavelength / 4  # pixel size in wavelength units
     periodic = (False, True, True)
     boundary_wavelengths = 5  # boundary width in wavelengths
@@ -32,8 +32,11 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
     refractive_index = np.ones(n_size, dtype=np.complex64)  # background refractive index of 1
     refractive_index[99:130] = 1.5  # glass plate with refractive index of 1.5 in the defined region
 
-    source_values = point_source()
-    source_position = [0, 0, 0]  # source position (in pixels), (starting) edge of the domain
+    source_values, source_position = point_source(
+        position=[0, 0, 0],  # source position at the (starting) edge of the domain in micrometer (μm)
+        wavelength=wavelength,
+        pixel_size=pixel_size
+    )
 
     # Run the wavesim iteration and get the computed field
     u = simulate(
@@ -75,7 +78,7 @@ def test_2d_low_contrast(n_domains):
     # Parameters
     n_water = 1.33
     n_fat = 1.46
-    wavelength = 0.532  # Wavelength in micrometers
+    wavelength = 0.532  # Wavelength in micrometer (μm)
     pixel_size = wavelength / (3 * abs(n_fat))  # Pixel size in wavelength units
     periodic = (False, False, True)
     boundary_wavelengths = 5  # Boundary width in wavelengths
@@ -89,7 +92,7 @@ def test_2d_low_contrast(n_domains):
 
     # Source term
     source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
-    source_position = [0, 0, 0]
+    source_position = [0, 0, 0]  # source position in (x, y, z) in pixels
 
     # Run the wavesim iteration and get the computed field
     u = simulate(
@@ -127,7 +130,7 @@ def test_2d_high_contrast(n_domains):
     # Parameters
     n_iron = 2.8954 + 2.9179j
     n_contrast = n_iron - 1
-    wavelength = 0.532  # Wavelength in micrometers
+    wavelength = 0.532  # Wavelength in micrometer (μm)
     pixel_size = wavelength / (3 * np.max(abs(n_contrast + 1)))  # Pixel size in wavelength units
     periodic = (False, False, True)
     boundary_wavelengths = 5  # Boundary width in wavelengths
@@ -144,7 +147,7 @@ def test_2d_high_contrast(n_domains):
 
     # Source term
     source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
-    source_position = [0, 0, 0]
+    source_position = [0, 0, 0]  # source position in (x, y, z) in pixels
 
     # Run the wavesim iteration and get the computed field
     u = simulate(
@@ -190,17 +193,21 @@ def test_2d_high_contrast(n_domains):
 def test_3d_disordered(n_domains):
     """Test for propagation in a 3D disordered medium. Compare with reference solution (matlab repo result)."""
     # Parameters
-    wavelength = 1.0  # Wavelength in micrometers
+    wavelength = 1.0  # Wavelength in micrometer (μm)
     pixel_size = wavelength / 4  # Pixel size in wavelength units
     periodic = (False, False, False)
     boundary_wavelengths = 2  # Boundary width in wavelengths
 
     # Load the refractive index map from a .mat file and square it to get permittivity
     permittivity = np.ascontiguousarray(loadmat("examples/matlab_results.mat")["n3d_disordered"]) ** 2
+    sim_size = (np.asarray(permittivity.shape) * pixel_size).astype(int)
 
     # Source term
-    source_values = point_source()
-    source_position = np.asarray(permittivity.shape) // 2 - 1  # Source position (in pixels), center of the domain
+    source_values, source_position = point_source(
+        position=sim_size // 2 - pixel_size,  # Source position in the center of the domain in micrometer (μm)
+        wavelength=wavelength,
+        pixel_size=pixel_size
+    )
 
     # Run the wavesim iteration and get the computed field
     u = simulate(

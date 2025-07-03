@@ -42,13 +42,13 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
 
 
 # Parameters
-wavelength = 1.0  # Wavelength in micrometers (um)
+wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 8  # Pixel size in wavelength units
 periodic = (False, False, True)
 boundary_wavelengths = 5  # Boundary width in wavelengths
 
 # Size of the simulation domain
-sim_size = np.array([16, 32])  # Simulation size in micrometers
+sim_size = np.array([16, 32])  # Simulation size in micrometer in micrometer (μm)
 n_size = sim_size * wavelength / pixel_size  # Size of the simulation domain in pixels
 n_size = tuple(n_size.astype(int)) + (1,)  # Add 3rd dimension for z-axis
 
@@ -59,14 +59,15 @@ permittivity = np.full(n_size, epsilon1, dtype=np.complex64)  # medium 1
 permittivity[n_size[0] // 2 :, ...] = epsilon2  # medium 2
 
 # Create a plane wave source with Gaussian intensity profile with incident angle theta
-source_values = gaussian_beam(
-    shape=(1, n_size[1]//2, 1), 
-    alpha=3, 
-    theta=np.pi / 4, 
+source_values, source_position = gaussian_beam(
+    shape=(sim_size[1]//2),  # source shape, 1D in Y direction, in micrometer (μm)
+    position=[2, 0, 0, 0],  # source position in [polarization axis, x , y, z]. 2 for z-polarization. x, y, z in micrometer (μm)
+    source_plane='y',
     wavelength=wavelength, 
-    pixel_size=pixel_size
-)[None, ...]  # Add an axis for polarization
-source_position = [2, 0, 0, 0]  # 2 for z-polarization
+    pixel_size=pixel_size,
+    theta=np.pi / 4, 
+    alpha=3, 
+)
 
 # Run the wavesim iteration and get the computed field
 start = time()

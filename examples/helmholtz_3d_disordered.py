@@ -17,17 +17,21 @@ from tests import all_close, relative_error
 from __init__ import plot_computed_and_reference
 
 # Parameters
-wavelength = 1.0  # Wavelength in micrometers
+wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 4  # Pixel size in wavelength units
 periodic = (False, False, False)
 boundary_wavelengths = 2  # Boundary width in wavelengths
 
 # Load the refractive index map from a .mat file and square it to get permittivity
 permittivity = np.ascontiguousarray(loadmat("examples/matlab_results.mat")["n3d_disordered"]) ** 2
+sim_size = np.asarray(permittivity.shape) * pixel_size
 
 # Source term
-source_values = point_source()
-source_position = np.asarray(permittivity.shape) // 2 - 1  # Source position (in pixels), center of the domain
+source_values, source_position = point_source(
+    position=sim_size // 2 - pixel_size,  # Source position in the center of the domain in micrometer (μm)
+    wavelength=wavelength,
+    pixel_size=pixel_size
+)
 
 # Run the wavesim iteration and get the computed field
 start = time()

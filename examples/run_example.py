@@ -16,13 +16,13 @@ from wavesim.simulate import simulate
 from __init__ import plot_computed
 
 # Parameters
-wavelength = 1.0  # Wavelength in micrometers
+wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 4  # Pixel size in wavelength units
 periodic = (False, False, False)
 boundary_wavelengths = 5  # Boundary width in wavelengths
 
 # Size of the simulation domain
-sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometers
+sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometer (μm)
 n_size = sim_size / pixel_size  # Size of the simulation domain in pixels
 n_size = tuple(n_size.astype(int))  # Convert to integer for indexing
 
@@ -30,8 +30,11 @@ n_size = tuple(n_size.astype(int))  # Convert to integer for indexing
 permittivity = random_permittivity(n_size)
 
 # Source term
-source_values = point_source()
-source_position = np.asarray(permittivity.shape) // 2  # Source position (in pixels), center of the domain
+source_values, source_position = point_source(
+    position=sim_size//2,  # source position in the center of the domain in micrometer (μm)
+    wavelength=wavelength,
+    pixel_size=pixel_size
+)
 
 # Run the wavesim iteration and get the computed field
 start = time()

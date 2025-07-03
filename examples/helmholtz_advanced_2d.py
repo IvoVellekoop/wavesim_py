@@ -45,7 +45,7 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
 # Parameters
 n_iron = 2.8954 + 2.9179j
 n_contrast = n_iron - 1
-wavelength = 0.532  # Wavelength in micrometers
+wavelength = 0.532  # Wavelength in micrometer (μm)
 pixel_size = wavelength / (3 * np.max(abs(n_contrast + 1)))  # Pixel size in wavelength units
 periodic = (False, False, True)
 boundary_wavelengths = 5  # Boundary width in wavelengths
@@ -62,7 +62,7 @@ permittivity = permittivity[..., None] ** 2  # Add a dimension to make the array
 
 # Source term
 source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
-source_position = [0, 0, 0]
+source_position = [0, 0, 0]  # source position in (x, y, z) in pixels
 
 # Run the wavesim iteration and get the computed field
 start = time()

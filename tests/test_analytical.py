@@ -158,15 +158,15 @@ def test_1d_analytical(n_domains: tuple[int, ...], use_gpu):
     boundary_wavelengths = 5  # boundary width in wavelengths
 
     # Refractive index map
-    n_size = (
-        512,
-        1,
-        1,
-    )  # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
+    sim_size = 128  # size of simulation domain in x direction in micrometer (um)
+    n_size = (int(sim_size * wavelength / pixel_size), 1, 1)  # We want to set up a 1D simulation, so y and z are 1.
     permittivity = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index squared) of 1
 
-    source_values = point_source()
-    source_position = np.asarray(n_size) // 2  # source position (in pixels), center of the domain
+    source_values, source_position = point_source(
+        position=[sim_size//2, 0, 0],  # source position in the center of the domain in micrometer (um)
+        wavelength=wavelength,
+        pixel_size=pixel_size
+    )
 
     # Run the wavesim iteration and get the computed field
     u = simulate(

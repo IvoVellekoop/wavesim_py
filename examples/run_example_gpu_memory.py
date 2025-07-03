@@ -24,7 +24,7 @@ from __init__ import plot_computed
 pool = cp.get_default_memory_pool()
 
 # Parameters
-wavelength = 1.0  # Wavelength in micrometers
+wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 4  # Pixel size in wavelength units
 periodic = (False, False, False)
 boundary_wavelengths = 5  # Boundary width in wavelengths
@@ -33,8 +33,8 @@ boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
 boundary_widths[np.array(periodic)] = 0
 
 # Size of the simulation domain
-sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometers
-n_size = sim_size / pixel_size  # Size of the simulation domain in pixels
+sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometer (μm)
+n_size = sim_size * wavelength / pixel_size  # Size of the simulation domain in pixels
 n_size = tuple(n_size.astype(int))  # Convert to integer for indexing
 
 initial_memory = pool.total_bytes() / 1024**3

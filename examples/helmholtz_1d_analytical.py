@@ -16,17 +16,21 @@ from tests import analytical_solution, all_close, relative_error
 from __init__ import plot_computed_and_reference
 
 # Parameters
-wavelength = 1.0  # wavelength in micrometer (um)
+wavelength = 1.0  # wavelength in micrometer (μm)
 periodic = (False, True, True)
 pixel_size = wavelength / 4  # pixel size in wavelength units
 boundary_wavelengths = 5  # boundary width in wavelengths
 
 # Refractive index map
-n_size = (512, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
+sim_size = 128  # size of simulation domain in x direction in micrometer (μm)
+n_size = (int(sim_size * wavelength / pixel_size), 1, 1)  # We want to set up a 1D simulation, so y and z are 1.
 permittivity = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index squared) of 1
 
-source_values = point_source()
-source_position = np.asarray(n_size) // 2  # source position (in pixels), center of the domain
+source_values, source_position = point_source(
+    position=[sim_size//2, 0, 0],  # source position in the center of the domain in micrometer (μm)
+    wavelength=wavelength,
+    pixel_size=pixel_size
+)
 
 # Run the wavesim iteration and get the computed field
 start = time()
@@ -43,7 +47,7 @@ print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim
 print(f"(Residual norm {residual_norm:.2e})")
 
 # Compute the analytical solution
-c = pixel_size * np.arange(n_size[0])
+c = np.arange(0, sim_size, pixel_size)
 c = c - c[source_position[0]]
 u_ref = analytical_solution(c, wavelength)
 

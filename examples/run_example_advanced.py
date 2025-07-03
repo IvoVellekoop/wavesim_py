@@ -14,11 +14,11 @@ from wavesim.utilities import create_medium, create_source
 from wavesim.simulate import simulate
 from __init__ import plot_computed
 
-#indicative materials. Optical refractive index at 1um (unless otherwise specified)
+#indicative materials. Optical refractive index at 1 μm (unless otherwise specified)
 material_ITO = np.complex64(1.3061 + 0.012939j) # In2O3-SnO2 (Indium tin oxide, ITO)
 material_PVP = np.complex64(1.5184 + 0.0011681j)  # PVP - Polyvinylpyrrolidone (a plastic)
 material_Si  = np.complex64(3.5750 + 0.00049020j)  # Silicon
-# 2.8954 + 2.9179j  # Iron (at wavelength = 0.532 um)
+# 2.8954 + 2.9179j  # Iron (at wavelength = 0.532 μm)
 material_Fe  = np.complex64(2.9277 + 3.8315j) # Iron
 material_Au  = np.complex64(0.22769 + 6.4731j)  # Gold 
 
@@ -47,13 +47,13 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
 
 
 # Parameters
-wavelength = 1.0  # Wavelength in micrometers
+wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 4  # Pixel size in wavelength units. Devided by 3x the max of the absolute to refractive index
 periodic = (False, False, False)
 boundary_wavelengths = 10  # Boundary width in wavelengths
 
 # Size of the simulation domain
-sim_size = 10 * np.array([2, 3, 4])  # Simulation size in micrometers
+sim_size = np.array([20, 30, 40])  # Simulation size in micrometer (μm)
 n_size = sim_size / pixel_size  # Size of the simulation domain in pixels
 n_size = tuple(n_size.astype(int))  # Convert to integer for indexing
 
@@ -70,12 +70,23 @@ permittivity = create_medium.cuboids_permittivity(n_size, orthogonal_shapes) # I
 
 # Sources term. A list of different sample sources at different locations is prepared. One or more can be combined in the simulation.
 sourceList =[]
-point_source = create_source.point_source()  # construct_source('point', (1, 1, 1))  # Point source
-gaussian_source = create_source.gaussian_beam(shape=(n_size[0], 1, n_size[2]), alpha=3)  #construct_source('gaussian_beam', (n_size[0], 1, n_size[2]))  # Gaussian beam in XZ plane at Y start
+point_source, ps_position = create_source.point_source(
+    position=sim_size//2,  # source position in the center of the domain in micrometer (μm)
+    wavelength=wavelength,
+    pixel_size=pixel_size
+)  # Point source
+gaussian_source, gs_position = create_source.gaussian_beam(
+    shape=(sim_size[0], sim_size[2]), 
+    position=[0, 0, 0],
+    source_plane='xz',  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
+    wavelength=wavelength, 
+    pixel_size=pixel_size,
+    alpha=3,  # width factor for Gaussian window
+)  # Gaussian beam in XZ plane at Y start
 
 # append the sources you want to use in the simulation
-#sourceList.append( (point_source, np.asarray(permittivity.shape) // 2 ) ) # Point source in the center of the domain
-sourceList.append( (gaussian_source, [0,0,0] ) ) # Gaussian beam in XZ plane at Y start 
+# sourceList.append( (point_source, ps_position) ) # Point source in the center of the domain
+sourceList.append( (gaussian_source, gs_position) ) # Gaussian beam in XZ plane at Y start 
 #sourceList.append( (gaussian_source, [0,permittivity.shape[1]//2,0]) ) # Gaussian beam in XZ plane at Y middle
 #sourceList.append( (gaussian_source, [0,permittivity.shape[1],0]) ) # Gaussian beam in XZ plane at Y end
 

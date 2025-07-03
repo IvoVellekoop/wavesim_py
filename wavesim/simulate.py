@@ -65,7 +65,10 @@ def simulate(
     boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
 
     # permittivity shape adjusted to include the absorbing boundaries
-    permittivity, roi = add_absorbing_boundaries(factory(permittivity, pixel_size=pixel_size, periodic=periodic), boundary_width, strength=1.0)
+    permittivity, roi = add_absorbing_boundaries(
+        factory(permittivity, pixel_size=pixel_size, periodic=periodic), 
+        boundary_width, 
+        strength=1.0)
 
     # Create a SparseArray for the sources
     top_left = [s.start for s in roi]

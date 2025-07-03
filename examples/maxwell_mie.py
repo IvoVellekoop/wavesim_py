@@ -18,7 +18,7 @@ from tests import relative_error
 from __init__ import plot_computed_and_reference
 
 # Parameters
-wavelength = 1.0  # Wavelength in micrometers (um)
+wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 5  # Pixel size in wavelength units
 periodic = (False, False, False)
 boundary_wavelengths = 4  # Boundary width in wavelengths

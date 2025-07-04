@@ -37,7 +37,8 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
     Returns:
         bool: True to continue the loop, False to stop.
     """
-    print(f"Iteration {iteration}: Residual Norm = {residual_norm:.2e}")
+    if iteration % 100 == 0:
+        print(f"Iteration {iteration}: Residual Norm = {residual_norm:.2e}")
 
     # Stop the loop if iteration exceeds 6000
     if iteration > 6000:
@@ -48,25 +49,37 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
-pixel_size = wavelength / 4  # Pixel size in wavelength units. Devided by 3x the max of the absolute to refractive index
+pixel_size = wavelength / 4  # Pixel size in wavelength units. Divided by (at least) 3 the max of the absolute of the highest refractive index. wavelength / 4 is recommended.
 periodic = (False, False, False)
-boundary_wavelengths = 10  # Boundary width in wavelengths
+boundary_wavelengths = 5  # Boundary width in wavelengths
 
 # Size of the simulation domain
-sim_size = np.array([20, 30, 40])  # Simulation size in micrometer (μm)
-n_size = sim_size / pixel_size  # Size of the simulation domain in pixels
-n_size = tuple(n_size.astype(int))  # Convert to integer for indexing
+sim_size = np.array([12, 10, 15])  # Simulation size in micrometer (μm)
 
-# Create permittivity map with orthogonal shapes or a random medium
+# Create permittivity map with orthogonal shapes or a random medium, with all relevant inputs in micrometer (μm)
 
-#Create  3D orthogonal blocks that consist of different materials
-#permittivity = create_medium.box_shape_permittivity(n_size, centerN = [0.5, 0.2, 0.5], sizeN = [0.5, 0.2, 0.5], material = material_PVP)
-orthogonal_shapes = []
-#orthogonal_shapes.append( ([0.5, 0.2, 0.5], [0.2, 0.2, 0.5], material_PVP) ) # PVP - Polyvinylpyrrolidone (a plastic)
-orthogonal_shapes.append( ([0.5, 0.4, 0.5], [0.2, 0.2, 0.5], material_Si) ) # Silicon
-permittivity = create_medium.cuboids_permittivity(n_size, orthogonal_shapes) # In2O3-SnO2 (Indium tin oxide, ITO)
-# or just use a random medium
-#permittivity = create_medium.random_permittivity(n_size)
+# Create a 3D permittivity map with a single block of a material
+material = material_PVP
+# pixel_size = wavelength / (3 * np.max(abs(material)))
+permittivity = create_medium.box_shape_permittivity(
+    sim_size, 
+    wavelength=wavelength, 
+    pixel_size=pixel_size,
+    center_size_material=[([6, 2, 7.5], [6, 2, 7.5], material)]
+)
+
+# # Create a 3D permittivity map with multiple 3D orthogonal blocks of different materials
+# center_size_material = []
+# center_size_material.append( ([6, 7, 7.5], [6, 2, 7.5], material_PVP) ) # PVP - Polyvinylpyrrolidone (a plastic)
+# center_size_material.append( ([6, 4, 7.5], [6, 2, 7.5], material_Si) ) # Silicon
+# permittivity = create_medium.cuboids_permittivity(
+#     shape=sim_size, 
+#     wavelength=wavelength, 
+#     pixel_size=pixel_size, 
+#     center_size_material=center_size_material)
+
+# # or just use a random medium
+# permittivity = create_medium.random_permittivity(sim_size, wavelength=wavelength, pixel_size=pixel_size)
 
 # Sources term. A list of different sample sources at different locations is prepared. One or more can be combined in the simulation.
 sourceList =[]

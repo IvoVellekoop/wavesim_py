@@ -7,8 +7,13 @@ from wavesim.engine import Array
 from wavesim.utilities import normalize
 
 
-def random_permittivity(shape: shape_like) -> Array:
-    np.random.seed(0)  # Set the random seed for reproducibility
+def random_permittivity(shape: shape_like, wavelength: float, pixel_size: float, seed = 0) -> Array:
+    """Construct a random permittivity (n^2) between 1 and 2 with a small positive imaginary part 
+    (between 0 and 0.03), and a refractive index of 1 in the first and last 5 pixels of the x axis"""
+    # convert shape from micrometers to pixels
+    shape = tuple((np.asarray(shape) * wavelength / pixel_size).astype(int))
+
+    np.random.seed(seed)  # Set the random seed for reproducibility
     n = (
         1.0 + np.random.rand(*shape).astype(np.float32) + 0.03j * np.random.rand(*shape).astype(np.float32)
     )  # Random refractive index
@@ -55,8 +60,10 @@ def window(x):
 
 
 def cuboids_permittivity(
-    shape: Sequence[int],  # Shape of the simulation domain
-    shapes: Sequence[
+    shape: shape_like,  # Shape of the simulation domain in micrometer (μm)
+    wavelength: float,
+    pixel_size: float,
+    center_size_material: Sequence[
         tuple[Sequence[float], Sequence[float], np.complex64]
     ],  # sequence of tuples (centerN, sizeN, material) for each shape
     background: np.complex64 = np.complex64(1 + 0j),  # background refractive index value
@@ -68,7 +75,7 @@ def cuboids_permittivity(
 
     Args:
         shape (Sequence[int]): Shape of the 3D array.
-        shapes (Sequence[tuple[Sequence[float], Sequence[float], np.complex64]]):
+        center_size_material (Sequence[tuple[Sequence[float], Sequence[float], np.complex64]]):
             Sequence of tuples where each tuple defines (centerN, sizeN, material).
         background (np.complex64): The refractive index value of the background.
 
@@ -76,24 +83,26 @@ def cuboids_permittivity(
         np.ndarray: 3D array with permittivity distribution.
 
     Raises:
-        ValueError: If the shapes are not 3D.
+        ValueError: If the center_size_material are not 3D.
     """
     # Check if the domain shape is 3D
     if len(shape) != 3:
         raise ValueError("The simulation domain must be 3D.")
 
-    # Check if all shapes are 3D
-    for centerN, sizeN, _ in shapes:
+    # Check if all center_size_material are 3D
+    for centerN, sizeN, _ in center_size_material:
         if len(centerN) != 3 or len(sizeN) != 3:
-            raise ValueError("All shapes must be 3D with center and size defined in 3 dimensions.")
+            raise ValueError("All center_size_material must be 3D with center and size defined in 3 dimensions.")
 
     # Delegate the creation of the permittivity distribution to `box_shape_permittivity`
-    return box_shape_permittivity(shape, shapes, background)
+    return box_shape_permittivity(shape, wavelength, pixel_size, center_size_material, background)
 
 
 def box_shape_permittivity(
-    shape: Sequence[int],  # Shape of the simulation domain
-    shapes: Sequence[
+    shape: shape_like,  # Shape of the simulation domain in micrometer (μm)
+    wavelength: float,
+    pixel_size: float,
+    center_size_material: Sequence[
         tuple[Sequence[float], Sequence[float], np.complex64]
     ],  # sequence of tuples (centerN, sizeN, material) for each shape
     background: np.complex64 = np.complex64(1 + 0j),  # background refractive index value
@@ -101,27 +110,34 @@ def box_shape_permittivity(
     """
     Create a NumPy array of complex64 with shape dimensions to define the permittivity distribution of the model.
     The whole area is filled with the background refractive index value, and the specified regions are filled with
-    the refractive index values of the materials. Ensures that the shapes do not overlap. Handles 1D, 2D, and 3D shapes.
+    the refractive index values of the materials. Ensures that the center_size_material do not overlap. Handles 1D, 2D, and 3D shapes.
 
     Args:
         shape (Sequence[int]): Shape of the array (1D, 2D, or 3D).
-        shapes (Sequence[tuple[Sequence[float], Sequence[float], np.complex64]]):
+        center_size_material (Sequence[tuple[Sequence[float], Sequence[float], np.complex64]]):
             Sequence of tuples where each tuple defines (centerN, sizeN, material).
         background (np.complex64): The refractive index value of the background.
 
     Returns:
         np.ndarray: Array with permittivity distribution.
     """
+    # convert shape from micrometers to pixels
+    shape = (np.asarray(shape) * wavelength / pixel_size).astype(int)
+
     # Create a NumPy array of complex64 with shape dimensions, filled with the background value
     model = np.full(shape, fill_value=background, dtype=np.complex64)
 
     # Create a mask to track filled regions
     filled_mask = np.zeros(shape, dtype=bool)
 
-    for centerN, sizeN, material in shapes:
-        # Calculate the center and size in absolute coordinates
-        center = np.floor([centerN[i] * shape[i] for i in range(len(shape))]).astype(int)
-        size = np.floor([sizeN[i] * shape[i] for i in range(len(shape))]).astype(int)
+    for centerN, sizeN, material in center_size_material:
+        # # Calculate the center and size in absolute coordinates
+        # center = np.floor([centerN[i] * shape[i] for i in range(len(shape))]).astype(int)
+        # size = np.floor([sizeN[i] * shape[i] for i in range(len(shape))]).astype(int)
+
+        # Calculate the center and size in pixels
+        center = (np.asarray(centerN) * wavelength / pixel_size).astype(int)
+        size = (np.asarray(sizeN) * wavelength / pixel_size).astype(int)
 
         # Calculate the start and end indices for the filled region
         start = [max(center[i] - size[i] // 2, 0) for i in range(len(shape))]
@@ -134,7 +150,7 @@ def box_shape_permittivity(
         # Check for overlap with already filled regions
         slices = tuple(slice(start[i], end[i]) for i in range(len(shape)))
         if np.any(filled_mask[slices]):
-            raise ValueError("Shapes in the sequence overlap. Please ensure non-overlapping shapes.")
+            raise ValueError("center_size_material in the sequence overlap. Please ensure non-overlapping center_size_material.")
 
         # Fill the specified region with the material value
         model[slices] = material
@@ -155,8 +171,8 @@ def sphere_permittivity(n_size, pixel_size, sphere_radius, sphere_index, bg_inde
 
     Args:
         n_size: Number of points in each dimension (Nx, Ny, Nz)
-        pixel_size: Pixel size in micrometers
-        sphere_radius: Sphere radius in micrometers
+        pixel_size: Pixel size in micrometer (μm)
+        sphere_radius: Sphere radius in micrometer (μm)
         sphere_index: Refractive index of the sphere
         bg_index: Background refractive index
         center: Center of the sphere (default: [0, 0, 0])

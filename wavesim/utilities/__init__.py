@@ -33,10 +33,12 @@ def add_absorbing_boundaries(
         boundary_widths = np.full((ndim, 2), boundary_widths)
     else:
         boundary_widths = np.asarray(boundary_widths)
-        if boundary_widths.shape != (ndim, 2):
+        if boundary_widths.shape != (ndim, 2) and boundary_widths.shape != (ndim,):
             raise ValueError(
                 "The number of boundary widths must match the number of dimensions of the permittivity array"
             )
+        if boundary_widths.shape == (ndim,):
+            boundary_widths = np.repeat(boundary_widths[...,None], 2, axis=1)
     if periodic is not None:
         boundary_widths[np.asarray(periodic), :] = 0  # set periodic boundaries to zero width
 

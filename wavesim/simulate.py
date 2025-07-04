@@ -62,7 +62,7 @@ def simulate(
     factory = CupyArray if use_gpu else NumpyArray  # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
 
     # Parameters
-    boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
+    boundary_width = (np.asarray(boundary_wavelengths) * wavelength / pixel_size).astype(int)  # Boundary width in pixels
 
     # permittivity shape adjusted to include the absorbing boundaries
     permittivity, roi = add_absorbing_boundaries(

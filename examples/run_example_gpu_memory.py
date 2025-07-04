@@ -34,13 +34,11 @@ boundary_widths[np.array(periodic)] = 0
 
 # Size of the simulation domain
 sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometer (μm)
-n_size = sim_size * wavelength / pixel_size  # Size of the simulation domain in pixels
-n_size = tuple(n_size.astype(int))  # Convert to integer for indexing
 
 initial_memory = pool.total_bytes() / 1024**3
 initial_free_memory = pool.free_bytes() / 1024**3
 
-permittivity = random_permittivity(n_size)
+permittivity = random_permittivity(sim_size, wavelength, pixel_size)
 permittivity, roi = add_absorbing_boundaries(NumpyArray(permittivity, pixel_size=pixel_size, periodic=periodic), boundary_widths, strength=1.0)
 factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)

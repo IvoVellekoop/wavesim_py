@@ -148,7 +148,6 @@ class _HelmholtzDomainV:
         correction_count = sum(~single_block) + sum(np.logical_or(~single_block, ~periodic))
         v_wrap = _make_wrap_matrix(pixel_size, np.max(boundary_widths))
         v_wrap_norm = 0.0 if v_wrap.size == 0 else np.linalg.norm(v_wrap, ord=2) * correction_count
-        print(v_wrap_norm)
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm)  # scale factor to reduce ||V|| to 0.95
 
         # scale and shift the kernels and V, and compute B_scat

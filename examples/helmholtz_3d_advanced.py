@@ -12,7 +12,7 @@ import sys
 sys.path.append(".")
 from wavesim.utilities import create_medium, create_source
 from wavesim.simulate import simulate
-from __init__ import plot_computed
+from examples import plot_computed
 
 #indicative materials. Optical refractive index at 1 μm (unless otherwise specified)
 material_ITO = np.complex64(1.3061 + 0.012939j) # In2O3-SnO2 (Indium tin oxide, ITO)
@@ -40,8 +40,8 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
     if iteration % 100 == 0:
         print(f"Iteration {iteration}: Residual Norm = {residual_norm:.2e}")
 
-    # Stop the loop if iteration exceeds 6000
-    if iteration > 6000:
+    # Stop the loop if iteration exceeds 10000
+    if iteration > 10000:
         return False
 
     return True
@@ -50,8 +50,6 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 4  # Pixel size in wavelength units. Divided by (at least) 3 the max of the absolute of the highest refractive index. wavelength / 4 is recommended.
-periodic = (False, False, False)
-boundary_wavelengths = 5  # Boundary width in wavelengths
 
 # Size of the simulation domain
 sim_size = np.array([12, 10, 15])  # Simulation size in micrometer (μm)
@@ -110,8 +108,8 @@ u, iterations, residual_norm = simulate(
     sources=sourceList, 
     wavelength=wavelength, 
     pixel_size=pixel_size, 
-    periodic=periodic, 
-    boundary_wavelengths=boundary_wavelengths, 
+    periodic=(False, False, False), 
+    boundary_wavelengths=5,  # Boundary width in wavelengths
     n_domains=None, 
     callback=simulation_callback
 )

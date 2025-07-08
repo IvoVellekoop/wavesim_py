@@ -15,28 +15,45 @@ if os.path.basename(os.getcwd()) == "examples":
 
 
 def plot_computed(x, pixel_size, normalize_x=True):
-    if x.ndim == 2:
-        x = x
-    elif x.ndim == 3:
-        x = x[:, :, x.shape[2] // 2]
+    if x.ndim == 1:
+        x_range = np.arange(x.shape[0]) * pixel_size
+        plt.subplot(211)
+        plt.plot(x_range, x.real)
+        plt.xlabel(r"$x~(\mu m)$")
+        plt.title("Real part")
+        plt.grid()
+
+        plt.subplot(212)
+        plt.plot(x_range, x.imag)
+        plt.xlabel(r"$x~(\mu m)$")
+        plt.title("Imaginary part")
+        plt.grid()
+
+        plt.tight_layout()
+        plt.show()
     else:
-        raise ValueError("x must be 2D or 3D")
+        if x.ndim == 2:
+            x = x
+        elif x.ndim == 3:
+            x = x[:, :, x.shape[2] // 2]
+        else:
+            raise ValueError("x must be 2D or 3D")
 
-    x = np.abs(x)
+        x = np.abs(x)
 
-    if normalize_x:
-        min_val = np.min(x)
-        x = normalize(x, a=1e-10 if min_val == 0 else 0.01 * min_val)
+        if normalize_x:
+            min_val = np.min(x)
+            x = normalize(x, a=1e-10 if min_val == 0 else 0.01 * min_val)
 
-    extent = np.array([0, x.shape[0], x.shape[1], 0]) * pixel_size
-    plt.imshow(x.T, cmap="inferno", extent=extent, norm=colors.LogNorm())
-    plt.xlabel(r"$x~(\mu m)$")
-    plt.ylabel(r"$y~(\mu m)$")
-    cbar = plt.colorbar(fraction=0.046, pad=0.04)
-    cbar.ax.set_title(r"$|E|$")
-    plt.tight_layout()
-    plt.show()
-    plt.close('all')
+        extent = np.array([0, x.shape[0], x.shape[1], 0]) * pixel_size
+        plt.imshow(x.T, cmap="inferno", extent=extent, norm=colors.LogNorm())
+        plt.xlabel(r"$x~(\mu m)$")
+        plt.ylabel(r"$y~(\mu m)$")
+        cbar = plt.colorbar(fraction=0.046, pad=0.04)
+        cbar.ax.set_title(r"$|E|$")
+        plt.tight_layout()
+        plt.show()
+        plt.close('all')
 
 
 def plot_computed_and_reference(x, x_ref, pixel_size, re=None, normalize_x=True):

@@ -15,31 +15,7 @@ import sys
 sys.path.append(".")
 from wavesim.simulate import simulate
 from tests import all_close, relative_error
-from __init__ import plot_computed_and_reference
-
-
-def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
-    """
-    Callback function to log simulation progress and control loop execution.
-
-    Args:
-        domain: The simulation domain.
-        iteration (int): The current iteration number.
-        x: The current solution vector.
-        residual_norm (float): The residual norm at the current iteration.
-        **kwargs: Additional arguments passed to the callback.
-
-    Returns:
-        bool: True to continue the loop, False to stop.
-    """
-    if iteration % 1000 == 0:
-        print(f"Iteration {iteration}: Residual Norm = {residual_norm:.2e}")
-
-    # Stop the loop if iteration exceeds 6000
-    if iteration > 17000:
-        return False
-
-    return True
+from examples import plot_computed_and_reference
 
 
 # Parameters
@@ -47,12 +23,10 @@ n_iron = 2.8954 + 2.9179j
 n_contrast = n_iron - 1
 wavelength = 0.532  # Wavelength in micrometer (μm)
 pixel_size = wavelength / (3 * np.max(abs(n_contrast + 1)))  # Pixel size in wavelength units
-periodic = (False, False, True)
-boundary_wavelengths = 5  # Boundary width in wavelengths
 
 # Load image and create refractive index map
 oversampling = 0.25
-im = np.asarray(open("examples/logo_structure_vector.png")) / 255  # Load image and normalize to [0, 1]
+im = np.asarray(open("examples/wavesim_mat_to_py/logo_structure_vector.png")) / 255  # Load image and normalize to [0, 1]
 n_im = (np.where(im[:, :, 2] > 0.25, 1, 0) * n_contrast) + 1  # Assign refractive index to pixels
 n_roi = int(oversampling * n_im.shape[0])  # Size of ROI in pixels
 permittivity = np.asarray(fromarray(n_im.real).resize((n_roi, n_roi), Resampling.BILINEAR)) + 1j * np.asarray(
@@ -71,16 +45,15 @@ u, iterations, residual_norm = simulate(
     sources=[ (source_values, source_position) ], 
     wavelength=wavelength, 
     pixel_size=pixel_size, 
-    boundary_wavelengths=boundary_wavelengths, 
-    periodic=periodic, 
-    callback=simulation_callback
+    boundary_wavelengths=5,  # Boundary width in wavelengths
+    periodic=(False, False, True)
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")
 
 # load dictionary of results from matlab wavesim/anysim for comparison and validation
-u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u2d_hc"])
+u_ref = np.squeeze(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["u2d_hc"])
 
 # Compute relative error with respect to the reference solution
 re = relative_error(u, u_ref)

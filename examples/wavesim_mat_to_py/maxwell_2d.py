@@ -14,38 +14,12 @@ sys.path.append(".")
 from wavesim.utilities.create_source import gaussian_beam
 from wavesim.simulate import simulate
 from tests import relative_error
-from __init__ import plot_computed_and_reference
-
-
-def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
-    """
-    Callback function to log simulation progress and control loop execution.
-
-    Args:
-        domain: The simulation domain.
-        iteration (int): The current iteration number.
-        x: The current solution vector.
-        residual_norm (float): The residual norm at the current iteration.
-        **kwargs: Additional arguments passed to the callback.
-
-    Returns:
-        bool: True to continue the loop, False to stop.
-    """
-    if iteration % 100 == 0:
-        print(f"Iteration {iteration}: Residual Norm = {residual_norm:.2e}")
-
-    # Stop the loop if iteration exceeds 1000
-    if iteration > 1000:
-        return False
-
-    return True
+from examples import plot_computed_and_reference
 
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 8  # Pixel size in wavelength units
-periodic = (False, False, True)
-boundary_wavelengths = 5  # Boundary width in wavelengths
 
 # Size of the simulation domain
 sim_size = np.array([16, 32])  # Simulation size in micrometer in micrometer (μm)
@@ -76,16 +50,15 @@ u, iterations, residual_norm = simulate(
     sources=[ (source_values, source_position) ], 
     wavelength=wavelength, 
     pixel_size=pixel_size, 
-    boundary_wavelengths=boundary_wavelengths, 
-    periodic=periodic,
-    callback=simulation_callback
+    boundary_wavelengths=5,  # Boundary width in wavelengths
+    periodic=(False, False, True)
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")
 
 # load dictionary of results from matlab wavesim/anysim for comparison and validation
-u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["maxwell_2d"])
+u_ref = np.squeeze(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["maxwell_2d"])
 u_ref = np.moveaxis(u_ref, -1, 0)  # polarization is in the last axis in MATLAB
 u_ref = u_ref[(1, 0, 2), ...]  # x and y polarization are switched in MATLAB
 

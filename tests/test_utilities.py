@@ -277,17 +277,12 @@ def test_source_invalid_shape(src_ishape_pos):
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
     pixel_size = wavelength / 3  # pixel size in wavelength units
-    boundary_wavelengths = 2  # boundary width in wavelengths
-
-    # Create permittivity map
-    permittivity = random_permittivity((5, 42, 13))
 
     with pytest.raises(AssertionError):
-        sources = [ (src(
+        [ (src(
             shape=shape_plane[0], 
             position=position, 
             source_plane=shape_plane[1], 
             wavelength=wavelength, 
             pixel_size=pixel_size
-        )) 
-                    for src, shape_plane, position in src_ishape_pos ]
+        )) for src, shape_plane, position in src_ishape_pos ]

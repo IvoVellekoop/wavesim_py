@@ -153,9 +153,7 @@ def test_1d_analytical(n_domains: tuple[int, ...], use_gpu):
     """Test for 1D free-space propagation. Compare with analytic solution"""
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (um)
-    periodic = (False, True, True)
     pixel_size = wavelength / 4  # pixel size in wavelength units
-    boundary_wavelengths = 5  # boundary width in wavelengths
 
     # Refractive index map
     sim_size = 128  # size of simulation domain in x direction in micrometer (um)
@@ -174,8 +172,8 @@ def test_1d_analytical(n_domains: tuple[int, ...], use_gpu):
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength,
         pixel_size=pixel_size,
-        boundary_wavelengths=boundary_wavelengths,
-        periodic=periodic,
+        boundary_wavelengths=5,  # boundary width in wavelengths
+        periodic=(False, True, True),
         use_gpu=use_gpu,
         n_domains=n_domains,
     )[0]

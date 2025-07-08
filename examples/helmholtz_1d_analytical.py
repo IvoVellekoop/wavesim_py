@@ -13,13 +13,11 @@ sys.path.append(".")
 from wavesim.utilities.create_source import point_source
 from wavesim.simulate import simulate
 from tests import analytical_solution, all_close, relative_error
-from __init__ import plot_computed_and_reference
+from examples import plot_computed_and_reference
 
 # Parameters
 wavelength = 1.0  # wavelength in micrometer (μm)
-periodic = (False, True, True)
 pixel_size = wavelength / 4  # pixel size in wavelength units
-boundary_wavelengths = 5  # boundary width in wavelengths
 
 # Refractive index map
 sim_size = 128  # size of simulation domain in x direction in micrometer (μm)
@@ -39,8 +37,8 @@ u, iterations, residual_norm = simulate(
     sources=[ (source_values, source_position) ], 
     wavelength=wavelength,
     pixel_size=pixel_size, 
-    boundary_wavelengths=boundary_wavelengths, 
-    periodic=periodic
+    boundary_wavelengths=5,  # boundary width in wavelengths 
+    periodic=(False, True, True)
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")

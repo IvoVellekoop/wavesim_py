@@ -14,7 +14,7 @@ from . import relative_error_check
 
 """Tests to compare the results of wavesim_py Maxwell with that of wavesim (MATLAB)"""
 script_dir = Path(__file__).parent
-data_file_path = script_dir.parent / "examples" / "matlab_results.mat"
+data_file_path = script_dir.parent / "examples" / "wavesim_mat_to_py" / "matlab_results.mat"
 reference_data = loadmat(str(data_file_path))
 
 def test_maxwell_mie():
@@ -92,8 +92,6 @@ def test_maxwell_2d(use_gpu):
     # simulation parameters
     wavelength = 1.0  # Wavelength in micrometer (μm)
     pixel_size = wavelength / 8  # Pixel size in wavelength units
-    periodic = (False, False, True)
-    boundary_wavelengths = 4  # Boundary width in wavelengths
 
     # Size of the simulation domain
     sim_size = np.array([16, 32])  # Simulation size in micrometer (μm)
@@ -122,8 +120,8 @@ def test_maxwell_2d(use_gpu):
         sources=[ (source_values, source_position) ],
         wavelength=wavelength,
         pixel_size=pixel_size,
-        boundary_wavelengths=boundary_wavelengths,
-        periodic=periodic,
+        boundary_wavelengths=4,  # Boundary width in wavelengths
+        periodic=(False, False, True),
         use_gpu=use_gpu
     )[0]
 

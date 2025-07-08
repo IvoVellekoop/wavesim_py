@@ -13,7 +13,7 @@ sys.path.append(".")
 from wavesim.utilities.create_medium import random_permittivity
 from wavesim.utilities.create_source import point_source
 from wavesim.simulate import simulate
-from __init__ import plot_computed
+from examples import plot_computed
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)

@@ -14,16 +14,14 @@ sys.path.append(".")
 from wavesim.utilities.create_source import point_source
 from wavesim.simulate import simulate
 from tests import all_close, relative_error
-from __init__ import plot_computed_and_reference
+from examples import plot_computed_and_reference
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 4  # Pixel size in wavelength units
-periodic = (False, False, False)
-boundary_wavelengths = 2  # Boundary width in wavelengths
 
 # Load the refractive index map from a .mat file and square it to get permittivity
-permittivity = np.ascontiguousarray(loadmat("examples/matlab_results.mat")["n3d_disordered"]) ** 2
+permittivity = np.ascontiguousarray(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["n3d_disordered"]) ** 2
 sim_size = np.asarray(permittivity.shape) * pixel_size
 
 # Source term
@@ -40,15 +38,15 @@ u, iterations, residual_norm = simulate(
     sources=[ (source_values, source_position) ], 
     wavelength=wavelength, 
     pixel_size=pixel_size, 
-    boundary_wavelengths=boundary_wavelengths, 
-    periodic=periodic
+    boundary_wavelengths=2,  # Boundary width in wavelengths
+    periodic=(False, False, False)
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")
 
 # load dictionary of results from matlab wavesim/anysim for comparison and validation
-u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u3d_disordered"])
+u_ref = np.squeeze(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["u3d_disordered"])
 
 # Compute relative error with respect to the reference solution
 re = relative_error(u, u_ref)

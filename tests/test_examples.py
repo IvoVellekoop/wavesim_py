@@ -24,8 +24,6 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
     pixel_size = wavelength / 4  # pixel size in wavelength units
-    periodic = (False, True, True)
-    boundary_wavelengths = 5  # boundary width in wavelengths
 
     # Create refractive index map
     n_size = (256, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
@@ -44,13 +42,13 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength, 
         pixel_size=pixel_size, 
-        boundary_wavelengths=boundary_wavelengths, 
-        periodic=periodic, 
+        boundary_wavelengths=5,  # boundary width in wavelengths
+        periodic=(False, True, True), 
         n_domains=n_domains
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
-    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u_1d"])
+    u_ref = np.squeeze(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["u_1d"])
 
     # Compute relative error with respect to the reference solution
     re = relative_error(u, u_ref)
@@ -80,12 +78,10 @@ def test_2d_low_contrast(n_domains):
     n_fat = 1.46
     wavelength = 0.532  # Wavelength in micrometer (μm)
     pixel_size = wavelength / (3 * abs(n_fat))  # Pixel size in wavelength units
-    periodic = (False, False, True)
-    boundary_wavelengths = 5  # Boundary width in wavelengths
 
     # Load image and create refractive index map
     oversampling = 0.25
-    im = np.asarray(open("examples/logo_structure_vector.png")) / 255  # Load image and normalize to [0, 1]
+    im = np.asarray(open("examples/wavesim_mat_to_py/logo_structure_vector.png")) / 255  # Load image and normalize to [0, 1]
     n_im = (np.where(im[:, :, 2] > 0.25, 1, 0) * (n_fat - n_water)) + n_water  # Assign refractive index to pixels
     n_roi = int(oversampling * n_im.shape[0])  # Size of ROI in pixels
     permittivity = np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None] ** 2  # permittivity of the domain
@@ -100,13 +96,13 @@ def test_2d_low_contrast(n_domains):
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength, 
         pixel_size=pixel_size, 
-        boundary_wavelengths=boundary_wavelengths, 
-        periodic=periodic, 
+        boundary_wavelengths=5,  # Boundary width in wavelengths 
+        periodic=(False, False, True), 
         n_domains=n_domains
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
-    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u2d_lc"])
+    u_ref = np.squeeze(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["u2d_lc"])
 
     # Compute relative error with respect to the reference solution
     re = relative_error(u, u_ref)
@@ -132,12 +128,10 @@ def test_2d_high_contrast(n_domains):
     n_contrast = n_iron - 1
     wavelength = 0.532  # Wavelength in micrometer (μm)
     pixel_size = wavelength / (3 * np.max(abs(n_contrast + 1)))  # Pixel size in wavelength units
-    periodic = (False, False, True)
-    boundary_wavelengths = 5  # Boundary width in wavelengths
 
     # Load image and create refractive index map
     oversampling = 0.25
-    im = np.asarray(open("examples/logo_structure_vector.png")) / 255  # Load image and normalize to [0, 1]
+    im = np.asarray(open("examples/wavesim_mat_to_py/logo_structure_vector.png")) / 255  # Load image and normalize to [0, 1]
     n_im = (np.where(im[:, :, 2] > 0.25, 1, 0) * n_contrast) + 1  # Assign refractive index to pixels
     n_roi = int(oversampling * n_im.shape[0])  # Size of ROI in pixels
     permittivity = np.asarray(fromarray(n_im.real).resize((n_roi, n_roi), Resampling.BILINEAR)) + 1j * np.asarray(
@@ -155,14 +149,14 @@ def test_2d_high_contrast(n_domains):
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength, 
         pixel_size=pixel_size, 
-        boundary_wavelengths=boundary_wavelengths, 
-        periodic=periodic, 
+        boundary_wavelengths=5,  # Boundary width in wavelengths
+        periodic=(False, False, True), 
         n_domains=n_domains, 
         max_iterations=int(1.0e5)
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
-    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u2d_hc"])
+    u_ref = np.squeeze(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["u2d_hc"])
 
     # Compute relative error with respect to the reference solution
     re = relative_error(u, u_ref)
@@ -195,11 +189,9 @@ def test_3d_disordered(n_domains):
     # Parameters
     wavelength = 1.0  # Wavelength in micrometer (μm)
     pixel_size = wavelength / 4  # Pixel size in wavelength units
-    periodic = (False, False, False)
-    boundary_wavelengths = 2  # Boundary width in wavelengths
 
     # Load the refractive index map from a .mat file and square it to get permittivity
-    permittivity = np.ascontiguousarray(loadmat("examples/matlab_results.mat")["n3d_disordered"]) ** 2
+    permittivity = np.ascontiguousarray(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["n3d_disordered"]) ** 2
     sim_size = (np.asarray(permittivity.shape) * pixel_size).astype(int)
 
     # Source term
@@ -215,13 +207,13 @@ def test_3d_disordered(n_domains):
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength, 
         pixel_size=pixel_size, 
-        boundary_wavelengths=boundary_wavelengths, 
-        periodic=periodic, 
+        boundary_wavelengths=2,  # Boundary width in wavelengths
+        periodic=(False, False, False), 
         n_domains=n_domains
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
-    u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["u3d_disordered"])
+    u_ref = np.squeeze(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["u3d_disordered"])
 
     # Compute relative error with respect to the reference solution
     re = relative_error(u, u_ref)

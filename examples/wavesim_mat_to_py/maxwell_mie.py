@@ -15,13 +15,13 @@ sys.path.append(".")
 from wavesim.simulate import simulate
 from wavesim.utilities import create_sphere
 from tests import relative_error
-from __init__ import plot_computed_and_reference
+from examples import plot_computed_and_reference
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 5  # Pixel size in wavelength units
-periodic = (False, False, False)
 boundary_wavelengths = 4  # Boundary width in wavelengths
+periodic = (False, False, False)
 n_size = (120, 120, 120)  # Size of the simulation domain in pixels
 
 # Generate a refractive index map
@@ -49,7 +49,7 @@ u_sphere, iterations, residual_norm = simulate(
     sources=[ (source_values, source_position) ], 
     wavelength=wavelength,
     pixel_size=pixel_size,
-    boundary_wavelengths=boundary_wavelengths,
+    boundary_wavelengths=boundary_wavelengths, 
     periodic=periodic
 )
 sim_time = time() - start
@@ -76,7 +76,7 @@ print(f"(Residual norm {residual_norm:.2e})")
 u = (u_sphere - u_bg)[1, n_size[0]//2, ...]  # 2D section of the y-polarization component to compare with analytical solution
 
 # load results from matlab wavesim for comparison and validation
-u_ref = np.squeeze(loadmat("examples/matlab_results.mat")["maxwell_mie"])
+u_ref = np.squeeze(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["maxwell_mie"])
 
 # Compute relative error with respect to the reference solution
 re = relative_error(u, u_ref)

@@ -36,11 +36,11 @@ parameters = [
 
 def construct_domain(n_size, n_domains, n_boundary, periodic=(False, False, True)):
     """Construct a domain or multi-domain"""
-    permittivity = random_permittivity(n_size, pixel_size=0.25, periodic=periodic)
+    permittivity = random_permittivity(n_size)
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
     return Helmholtz(
-        permittivity=permittivity, wavelength=1.0, boundary_width=n_boundary
+        permittivity=permittivity, pixel_size=0.25, wavelength=1.0, periodic=periodic, boundary_width=n_boundary
     )
 
 

@@ -8,7 +8,7 @@ from wavesim.engine.index_utils import shape_like
 
 
 def add_absorbing_boundaries(
-    permittivity: Array, boundary_widths: boundary_spec, strength: float
+    permittivity: Array, boundary_widths: boundary_spec, strength: float, *, periodic: Sequence[bool] | None = None
 ) -> tuple[Array, tuple[slice, ...]]:
     """Pads the permittivity array with absorbing boundaries.
 
@@ -18,6 +18,8 @@ def add_absorbing_boundaries(
             This is the largest imaginary part of the curve that is added to the permittivity
         boundary_widths: Width of the absorbing boundaries as an array of shape (ndim, 2) or a
             tuple of tuples (boundary_left, boundary_right), or a scalar to indicate all boundaries have the same width
+        periodic: Boolean for each axis, if True the boundary is periodic and no absorbing boundary is added.
+            This is especially useful when passing an integer value as boundary widths.
 
     Returns:
         tuple of
@@ -25,7 +27,6 @@ def add_absorbing_boundaries(
         - roi: A tuple of slices that can be used to extract the original permittivity array from the padded array.
     """
     ndim = permittivity.ndim
-    periodic = permittivity.periodic
     permittivity = as_complex(permittivity)  # ensure permittivity has a complex data type
     if ndim != 3:
         raise ValueError("The permittivity must be a 3-dimensional array")

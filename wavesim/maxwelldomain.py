@@ -31,6 +31,8 @@ class Maxwell(Domain):
         self,
         *,
         permittivity: Array,
+        pixel_size: float,
+        periodic: tuple[bool, ...] = (True, True, True),
         wavelength: float,
         center_radius_override: (complex, float) = None,
     ):
@@ -45,10 +47,10 @@ class Maxwell(Domain):
         allocator.arguments["shape"] = vector_shape
         super().__init__(
             shape=permittivity.shape,
-            pixel_size=permittivity.pixel_size,
+            pixel_size=pixel_size,
             wavelength=wavelength,
             allocator=allocator,
-            periodic=permittivity.periodic,
+            periodic=periodic,
         )
 
         # Determine optimum shift to reduce ||V|| and scale so that ||V|| = 0.95

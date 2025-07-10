@@ -30,22 +30,11 @@ class Array(ABC):
     Where one or more of the Array classes is replaced by the specific backend class.
     """
 
-    def __init__(
-        self, 
-        /, 
-        *, 
-        shape: shape_like, 
-        dtype: np.dtype, 
-        pixel_size: float, 
-        periodic: tuple[bool, bool, bool] = (False, False, False), 
-        **kwargs
-    ):
+    def __init__(self, /, *, shape: shape_like, dtype: np.dtype, **kwargs):
         if dtype not in (np.float16, np.float32, np.float64, np.complex64, np.complex128):
             raise ValueError(f"Unsupported data type {dtype}")
         self.dtype = dtype
         self.shape = tuple(shape)
-        self.pixel_size = pixel_size
-        self.periodic = periodic
         self._kwargs = kwargs
 
     def __repr__(self):
@@ -212,11 +201,9 @@ class Factory:
         self.arguments = template._kwargs.copy()
         self.arguments["shape"] = template.shape
         self.arguments["dtype"] = template.dtype
-        self.arguments["pixel_size"] = template.pixel_size
-        self.arguments["periodic"] = template.periodic
 
     def __call__(self, data: array_like | None = None, **kwargs):
-        """Return an empty array with the same shape, position, data type, and pixel size as this array, unless overridden."""
+        """Return an empty array with the same shape, position, and data type as this array, unless overridden."""
         # use defaults for missing arguments
         arguments = {**self.arguments, **kwargs}
         return self.constructor(data, **arguments)

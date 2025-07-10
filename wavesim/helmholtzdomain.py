@@ -47,15 +47,17 @@ class Helmholtz(Domain):
         self,
         *,
         permittivity: Array,
+        pixel_size: float,
         wavelength: float,
+        periodic: tuple[bool, bool, bool] = (False, False, False),
         boundary_width: int = 8,
     ):
         super().__init__(
             shape=permittivity.shape,
-            pixel_size=permittivity.pixel_size,
+            pixel_size=pixel_size,
             wavelength=wavelength,
             allocator=permittivity.factory().to_complex(),
-            periodic=permittivity.periodic,
+            periodic=periodic,
         )
         # todo: more efficient to scale permittivity once, now it is scaled with k02 first and then with self.scale
         scale(self.k02, permittivity, out=permittivity)
@@ -70,7 +72,7 @@ class Helmholtz(Domain):
         for idx, block in block_enumerate(permittivity):
             self.domains[idx] = _HelmholtzDomainV(
                 block,
-                self.pixel_size,
+                pixel_size,
                 self.shift.blocks[idx],
                 v_scat_norm,
                 periodic,

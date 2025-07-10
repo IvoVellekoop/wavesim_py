@@ -12,7 +12,9 @@ def point_source(
     ):
     """Define a point source with given amplitude (default 1), and position
     Args:
-        position: a tuple of 3 integers, the position of the source in micrometer (um).
+        position: a tuple of 3 or 4 integers, the position of the source in pixels. 
+            3 integers (x, y, z) for solving the Helmholtz equation (scalar).
+            4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
         wavelength: wavelength in micrometer (um)
         pixel_size: pixel size in wavelength units
         amplitude: amplitude to scale the source by. Default is 1.0
@@ -43,7 +45,9 @@ def plane_wave(
 
     Args:
         shape: shape of the source (3D array) in micrometer (um)
-        position: a tuple of 3 integers, the position of the source in micrometer (um).
+        position: a tuple of 3 or 4 integers, the position of the source in pixels. 
+            3 integers (x, y, z) for solving the Helmholtz equation (scalar).
+            4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
         source_plane: plane to define the source in. should be a string of one or two axes from x, y, and z. 
             For example, for a 2D plane wave source in the xz plane, source_plane='xz'. 
             The string is always sorted by alphabetical order, so 'xy' and 'yx' are both recognized as 'xy'.
@@ -112,7 +116,9 @@ def gaussian_beam(
 
     Args:
         shape: shape of the source (3D array) in micrometer (um)
-        position: a tuple of 3 integers, the position of the source in micrometer (um).
+        position: a tuple of 3 or 4 integers, the position of the source in pixels. 
+            3 integers (x, y, z) for solving the Helmholtz equation (scalar).
+            4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
         source_plane: plane to define the source in. should be a string of one or two axes from x, y, and z. 
             For example, for a 2D Gaussian beam source in the xz plane, source_plane='xz'.
             The string is always sorted by alphabetical order, so 'xy' and 'yx' are both recognized as 'xy'.

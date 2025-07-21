@@ -55,7 +55,7 @@ permittivity = random_permittivity(sim_size, wavelength, pixel_size, seed=42)
 # Source term
 source_values, source_position = gaussian_beam(
     shape=(sim_size[1], sim_size[2]),  # source shape in micrometer (μm)
-    position=[0, 0, 0, 0],  # source position in (x, y, z) in micrometer (μm)
+    position=[0, 0, sim_size[1] / 2, sim_size[2] / 2],  # source center position in (x, y, z) in micrometer (μm)
     source_plane='yz',  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
     wavelength=wavelength, 
     pixel_size=pixel_size

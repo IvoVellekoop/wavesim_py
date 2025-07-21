@@ -88,7 +88,7 @@ point_source, ps_position = create_source.point_source(
 )  # Point source
 gaussian_source, gs_position = create_source.gaussian_beam(
     shape=(sim_size[0], sim_size[2]), 
-    position=[0, 0, 0],
+    position=[sim_size[0] / 2, 0, sim_size[2] / 2],
     source_plane='xz',  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
     wavelength=wavelength, 
     pixel_size=pixel_size,

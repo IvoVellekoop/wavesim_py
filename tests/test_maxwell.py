@@ -108,7 +108,7 @@ def test_maxwell_2d(use_gpu):
     # Create a plane wave source with Gaussian intensity profile with incident angle theta
     source_values, source_position = gaussian_beam(
         shape=(sim_size[1]//2),  # source shape, 1D in Y direction, in micrometer (μm)
-        position=[2, 0, 0, 0],  # source position in [polarization axis, x , y, z]. 2 for z-polarization. x, y, z in micrometer (μm)
+        position=[2, 0, sim_size[1] / 4, 0],  # source position in [polarization axis, x , y, z]. 2 for z-polarization. x, y, z in micrometer (μm)
         source_plane='y',
         wavelength=wavelength, 
         pixel_size=pixel_size,

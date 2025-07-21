@@ -25,7 +25,7 @@ n_size = (int(sim_size * wavelength / pixel_size), 1, 1)  # We want to set up a 
 permittivity = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index squared) of 1
 
 source_values, source_position = point_source(
-    position=[sim_size//2, 0, 0],  # source position in the center of the domain in micrometer (μm)
+    position=[sim_size//2, 0, 0],  # source center position in the center of the domain in micrometer (μm)
     wavelength=wavelength,
     pixel_size=pixel_size
 )

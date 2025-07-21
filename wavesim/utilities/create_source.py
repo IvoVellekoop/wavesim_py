@@ -5,24 +5,25 @@ from scipy.signal.windows import gaussian
 from wavesim.engine.index_utils import shape_like
 
 def point_source(
-    position: Sequence[int],
+    position: Sequence[float],
     wavelength: float, 
     pixel_size: float,
     amplitude: complex = 1.0, 
     ):
     """Define a point source with given amplitude (default 1), and position
     Args:
-        position: a tuple of 3 or 4 integers, the position of the source in pixels. 
-            3 integers (x, y, z) for solving the Helmholtz equation (scalar).
-            4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
+        position: a tuple of 3 or 4 floats, the position of the center of the source in micrometer (um).
+            3 floats (x, y, z) for solving the Helmholtz equation (scalar).
+            4 floats (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
         wavelength: wavelength in micrometer (um)
         pixel_size: pixel size in wavelength units
         amplitude: amplitude to scale the source by. Default is 1.0
     Returns:
-        source_values: 3D array of complex numbers with shape (1, 1, 1)
-        position: a tuple of 3 integers, the position of the source in pixels.
+        source_values: 3D (4D) array of complex numbers with shape (1, 1, 1) ((1, 1, 1, 1))
+        position: a tuple of 3 (4) integers indicating (the polarization and) the position of the source in pixels.
     """
-    p = check_source_parameters(position)
+    check_source_parameters(position)
+    p = polarization_(position)
     shape = (1, 1, 1, 1) if p else (1, 1, 1)
     position = np.asarray(position)
     position[p:] = position[p:] * wavelength / pixel_size
@@ -32,7 +33,7 @@ def point_source(
 
 def plane_wave(
     shape: shape_like, 
-    position: Sequence[int],
+    position: Sequence[float],
     source_plane: str,
     wavelength: float, 
     pixel_size: float,
@@ -45,9 +46,9 @@ def plane_wave(
 
     Args:
         shape: shape of the source (3D array) in micrometer (um)
-        position: a tuple of 3 or 4 integers, the position of the source in pixels. 
-            3 integers (x, y, z) for solving the Helmholtz equation (scalar).
-            4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
+        position: a tuple of 3 or 4 floats, the position of the center of the source in micrometer (um).
+            3 floats (x, y, z) for solving the Helmholtz equation (scalar).
+            4 floats (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
         source_plane: plane to define the source in. should be a string of one or two axes from x, y, and z. 
             For example, for a 2D plane wave source in the xz plane, source_plane='xz'. 
             The string is always sorted by alphabetical order, so 'xy' and 'yx' are both recognized as 'xy'.
@@ -58,11 +59,12 @@ def plane_wave(
         phi: angle of incidence of the source in the plane orthogonal to the source axis in radians
     Returns:
         source_values: 3D array of complex numbers with shape determined by shape and source_plane
-        position: a tuple of 3 integers, the position of the source in pixels.
+        position: a tuple of 3 (4) integers indicating (the polarization and) the position of the source in pixels.
     """
     source_plane = ''.join(sorted(source_plane.lower()))
 
-    p = check_source_parameters(position, shape, source_plane)
+    check_source_parameters(position, shape, source_plane)
+    p = polarization_(position)
 
     # convert shape from micrometers to pixels
     shape = (np.asarray(shape) * wavelength / pixel_size).astype(int)
@@ -89,6 +91,8 @@ def plane_wave(
         assert source_values.ndim == 3, f"Expected source shape {source_values.shape} to be 3D"
     position = np.asarray(position)
     position[p:] = position[p:] * wavelength / pixel_size
+    for i, axis in enumerate(source_plane):
+        position[p + "xyz".index(axis)] -= shape[i] // 2
     position = tuple(position.astype(int))
 
     return source_values.astype(np.complex64), position
@@ -96,7 +100,7 @@ def plane_wave(
 
 def gaussian_beam(
     shape: shape_like, 
-    position: Sequence[int],
+    position: Sequence[float],
     source_plane: str,
     wavelength: float, 
     pixel_size: float,
@@ -116,9 +120,9 @@ def gaussian_beam(
 
     Args:
         shape: shape of the source (3D array) in micrometer (um)
-        position: a tuple of 3 or 4 integers, the position of the source in pixels. 
-            3 integers (x, y, z) for solving the Helmholtz equation (scalar).
-            4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
+        position: a tuple of 3 or 4 floats, the position of the center of the source in micrometer (um).
+            3 floats (x, y, z) for solving the Helmholtz equation (scalar).
+            4 floats (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
         source_plane: plane to define the source in. should be a string of one or two axes from x, y, and z. 
             For example, for a 2D Gaussian beam source in the xz plane, source_plane='xz'.
             The string is always sorted by alphabetical order, so 'xy' and 'yx' are both recognized as 'xy'.
@@ -131,11 +135,12 @@ def gaussian_beam(
         sigma: (optional, instead of alpha) standard deviation
     Returns:
         source_values: 3D array of complex numbers with shape determined by shape and source_plane
-        position: a tuple of 3 integers, the position of the source in pixels.
+        position: a tuple of 3 (4) integers indicating (the polarization and) the position of the source in pixels.
     """
     source_plane = ''.join(sorted(source_plane.lower()))
 
-    p = check_source_parameters(position, shape, source_plane)
+    check_source_parameters(position, shape, source_plane)
+    p = polarization_(position)
 
     # convert shape from micrometers to pixels
     shape = (np.asarray(shape) * wavelength / pixel_size).astype(int)
@@ -165,6 +170,8 @@ def gaussian_beam(
         assert source_values.ndim == 3, f"Expected source shape {source_values.shape} to be 3D"
     position = np.asarray(position)
     position[p:] = position[p:] * wavelength / pixel_size
+    for i, axis in enumerate(source_plane):
+        position[p + "xyz".index(axis)] -= shape[i] // 2
     position = tuple(position.astype(int))
 
     return source_values.astype(np.complex64), position
@@ -195,10 +202,7 @@ def expand_source_shape(source_values, plane: str):
 
 def check_source_parameters(position, shape=None, source_plane=None):
     if len(tuple(position)) != 3 and len(tuple(position)) != 4:
-        raise ValueError(f"Source position {position} invalid, should be a tuple of 3 (or 4) integers indicating the (polarization axis and the) position in x, y, and z axes in micrometer (um)")
-    p = int(len(tuple(position)) == 4)  # polarization True (1) or False (0)
-    if p:
-        assert position[0] in [0, 1, 2], f"polarization axis, i.e., position[0], must be 0, 1, or 2 for x, y, or z polarization, respectively"
+        raise ValueError(f"Source position {position} invalid, should be a tuple of 3 (or 4) floats indicating the (polarization axis and the) position in x, y, and z axes in micrometer (um)")
 
     if shape is not None and source_plane is not None:
         if source_plane in ['x', 'y', 'z']:
@@ -213,4 +217,10 @@ def check_source_parameters(position, shape=None, source_plane=None):
         else:
             raise ValueError("source_plane should be in ['x', 'y', 'z', 'xy', 'yz', 'xz']")
 
+
+def polarization_(position):
+    """Check whether there is a polarization axis (1) or not (0) and return it"""
+    p = int(len(tuple(position)) == 4)  # polarization True (1) or False (0)
+    if p:
+        assert position[0] in [0, 1, 2], f"polarization axis, i.e., position[0], must be 0, 1, or 2 for x, y, or z polarization, respectively"
     return p

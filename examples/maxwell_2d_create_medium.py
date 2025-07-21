@@ -34,7 +34,7 @@ permittivity = box_shape_permittivity(
 # Create a plane wave source with Gaussian intensity profile with incident angle theta
 source_values, source_position = gaussian_beam(
     shape=(sim_size[0]),  # source shape, 1D in X direction, in micrometer (μm)
-    position=[2, 0, 0, 0],  # source position in (x, y, z) in micrometer (μm)
+    position=[2, sim_size[0] / 2, 0, 0],  # source center position in (x, y, z) in micrometer (μm)
     source_plane='x',
     wavelength=wavelength, 
     pixel_size=pixel_size,

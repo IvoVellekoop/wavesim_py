@@ -26,7 +26,7 @@ sim_size = np.asarray(permittivity.shape) * pixel_size
 
 # Source term
 source_values, source_position = point_source(
-    position=sim_size // 2 - pixel_size,  # Source position in the center of the domain in micrometer (μm)
+    position=sim_size / 2 - pixel_size,  # Source center position in the center of the domain in micrometer (μm)
     wavelength=wavelength,
     pixel_size=pixel_size
 )

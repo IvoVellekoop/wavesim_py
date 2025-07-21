@@ -29,7 +29,7 @@ permittivity = random_permittivity(sim_size, wavelength, pixel_size)
 
 # Source term
 source_values, source_position = point_source(
-    position=sim_size//2,  # source position in the center of the domain in micrometer (μm)
+    position=sim_size//2,  # source center position in the center of the domain in micrometer (μm)
     wavelength=wavelength,
     pixel_size=pixel_size
 )

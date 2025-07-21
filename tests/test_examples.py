@@ -31,7 +31,7 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
     refractive_index[99:130] = 1.5  # glass plate with refractive index of 1.5 in the defined region
 
     source_values, source_position = point_source(
-        position=[0, 0, 0],  # source position at the (starting) edge of the domain in micrometer (μm)
+        position=[0, 0, 0],  # source center position at the (starting) edge of the domain in micrometer (μm)
         wavelength=wavelength,
         pixel_size=pixel_size
     )
@@ -196,7 +196,7 @@ def test_3d_disordered(n_domains):
 
     # Source term
     source_values, source_position = point_source(
-        position=sim_size // 2 - pixel_size,  # Source position in the center of the domain in micrometer (μm)
+        position=sim_size / 2 - pixel_size,  # Source center position in the center of the domain in micrometer (μm)
         wavelength=wavelength,
         pixel_size=pixel_size
     )

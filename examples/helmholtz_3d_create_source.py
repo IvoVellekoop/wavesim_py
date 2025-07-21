@@ -42,7 +42,7 @@ refractive_index[:, refractive_index.shape[1] // 2:, :] = 2.0  # medium with ref
 # # Option 2: Create a plane wave source with incident angles theta and phi
 # source_values, source_position = create_source.plane_wave(
 #     shape=(sim_size[0]//2, sim_size[2]),  # source shape in micrometer (μm)
-#     position=[0, 0, 0],  # source position in (x, y, z) in micrometer (μm)
+#     position=[sim_size[0] / 4, 0, sim_size[2] / 2],  # source center position in (x, y, z) in micrometer (μm)
 #     source_plane='xz',  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
 #     wavelength=wavelength, 
 #     pixel_size=pixel_size,
@@ -54,7 +54,7 @@ refractive_index[:, refractive_index.shape[1] // 2:, :] = 2.0  # medium with ref
 # Option 3: Create a plane wave source with Gaussian intensity profile with incident angles theta and phi
 source_values, source_position = create_source.gaussian_beam(
     shape=(sim_size[0]//2, sim_size[2]),  # source shape in micrometer (μm)
-    position=[0, 0, 0],  # source position in (x, y, z) in micrometer (μm)
+    position=[sim_size[0] / 4, 0, sim_size[2] / 2],  # source center position in (x, y, z) in micrometer (μm)
     source_plane='xz',  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
     wavelength=wavelength, 
     pixel_size=pixel_size,

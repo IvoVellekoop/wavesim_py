@@ -106,22 +106,22 @@ def test_construct_source_point():
 
 
 @pytest.mark.parametrize(
-    "shape, source_plane",
+    "shape, position, source_plane",
     [
-        [(4, 5), 'yz'],  # 2D source in YZ plane
-        [(3, 5), 'xz'],  # 2D source in XZ plane
-        [(3, 4), 'xy'],  # 2D source in XY plane
-        [(3), 'x'],  # 1D source in X direction
-        [(4), 'y'],  # 1D source in Y direction
-        [(5), 'z'],  # 1D source in Z direction
+        [(4, 5), (0, 2, 2.5), 'yz'],  # 2D source in YZ plane
+        [(3, 5), (1.5, 0, 2.5), 'xz'],  # 2D source in XZ plane
+        [(3, 4), (1.5, 2, 0), 'xy'],  # 2D source in XY plane
+        [(3), (1.5, 0, 0), 'x'],  # 1D source in X direction
+        [(4), (0, 2, 0), 'y'],  # 1D source in Y direction
+        [(5), (0, 0, 2.5), 'z'],  # 1D source in Z direction
     ],
 )  # 1D source in Z direction
 @pytest.mark.parametrize("source_type", ["plane_wave", "gaussian_beam"])
-def test_construct_source(source_type, shape, source_plane):
+def test_construct_source(source_type, shape, position, source_plane):
     if source_type == "plane_wave":
         source = plane_wave(
             shape=shape, 
-            position=[0, 0, 0], 
+            position=position, 
             source_plane=source_plane,
             wavelength=1.0,
             pixel_size=0.25
@@ -130,7 +130,7 @@ def test_construct_source(source_type, shape, source_plane):
     elif source_type == "gaussian_beam":
         source = gaussian_beam(
             shape=shape, 
-            position=[0, 0, 0], 
+            position=position, 
             source_plane=source_plane,
             wavelength=1.0,
             pixel_size=0.25

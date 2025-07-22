@@ -10,7 +10,7 @@ from matplotlib import rc, rcParams, colors
 
 sys.path.append(".")
 sys.path.append("..")
-from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
+from wavesim.helmholtzdomain import Helmholtz  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
 from wavesim.utilities import add_absorbing_boundaries, normalize
@@ -63,8 +63,8 @@ if os.path.exists(filename):
 else:
     n = random_refractive_index(n_size)  # Random refractive index
 
-    # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
-    n, boundary_array = add_absorbing_boundaries(
+    # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
+    n, boundary_array, roi = add_absorbing_boundaries(
         (n**2), boundary_widths
     )  # permittivity is n², but uses the same variable n
 
@@ -76,7 +76,7 @@ else:
 
     source = construct_source(n_size, boundary_array)
 
-    domain_ref = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
+    domain_ref = Helmholtz(permittivity=n, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size)
 
     start_ref = time()
     # Field u and state object with information about the run

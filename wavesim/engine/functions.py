@@ -2,9 +2,8 @@ from typing import Sequence, SupportsIndex
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import Array, multiply, divide, copy, empty_like, zeros_like, fft, ifft
+from .array import Array, multiply, divide, copy, empty_like, zeros_like, fft, ifft, new_like
 from .index_utils import ax_
-from .numpyarray import NumpyArray
 from .blockarray import BlockArray, block_shape, block_iter
 
 boundary_spec = SupportsIndex, Sequence[tuple[SupportsIndex | SupportsIndex]]
@@ -53,9 +52,15 @@ def deconvolve(x: Array, kernel: Array, *, out: Array):
     ifft(out, axes=axes, out=out)
 
 
-def combine(x: BlockArray) -> NumpyArray:
-    """Concatenates a BlockArray into a single array"""
-    return NumpyArray(x.gather())
+def combine(x: BlockArray) -> Array:
+    """Concatenates a BlockArray into a single array
+
+    The returned array has the same dtype and Array class as the first block in the original BlockArray.
+    """
+    template = x
+    while isinstance(template, BlockArray):
+        template = x.blocks.flat[0]
+    return new_like(template, x.gather())
 
 
 def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool = False) -> Array:
@@ -95,7 +100,8 @@ def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool =
     if block_array:
         return padded
     else:
-        return NumpyArray(padded.gather())
+        # merge blocks into one array of the same type as x
+        return combine(padded)
 
 
 def _pad_1d(blocks: NDArray[Array], width: int, axis: int, left: bool, mode: str) -> NDArray[Array]:

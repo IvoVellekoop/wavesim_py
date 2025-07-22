@@ -27,13 +27,12 @@ class Domain(metaclass=ABCMeta):
         wavelength: float,
     ):
         self.pixel_size = float(pixel_size)
-        self.scale = 0.0
-        self.shift = None
         self.shape = tuple(shape)
         self.allocator = allocator
         self.periodic = tuple(periodic)
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
+        self.scale = 0.0  # to be set by child classes
 
     @property
     def ndim(self) -> int:
@@ -43,29 +42,22 @@ class Domain(metaclass=ABCMeta):
         return self.allocator.__call__(data, copy=True, **kwargs)
 
     @abstractmethod
-    def medium(self, x: Array, /, *, buffers: dict, out: Array):
+    def medium(self, x: Array, /, *, out: Array):
         """Applies the operator B=1-V.
 
         Args:
             x: The input array
-            buffers: A dictionary of buffers to use for intermediate results
             out: The output array
         """
         pass
 
-    def allocate_buffers(self) -> dict:
-        """Allocates buffers for holding temporary data during the simulation.
-
-        This data is separated from the main data (the solution vectors 'x') and can have any type."""
-        return {}
-
     @abstractmethod
-    def propagator(self, x: Array, *, out: Array):
+    def propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x."""
         ...
 
     @abstractmethod
-    def inverse_propagator(self, x: Array, *, out: Array):
+    def inverse_propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1) x .
 
         This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,
@@ -75,6 +67,7 @@ class Domain(metaclass=ABCMeta):
 
     def coordinates_f(self, dim):
         """Returns the Fourier-space coordinates along the specified dimension"""
+        # todo: make part of Array (include pixel size property)
         return (2 * np.pi * np.fft.fftfreq(self.shape[dim], self.pixel_size)).reshape(_shapes[dim])
 
     def coordinates(self, dim, coordinate_type: str = "linear"):

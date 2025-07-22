@@ -12,7 +12,7 @@ import wavesim.engine.functions
 
 sys.path.append(".")
 sys.path.append("..")
-from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
+from wavesim.helmholtzdomain import Helmholtz  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
 from wavesim.utilities import add_absorbing_boundaries, normalize
@@ -64,7 +64,7 @@ def window(x):
 
 
 def construct_source(n_size, boundary_array):
-    """Set up source, with size same as n + 2*boundary_widths,
+    """Set up source, with size same as n + 2*edge_widths,
     and a plane wave source on one edge of the domain"""
     # TODO: use CSR format instead?
     # TODO: source size should not include boundaries (framework should shift source to correct position)
@@ -113,8 +113,8 @@ def sim_3d_random(filename, sim_size, n_domains, n_boundary=8, full_residuals=Fa
 
         n = random_refractive_index(n_size)  # Random refractive index
 
-        # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
-        n, boundary_array = add_absorbing_boundaries(
+        # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
+        n, boundary_array, roi = add_absorbing_boundaries(
             (n**2), boundary_widths, strength=1.0
         )  # permittivity is n², but uses the same variable n
 
@@ -127,7 +127,7 @@ def sim_3d_random(filename, sim_size, n_domains, n_boundary=8, full_residuals=Fa
         source = construct_source(n_size, boundary_array)
 
         if n_domains is None:  # single domain
-            domain = HelmholtzDomain(
+            domain = Helmholtz(
                 permittivity=n,
                 periodic=periodic,
                 wavelength=wavelength,
@@ -179,7 +179,7 @@ def sim_3d_random(filename, sim_size, n_domains, n_boundary=8, full_residuals=Fa
 
 def plot_validation(figname, sim_ref, sim, plt_norm="log"):
     assert sim_ref["n_size"] == sim["n_size"], "n_size do not match"
-    assert sim_ref["boundary_widths"] == sim["boundary_widths"], "boundary_widths do not match"
+    assert sim_ref["edge_widths"] == sim["edge_widths"], "edge_widths do not match"
     assert sim_ref["pixel_size"] == sim["pixel_size"], "pixel_size do not match"
     assert np.allclose(sim_ref["n"], sim["n"]), "n does not match"
 
@@ -199,7 +199,7 @@ def plot_validation(figname, sim_ref, sim, plt_norm="log"):
     iterations1 = sim_ref["iterations"]
     iterations2 = sim["iterations"]
     n_size = sim_ref["n_size"]
-    boundary_widths = sim_ref["boundary_widths"]
+    boundary_widths = sim_ref["edge_widths"]
     n_domains = sim["n_domains"]
     pixel_size = sim["pixel_size"]
     boundary_widths = np.array([boundary_widths] * 3) if np.isscalar(boundary_widths) else np.array(boundary_widths)

@@ -8,6 +8,7 @@ from wavesim.domain import Domain
 from wavesim.engine.index_utils import shape_like
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
 from wavesim.engine.numpyarray import NumpyArray
+from wavesim.utilities import normalize
 
 import os
 if os.path.basename(os.getcwd()) == "tests":
@@ -20,7 +21,7 @@ def random_vector(shape: shape_like) -> Array:
     return NumpyArray(
         (np.random.normal(scale=scale, size=shape) + 1.0j * np.random.normal(scale=scale, size=shape)).astype(
             np.complex64
-        )
+        ),
     )
 
 
@@ -29,7 +30,7 @@ def random_permittivity(shape: shape_like) -> Array:
     return NumpyArray(
         (
             np.random.uniform(low=1.0, high=4.0, size=shape) + 1.0j * np.random.uniform(low=0.0, high=0.4, size=shape)
-        ).astype(np.complex64)
+        ).astype(np.complex64),
     )
 
 
@@ -107,21 +108,20 @@ def plot_difference(a: np.ndarray, b: np.ndarray, tolerance: float):
 
 def domain_operator(domain: Domain, function: str, **kwargs):
     """Constructs various operators by combining calls to 'medium', 'propagator', etc."""
-    buffers = domain.allocate_buffers()
 
     def potential_(dom, x, *, out):
-        dom.medium(x, buffers=buffers, out=out)
+        dom.medium(x, out=out)
         subtract(x, out, out=out)
 
     fn = {
-        "medium": lambda x, out: domain.medium(x, buffers=buffers, out=out),
-        "propagator": domain.propagator,
+        "medium": lambda x, out: domain.medium(x, out=out),
+        "propagator": lambda x, out: domain.propagator(x, out=out),
         "inverse_propagator": domain.inverse_propagator,
         "potential": potential_,
-        "forward": lambda x, out: forward(domain, x, buffers=buffers, out=out),
-        "preconditioned_operator": lambda x, out: preconditioned_operator(domain, x, buffers=buffers, out=out),
-        "preconditioner": lambda x, out: preconditioner(domain, x, buffers=buffers, out=out),
-        "richardson": lambda x, out: preconditioned_iteration(domain, x, buffers=buffers, out=out, tmp=out, **kwargs),
+        "forward": lambda x, out: forward(domain, x, out=out),
+        "preconditioned_operator": lambda x, out: preconditioned_operator(domain, x, out=out),
+        "preconditioner": lambda x, out: preconditioner(domain, x, out=out),
+        "richardson": lambda x, out: preconditioned_iteration(domain, x, out=out, tmp=out, **kwargs),
     }[function]
 
     def operator_(x):
@@ -184,6 +184,94 @@ def relative_error(e, e_true):
     :return: Relative Error
     """
     return np.nanmean(np.abs(e - e_true) ** 2) / np.nanmean(np.abs(e_true) ** 2)
+
+
+def relative_error_check(e, e_true, threshold=1.0e-3, plot=True):
+    """Check if the relative error exceeds the threshold
+
+    :param e: Computed field
+    :param e_true: True field
+    :param threshold: Threshold for the relative error
+    :param plot: If True, plot the two arrays if the relative error exceeds the threshold
+    :return: True if the relative error exceeds the threshold
+    """
+    re = relative_error(e, e_true)
+    if re > threshold:
+        print(f"Relative error {re:.2e} higher than threshold {threshold:.2e}")
+        if plot:
+            plot_fields(e, e_true, normalize_x=False)
+        return False
+    else:
+        return True
+
+
+def plot_fields(x, x_ref, re=None, normalize_x=True):
+    """Plot the computed field x and the reference field x_ref.
+    If x and x_ref are 1D arrays, the real and imaginary parts are plotted separately.
+    If x and x_ref are 2D arrays, the absolute values are plotted.
+    If x and x_ref are 3D arrays, the central slice is plotted.
+    If normalize_x is True, the values are normalized to the same range.
+    The relative error is (computed, if needed, and) displayed.
+    """
+
+    re = relative_error(x, x_ref) if re is None else re
+
+    if x.ndim == 1 and x_ref.ndim == 1:
+        plt.subplot(211)
+        plt.plot(x_ref.real, label="Reference")
+        plt.plot(x.real, label="Computed")
+        plt.plot((x_ref.real - x.real)*10, label="Difference x 10")
+        plt.legend()
+        plt.title(f"Real part (RE = {relative_error(x.real, x_ref.real):.2e})")
+        plt.grid()
+
+        plt.subplot(212)
+        plt.plot(x_ref.imag, label="Reference")
+        plt.plot(x.imag, label="Computed")
+        plt.plot((x_ref.imag - x.imag)*10, label="Difference x 10")
+        plt.legend()
+        plt.title(f"Imaginary part (RE = {relative_error(x.imag, x_ref.imag):.2e})")
+        plt.grid()
+
+        plt.suptitle(f"Relative error (RE) = {re:.2e}")
+        plt.tight_layout()
+        plt.show()
+    else:
+        if x.ndim == 4 and x_ref.ndim == 4:
+            x = x[0, ...]
+            x_ref = x_ref[0, ...]
+
+        if x.ndim == 3 and x_ref.ndim == 3:
+            x = x[x.shape[0] // 2, ...]
+            x_ref = x_ref[x_ref.shape[0] // 2, ...]
+
+        x = np.abs(x)
+        x_ref = np.abs(x_ref)
+        if normalize_x:
+            min_val = min(np.min(x), np.min(x_ref))
+            max_val = max(np.max(x), np.max(x_ref))
+            a = 0
+            b = 1
+            x = normalize(x, min_val, max_val, a, b)
+            x_ref = normalize(x_ref, min_val, max_val, a, b)
+        else:
+            a = None
+            b = None
+
+        plt.figure(figsize=(10, 5))
+        plt.subplot(121)
+        plt.imshow(x_ref, cmap="hot_r", vmin=a, vmax=b)
+        plt.colorbar(fraction=0.046, pad=0.04)
+        plt.title("Reference")
+
+        plt.subplot(122)
+        plt.imshow(x, cmap="hot_r", vmin=a, vmax=b)
+        plt.colorbar(fraction=0.046, pad=0.04)
+        plt.title("Computed")
+
+        plt.suptitle(f"Relative error (RE) = {re:.2e}")
+        plt.tight_layout()
+        plt.show()
 
 
 def analytical_solution(x: Sequence[float], wavelength: float):

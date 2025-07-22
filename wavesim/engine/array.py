@@ -115,13 +115,17 @@ class Array(ABC):
         """
         ...
 
-    def enclosing_circle(self) -> tuple[complex, float]:
+    def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
         """Computes a circle enclosing all complex values in the array
 
         The circle does not need to be the smallest enclosing circle.
         It just should be large enough to contain all values:
 
         max |x-c| ≤ r
+
+        Arguments:
+            enforce_gain_free: When True, this check if the real part of the array elements is non-negative.
+                If not, raises an error.
 
         Returns:
             (c:complex, r:float) the center and radius of the circle
@@ -220,6 +224,22 @@ class Factory:
         f.arguments["dtype"] = dtype
         return f
 
+    def to_real(self):
+        """Return a factory object that creates real arrays"""
+        f = object_copy(self)
+        f.arguments = object_copy(f.arguments)
+        dtype = self.arguments["dtype"]
+        if dtype == np.float32 or dtype == np.float64:
+            return self
+        if dtype == np.complex64:
+            dtype = np.float32
+        elif dtype == np.complex128:
+            dtype = np.float64
+        else:
+            raise ValueError(f"Cannot convert array of dtype {dtype} to real")
+        f.arguments["dtype"] = dtype
+        return f
+
 
 # region scalar implementations (should be the first in the list)
 @dispatch
@@ -258,7 +278,7 @@ def inner_product(a: scalar, b: scalar, /) -> complex:
 
 
 @dispatch
-def norm_squared(a: scalar,/) -> complex:
+def norm_squared(a: scalar, /) -> complex:
     return np.conj(a) * a
 
 
@@ -286,6 +306,7 @@ def lerp(a: Array | scalar, b: Array | scalar, weight: scalar, /, *, out: Array)
     Default implementation in case weight is a scalar.
     """
     mix(1.0 - weight, a, weight, b, out=out)
+
 
 @dispatch
 def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
@@ -385,7 +406,7 @@ def inner_product(a: Array | scalar, b: Array | scalar, /) -> complex:
 
 
 @dispatch
-def norm_squared(a: Array | scalar,/) -> complex:
+def norm_squared(a: Array | scalar, /) -> complex:
     raise NotImplementedError(f"norm_squared not implemented for arrays of type ({type(a)})")
 
 
@@ -404,6 +425,7 @@ def fft(x: Array, /, *, axes: tuple[int, ...], out: Array):  # noqa unused argum
 def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments
     """Perform an in-place inverse FFT along the specified axis"""
     raise NotImplementedError(f"ifft not implemented for {type(x)}->{type(out)}")
+
 
 @dispatch
 def ifft_normalization(x: Array, norm: str, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments

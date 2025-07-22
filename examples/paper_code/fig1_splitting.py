@@ -20,7 +20,7 @@ from matplotlib import rc, rcParams, colors
 
 sys.path.append(".")
 sys.path.append("..")
-from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
+from wavesim.helmholtzdomain import Helmholtz  # when number of domains is 1
 from wavesim.utilities import normalize, add_absorbing_boundaries
 from tests import domain_operator, full_matrix
 
@@ -54,7 +54,7 @@ pixel_size = wavelength / 4
 periodic = (True, True, True)
 
 # Get matrices of A, L (with wrapping artifacts), and V operators
-domain = HelmholtzDomain(permittivity=n**2, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size, debug=True)
+domain = Helmholtz(permittivity=n**2, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size, debug=True)
 domain.set_source(0)
 b = full_matrix(domain_operator(domain, "medium")).cpu().numpy()  # B = I - V
 l_plus1 = full_matrix(domain_operator(domain, "inverse_propagator")).cpu().numpy()  # L + I
@@ -65,9 +65,9 @@ l = l_plus1 - I
 
 # Get matrices of A, L, and V for large domain without wraparound artifacts
 boundary_widths = 100
-n, boundary_array = add_absorbing_boundaries((n**2).numpy(), boundary_widths)
+n, boundary_array, crop2roi = add_absorbing_boundaries((n**2).numpy(), boundary_widths)
 assert n.imag.min() >= 0, "Imaginary part of n is negative"
-domain_o = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size, debug=True)
+domain_o = Helmholtz(permittivity=n, periodic=periodic, wavelength=wavelength, pixel_size=pixel_size, debug=True)
 
 crop2roi = (slice(boundary_array[0], -boundary_array[0]), slice(boundary_array[0], -boundary_array[0]))
 b_o = full_matrix(domain_operator(domain_o, "medium"))[crop2roi].cpu().numpy()  # B = I - V

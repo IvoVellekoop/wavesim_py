@@ -7,39 +7,56 @@ sys.path.append(".")
 from tests import relative_error
 from wavesim.utilities import normalize
 
-# Copy these lines to the top of your script in case there is an error due to 
+# Copy these lines to the top of your script in case there is an error due to
 # the current working directory being "examples" (happens in some IDEs)
 import os
 if os.path.basename(os.getcwd()) == "examples":
     os.chdir("..")
 
 
-def plot_computed(x, n_size, pixel_size, normalize_x=True):
-    if x.ndim == 2:
-        x = x.T
-    elif x.ndim == 3:
-        x = x[:, :, x.shape[2] // 2].T
+def plot_computed(x, pixel_size, normalize_x=True):
+    if x.ndim == 1:
+        x_range = np.arange(x.shape[0]) * pixel_size
+        plt.subplot(211)
+        plt.plot(x_range, x.real)
+        plt.xlabel(r"$x~(\mu m)$")
+        plt.title("Real part")
+        plt.grid()
+
+        plt.subplot(212)
+        plt.plot(x_range, x.imag)
+        plt.xlabel(r"$x~(\mu m)$")
+        plt.title("Imaginary part")
+        plt.grid()
+
+        plt.tight_layout()
+        plt.show()
     else:
-        raise ValueError("x must be 2D or 3D")
-    
-    x = np.abs(x)
+        if x.ndim == 2:
+            x = x
+        elif x.ndim == 3:
+            x = x[:, :, x.shape[2] // 2]
+        else:
+            raise ValueError("x must be 2D or 3D")
 
-    if normalize_x:
-        min_val = np.min(x)
-        x = normalize(x, a=1e-10 if min_val == 0 else 0.01 * min_val)
+        x = np.abs(x)
 
-    extent = np.array([0, n_size[0], n_size[1], 0]) * pixel_size
-    plt.imshow(x, cmap="inferno", extent=extent, norm=colors.LogNorm())
-    plt.xlabel(r"$x~(\mu m)$")
-    plt.ylabel(r"$y~(\mu m)$")
-    cbar = plt.colorbar(fraction=0.046, pad=0.04)
-    cbar.ax.set_title(r"$|E|$")
-    plt.tight_layout()
-    plt.show()
-    plt.close('all')
+        if normalize_x:
+            min_val = np.min(x)
+            x = normalize(x, a=1e-10 if min_val == 0 else 0.01 * min_val)
+
+        extent = np.array([0, x.shape[0], x.shape[1], 0]) * pixel_size
+        plt.imshow(x.T, cmap="inferno", extent=extent, norm=colors.LogNorm())
+        plt.xlabel(r"$x~(\mu m)$")
+        plt.ylabel(r"$y~(\mu m)$")
+        cbar = plt.colorbar(fraction=0.046, pad=0.04)
+        cbar.ax.set_title(r"$|E|$")
+        plt.tight_layout()
+        plt.show()
+        plt.close('all')
 
 
-def plot_computed_and_reference(x, x_ref, re=None, normalize_x=True):
+def plot_computed_and_reference(x, x_ref, pixel_size, re=None, normalize_x=True):
     """Plot the computed field x and the reference field x_ref.
     If x and x_ref are 1D arrays, the real and imaginary parts are plotted separately.
     If x and x_ref are 2D arrays, the absolute values are plotted.
@@ -49,20 +66,23 @@ def plot_computed_and_reference(x, x_ref, re=None, normalize_x=True):
     """
 
     re = relative_error(x, x_ref) if re is None else re
+    x_range = np.arange(x.shape[0]) * pixel_size
 
     if x.ndim == 1 and x_ref.ndim == 1:
         plt.subplot(211)
-        plt.plot(x_ref.real, label="Reference")
-        plt.plot(x.real, label="Computed")
-        plt.plot((x_ref.real - x.real)*10, label="Difference x 10")
+        plt.plot(x_range, x_ref.real, label="Reference")
+        plt.plot(x_range, x.real, label="Computed")
+        plt.plot(x_range, x_ref.real - x.real, label="Difference")
+        plt.xlabel(r"$x~(\mu m)$")
         plt.legend()
         plt.title(f"Real part (RE = {relative_error(x.real, x_ref.real):.2e})")
         plt.grid()
 
         plt.subplot(212)
-        plt.plot(x_ref.imag, label="Reference")
-        plt.plot(x.imag, label="Computed")
-        plt.plot((x_ref.imag - x.imag)*10, label="Difference x 10")
+        plt.plot(x_range, x_ref.imag, label="Reference")
+        plt.plot(x_range, x.imag, label="Computed")
+        plt.plot(x_range, x_ref.imag - x.imag, label="Difference")
+        plt.xlabel(r"$x~(\mu m)$")
         plt.legend()
         plt.title(f"Imaginary part (RE = {relative_error(x.imag, x_ref.imag):.2e})")
         plt.grid()
@@ -89,16 +109,21 @@ def plot_computed_and_reference(x, x_ref, re=None, normalize_x=True):
             b = None
 
         cmap = "inferno"
+        extent = np.array([0, x.shape[0], x.shape[1], 0]) * pixel_size
 
         plt.figure(figsize=(10, 5))
         plt.subplot(121)
-        plt.imshow(x_ref, cmap=cmap, vmin=a, vmax=b)
+        plt.imshow(x_ref, cmap=cmap, vmin=a, vmax=b, extent=extent)
         plt.colorbar(fraction=0.046, pad=0.04)
+        plt.xlabel(r"$x~(\mu m)$")
+        plt.ylabel(r"$y~(\mu m)$")
         plt.title("Reference")
 
         plt.subplot(122)
-        plt.imshow(x, cmap=cmap, vmin=a, vmax=b)
+        plt.imshow(x, cmap=cmap, vmin=a, vmax=b, extent=extent)
         plt.colorbar(fraction=0.046, pad=0.04)
+        plt.xlabel(r"$x~(\mu m)$")
+        plt.ylabel(r"$y~(\mu m)$")
         plt.title("Computed")
 
         plt.suptitle(f"Relative error (RE) = {re:.2e}")

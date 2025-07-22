@@ -15,7 +15,10 @@ class SparseArray(Array):
     """
 
     def __init__(
-        self, data: Array | Sequence[Array], /, *, at: shape_like | Sequence[shape_like], shape: shape_like, dtype=None
+        self, data: Array | Sequence[Array], /, *, 
+        at: shape_like | Sequence[shape_like], 
+        shape: shape_like, 
+        dtype = None,
     ):
         self.data = (data,) if isinstance(data, Array) else tuple(data)
         self.positions = np.asarray(at).reshape(-1, len(shape))
@@ -76,11 +79,20 @@ class SparseArray(Array):
         positions = [transpose_position(p) for p in self.positions]
         return SparseArray(data, at=positions, shape=shape)
 
-    def __add__(self, other: "SparseArray"):
+    def __add__(self, other: "SparseArray | None"):
         """Combines two sparse arrays into a new one containing the blocks of both arrays."""
+        if other is None:
+            return self
+
         data = self.data + other.data
         positions = np.concat((self.positions, other.positions))
         return SparseArray(data, at=positions, shape=self.shape)
+
+    def __radd__(self, other: "SparseArray | None"):
+        """Combines two sparse arrays into a new one containing the blocks of both arrays."""
+        if other is None:
+            return self
+        return other.__add__(self)
 
     @property
     def is_full(self):
@@ -155,7 +167,8 @@ def add(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /, *, 
 @dispatch
 def subtract(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /, *, out: Array):
     """Computes out = a-b"""
-    mix(1.0, a, -1.0, b, out = out)
+    mix(1.0, a, -1.0, b, out=out)
+
 
 @dispatch
 def inner_product(a: SparseArray | Array, b: SparseArray | Array, /) -> complex:
@@ -171,7 +184,7 @@ def inner_product(a: SparseArray | Array, b: SparseArray | Array, /) -> complex:
 
 
 @dispatch
-def norm_squared(a: SparseArray | Array,/) -> complex:
+def norm_squared(a: SparseArray | Array, /) -> complex:
     inner = 0.0
     for a_, _ in blocked(a):
         inner += inner_product(a_, a_)

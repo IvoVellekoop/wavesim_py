@@ -3,6 +3,7 @@ import pytest
 from matplotlib import pyplot as plt
 
 from wavesim.engine import (
+    Array,
     NumpyArray,
     copy,
     empty_like,
@@ -14,8 +15,8 @@ from wavesim.engine import (
     subtract,
     clone,
 )
-from wavesim.helmholtzdomain import HelmholtzDomain
-from wavesim.utilities import laplace_kernel_1d
+from wavesim.helmholtzdomain import Helmholtz
+from wavesim.utilities import laplace_kernel_1d, diff_kernel_1d
 from . import all_close, random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
@@ -25,8 +26,9 @@ def construct_domain(permittivity, n_domains, periodic, boundary_width=8):
     """Construct a domain or multi-domain"""
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
-    return HelmholtzDomain(
-        permittivity=permittivity, periodic=periodic, boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
+    return Helmholtz(
+        permittivity=permittivity, periodic=periodic, 
+        boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
     )
 
 
@@ -73,12 +75,25 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
 
 
 @pytest.mark.parametrize("pixel_size", [1.0, 0.25])
-def test_laplace_kernel(pixel_size):
-    size = 1024
+@pytest.mark.parametrize("size", [1024, 1025])
+def test_laplace_kernel(pixel_size, size):
     kernel = as_complex(NumpyArray(laplace_kernel_1d(pixel_size, size)))
     fft(kernel, axes=(0,), out=kernel)
     correct_kernel = -((2 * np.pi * np.fft.fftfreq(size, pixel_size)) ** 2)
-    assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01)
+    # a small difference is possible because the correct kernel assumes periodic boundaries, so it is not 100% correct for the non-periodic case.
+    assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01, atol=1e-4)
+
+
+@pytest.mark.parametrize("pixel_size", [1.0, 0.25])
+@pytest.mark.parametrize("size", [1024, 1025])
+def test_diff_kernel(pixel_size, size):
+    size = 1025
+    kernel = as_complex(NumpyArray(diff_kernel_1d(pixel_size, size)))
+    fft(kernel, axes=(0,), out=kernel)
+    correct_kernel = 1j * 2 * np.pi * np.fft.fftfreq(size, pixel_size)
+    # disregard the highest frequencies (center few elements)
+    selection = slice(1, size // 2 - 10)
+    assert all_close(kernel[selection], correct_kernel[selection], rtol=0.01)
 
 
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])
@@ -138,7 +153,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
                 -(k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size**2
             )  # -∇² [negative of laplace kernel]
             correct_result = (
-                domain.scale * laplace_kernel + domain.shift.value
+                domain.scale * laplace_kernel + domain.shift.blocks[0, 0, 0].value
             ) * plane_wave  # L+1 =  scale·(-∇²) + 1.
             # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
             # the Fourier-space kernel
@@ -158,17 +173,16 @@ def test_basic_wrapping():
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape)
     permittivity = BlockArray(1.0, shape=shape, n_domains=n_domains, factories=NumpyArray)
-    domain = HelmholtzDomain(
+    domain = Helmholtz(
         permittivity=permittivity,
         pixel_size=0.25,
         wavelength=1.0,
         boundary_width=n_boundary,
-        periodic=(False, True, True),
+        periodic=(False, True, True), 
     )
 
     # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly
     x = domain.allocate(0)
-    buffers = domain.allocate_buffers()
     assert isinstance(x, BlockArray)
     assert x.shape == shape
 
@@ -184,15 +198,15 @@ def test_basic_wrapping():
 
     # Apply the wrapping correction and check if the source is wrapped around
     y = domain.allocate()
-    domain.medium(x, buffers=buffers, out=y)
+    domain.medium(x, out=y)
 
     # Check the incoming and outgoing edge transfers
     # For the left domain, we have one incoming transfer from the right and wrapping correction along axis 0
     # For the right domain, we have one outgoing transfer to the left and wrapping correction along axis 0
-    left_transfer = buffers["transfer_in"][0, 0, 0]
-    right_transfer = buffers["transfer_in"][1, 0, 0]
-    left_wrap = buffers["wrapping_in"][0, 0, 0]
-    right_wrap = buffers["wrapping_in"][1, 0, 0]
+    left_transfer = domain.domains[0, 0, 0].transfer_in
+    right_transfer = domain.domains[1, 0, 0].transfer_in
+    left_wrap = domain.domains[0, 0, 0].wrapping_in
+    right_wrap = domain.domains[1, 0, 0].wrapping_in
 
     # along dimensions 1 and 2 there should be no transfer or wrapping
     for d in range(1, 3):
@@ -213,6 +227,10 @@ def test_basic_wrapping():
     assert all_close(left_transfer[0, 1], 0.0)  # transfer to the left from the right domain
     assert all_close(right_wrap[0, 0], 0.0)
     assert all_close(right_wrap[0, 1], 0.0)
+    # the source is on the rhs of the domain, so we expect to see wrapping to the lhs
+    # and not to the rhs
+    assert not all_close(left_wrap[0, 0], 0.0, plot=False)
+    assert all_close(left_wrap[0, 1], 0.0)
 
     # after applying the correction, the first n_boundary elements
     # of the left domain should be non-zero (wrapping correction)
@@ -250,13 +268,12 @@ def test_wrapped_propagator():
         add(u, y, out=u)
         L1 = domain.allocate()
         B = domain.allocate()
-        buffers = domain.allocate_buffers()
         domain.inverse_propagator(u, out=L1)  # (L+1) y
-        domain.medium(u, buffers=buffers, out=B)  # (1-V) y
+        domain.medium(u, out=B)  # (1-V) y
         subtract(L1, B, out=L1)  # (L+V) y
         x[i] = L1.gather() / domain.scale
 
-    boundaries = np.asarray(domain_multi.B_scat.boundaries[0])
+    boundaries = np.asarray(domain_multi.allocator.arguments["boundaries"][0])
     # plt.plot(x[0].real.squeeze(), label="single")
     # plt.plot(x[1].real.squeeze(), label="multi")
     # plt.plot(x[0].imag.squeeze(), label="single (imag)")

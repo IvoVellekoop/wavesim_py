@@ -30,6 +30,7 @@ class NumpyArray(Array):
             copy:
                 If False (default) and the data is a ndarray of the correct type, the data array is stored directly.
                 if True, the data is copied into the new array. This value is ignored for scalars.
+            dtype:
         """
         if data is None:
             if shape is None:
@@ -64,11 +65,14 @@ class NumpyArray(Array):
         d = np.expand_dims(self.d.transpose(from_axes), new_axes)
         return NumpyArray(d, shape=shape)
 
-    def enclosing_circle(self) -> tuple[complex, float]:
+    def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
         r_min = np.min(self.d.real)
         r_max = np.max(self.d.real)
         i_min = np.min(self.d.imag)
         i_max = np.max(self.d.imag)
+        if enforce_gain_free and i_min < 0:
+            raise ValueError("Imaginary part of the array musts be non-negative.")
+
         c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
         r = np.max(np.abs(self.d - c))
         return complex(c), float(r)
@@ -142,7 +146,7 @@ def inner_product(a: NumpyArray, b: NumpyArray, /) -> complex:
 
 
 @dispatch
-def norm_squared(a: NumpyArray,/) -> complex:
+def norm_squared(a: NumpyArray, /) -> complex:
     retval = np.vdot(a.d, a.d)
     return retval.real  # remove small imaginary part if present
 
@@ -179,13 +183,14 @@ def ifft(x: NumpyArray, /, *, axes: tuple[int, ...], out: NumpyArray):
         raise ValueError("Output array must have the same shape and dtype as the input array")
     out.d = scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out))
 
+
 @dispatch
 def ifft_normalization(x: NumpyArray, norm: str, /, *, axes: tuple[int, ...], out: NumpyArray):
     """Perform an inverse FFT along the specified axis"""
     # todo: prevent new memory allocation
     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
         raise ValueError("Output array must have the same shape and dtype as the input array")
-    out.d = scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out))
+    out.d = scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out), norm=norm)
 
 
 if __name__ == "__main__":

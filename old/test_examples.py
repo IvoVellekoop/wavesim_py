@@ -7,7 +7,7 @@ from PIL.Image import BILINEAR, fromarray, open
 import sys
 
 sys.path.append("..")
-from wavesim.helmholtzdomain import HelmholtzDomain
+from wavesim.helmholtzdomain import Helmholtz
 from wavesim.multidomain import MultiDomain
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities import pad_boundaries, add_absorbing_boundaries
@@ -33,7 +33,7 @@ def test_1d_glass_plate(n_domains, periodic):
     n = np.ones(n_size, dtype=np.complex64)
     n[99:130] = 1.5
     boundary_widths = 24
-    # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
+    # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
     n, boundary_array = add_absorbing_boundaries(
         n**2, boundary_widths
     )  # permittivity is n², but uses the same variable n
@@ -44,7 +44,7 @@ def test_1d_glass_plate(n_domains, periodic):
     source = torch.sparse_coo_tensor(indices, values, n_ext, dtype=torch.complex64)
 
     if n_domains is None:  # 1-domain, periodic boundaries (without wrapping correction)
-        domain = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelength)
+        domain = Helmholtz(permittivity=n, periodic=periodic, wavelength=wavelength)
     else:  # OR. Domain decomposition
         domain = MultiDomain(permittivity=n, periodic=periodic, wavelength=wavelength, n_domains=n_domains)
 
@@ -82,7 +82,7 @@ def test_2d_low_contrast(n_domains):
     n_roi = int(oversampling * n_im.shape[0])
     n = np.asarray(fromarray(n_im).resize((n_roi, n_roi), BILINEAR))
     boundary_widths = 40
-    # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
+    # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
     n, boundary_array = add_absorbing_boundaries(
         n**2, boundary_widths
     )  # permittivity is n², but uses the same variable n
@@ -96,7 +96,7 @@ def test_2d_low_contrast(n_domains):
 
     if n_domains is None:  # 1-domain, periodic boundaries (without wrapping correction)
         periodic = (True, True, True)  # periodic boundaries, wrapped field.
-        domain = HelmholtzDomain(permittivity=n, periodic=periodic, pixel_size=pixel_size, wavelength=wavelength)
+        domain = Helmholtz(permittivity=n, periodic=periodic, pixel_size=pixel_size, wavelength=wavelength)
     else:  # OR. Domain decomposition
         periodic = np.where(np.array(n_domains) == 1, True, False)  # True for 1 domain in direction, False otherwise
         periodic = tuple(periodic)
@@ -137,7 +137,7 @@ def test_2d_high_contrast(n_domains):
         fromarray(n_im.imag).resize((n_roi, n_roi), BILINEAR)
     )
     boundary_widths = 8
-    # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
+    # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
     n, boundary_array = add_absorbing_boundaries(
         n**2, boundary_widths
     )  # permittivity is n², but uses the same variable n
@@ -151,7 +151,7 @@ def test_2d_high_contrast(n_domains):
 
     if n_domains is None:  # 1-domain, periodic boundaries (without wrapping correction)
         periodic = (True, True, True)  # periodic boundaries, wrapped field.
-        domain = HelmholtzDomain(permittivity=n, periodic=periodic, pixel_size=pixel_size, wavelength=wavelength)
+        domain = Helmholtz(permittivity=n, periodic=periodic, pixel_size=pixel_size, wavelength=wavelength)
     else:  # OR. Domain decomposition
         periodic = np.where(np.array(n_domains) == 1, True, False)  # True for 1 domain in direction, False otherwise
         periodic = tuple(periodic)
@@ -197,7 +197,7 @@ def test_3d_disordered(n_domains):
     n_size = (128, 48, 96)
     n = np.ascontiguousarray(loadmat("examples/matlab_results.mat")["n3d_disordered"])
     boundary_widths = 12
-    # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
+    # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
     n, boundary_array = add_absorbing_boundaries(
         n**2, boundary_widths
     )  # permittivity is n², but uses the same variable n
@@ -210,7 +210,7 @@ def test_3d_disordered(n_domains):
 
     if n_domains is None:  # 1-domain, periodic boundaries (without wrapping correction)
         periodic = (True, True, True)  # periodic boundaries, wrapped field.
-        domain = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelength)
+        domain = Helmholtz(permittivity=n, periodic=periodic, wavelength=wavelength)
     else:  # OR. Domain decomposition
         periodic = np.where(np.array(n_domains) == 1, True, False)  # True for 1 domain in direction, False otherwise
         periodic = tuple(periodic)
@@ -253,7 +253,7 @@ def test_3d_homogeneous(n_domains):
     n_size = (128, 128, 128)
     n = np.ones(tuple(n_size), dtype=np.complex64)
     boundary_widths = 50
-    # add boundary conditions and return permittivity (n²) and boundary_widths in format (ax0, ax1, ax2)
+    # add boundary conditions and return permittivity (n²) and edge_widths in format (ax0, ax1, ax2)
     n, boundary_array = add_absorbing_boundaries(n, boundary_widths)
 
     # Source: single point source in the center of the domain
@@ -264,7 +264,7 @@ def test_3d_homogeneous(n_domains):
 
     if n_domains is None:  # 1-domain, periodic boundaries (without wrapping correction)
         periodic = (True, True, True)  # periodic boundaries, wrapped field.
-        domain = HelmholtzDomain(permittivity=n, periodic=periodic, wavelength=wavelength)
+        domain = Helmholtz(permittivity=n, periodic=periodic, wavelength=wavelength)
     else:  # OR. Domain decomposition
         periodic = np.where(np.array(n_domains) == 1, True, False)  # True for 1 domain in direction, False otherwise
         periodic = tuple(periodic)

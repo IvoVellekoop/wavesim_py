@@ -9,7 +9,7 @@ from matplotlib import rc, rcParams
 
 sys.path.append(".")
 sys.path.append("..")
-from wavesim.helmholtzdomain import HelmholtzDomain  # when number of domains is 1
+from wavesim.helmholtzdomain import Helmholtz  # when number of domains is 1
 from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
 from wavesim.iteration import preconditioned_richardson  # to run the anysim iteration
 from wavesim.utilities import add_absorbing_boundaries
@@ -64,8 +64,8 @@ else:
         periodic = tuple(np.where(np.array(boundary_widths) == 0, True, False))
         n = random_refractive_index(n_size)  # Random refractive index
 
-        # return permittivity (n²) with boundaries, and boundary_widths in format (ax0, ax1, ax2)
-        n, boundary_array = add_absorbing_boundaries(
+        # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
+        n, boundary_array, roi = add_absorbing_boundaries(
             (n**2), boundary_widths
         )  # permittivity is n², but uses the same variable n
 

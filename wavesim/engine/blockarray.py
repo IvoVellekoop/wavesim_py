@@ -1,15 +1,16 @@
-from itertools import chain, cycle
-from typing import Sequence, Iterable
+from itertools import cycle
+from typing import Sequence, Iterable, Generator
+
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import scalar, Array, dispatch, array_like, add, new_like, clone, Factory
+from .array import scalar, Array, dispatch, add, Factory
 from .index_utils import shape_like, ax_
 from .numpyarray import NumpyArray
 
 
 class BlockArray(Array):
-    """An array consisting of a regular grid of sub-arrays (blocks).
+    """An array consisting of a regular grid of subarrays (blocks).
 
     The blocks must be non-overlapping and cover the entire array.
     """
@@ -27,30 +28,33 @@ class BlockArray(Array):
         dtype=None,
         n_domains: shape_like | None = None,
         boundaries: Sequence[Sequence[int]] | None = None,
-        factories: np.ndarray[Factory] | Sequence[Factory] | Factory | None = None,
+        factories: NDArray[object] | Sequence[Factory] | Factory | None = None,
         copy: bool = False,  # noqa shadows name copy
     ):
         """Construct a new BlockArray (a partitioned array).
 
         There are five ways to construct a BlockArray:
-            1. an un-initialized array. x = None. shape, dtype, and factories should be specified,
+            1. An un-initialized array. x = None. shape, dtype, and factories should be specified,
                 as well as either boundaries or n_domains.
-            2. a new array initialized with a scalar. x: scalar. Same requirements as 1.
-            3. from a regular ndarray or sequence (of sequences of) values. Factories should be specified.
-            4. from an Array object. x: Array. The dtype, and factories are taken from the Array,
+            2. A new array initialized with a scalar. x: scalar. Same requirements as 1.
+            3. From a regular ndarray or sequence (of sequences of) values. Factories should be specified.
+            4. From an Array object. x: Array. The dtype, and factories are taken from the Array,
                 unless specified explicitly. shape is always taken from the array, the input argument is ignored.
                 either boundaries or n_domains should be specified.
-            5. from an ndarray of Arrays. x: NDArray[Array]. The dtype, and factories are taken from the Arrays.
-                boundaries and n_domains are ignored (boundaries are taken from the Arrays). factories must be specified.
+            5. From an ndarray of Arrays. x: NDArray[Array]. The dtype, and factories are taken from the Arrays.
+                boundaries and n_domains are ignored (boundaries are taken from the Arrays).
+                factories must be specified.
 
 
         Returns the subarrays as a BlockArray. If copy=False, the BlockArray contains views of the original data, unless
         for blocks that have different factory or dtype than the original data.
 
         Args:
-            x: The Array to split, None, or a scalar to fill the new array with, or an ndarray of Arrays for pre-split data.
+            x: The Array to split, None, or a scalar to fill the new array with, or an ndarray of Arrays for
+                pre-split data.
             n_domains: The number of domains to split the array into along each dimension.
-                The domains will have approximately equal size. Takes precedence over ``boundaries``, ignored for pre-split data.
+                The domains will have approximately equal size.
+                Takes precedence over ``boundaries``, ignored for pre-split data.
             boundaries: The internal boundaries along which to split the array, specified as a sequence of integers for
                 each dimension. Ignored for pre-split data or when ``n_domains`` is specified.
             shape: The shape of the new array. Only used when x is a scalar or None, ignored otherwise.
@@ -133,7 +137,7 @@ class BlockArray(Array):
         super().__init__(shape=shape, dtype=dtype, factories=factories, boundaries=self.boundaries)
 
     def gather(self) -> np.ndarray:
-        """Combine the sub-arrays into a single array
+        """Combine the subarrays into a single array
 
         This is done by adding this array to a numpy zero array.
         """
@@ -158,7 +162,7 @@ class BlockArray(Array):
         return BlockArray(new_blocks)
 
     def _slice(self, start: np.array, stop: np.array) -> Array:
-        # remove all blocks that are completely outside the bounds
+        # remove all blocks that are completely outside the bounds,
         # keep all blocks that are completely inside the bounds and adjust position
         # slice all blocks that are partially inside the bounds and adjust position
         blocks = self.blocks.copy()
@@ -324,7 +328,7 @@ def inner_product(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar
 
 
 @dispatch
-def norm_squared(a: BlockArray,/) -> complex:
+def norm_squared(a: BlockArray, /) -> complex:
     norm2 = 0.0
     for a_ in a.blocks.flat:
         norm2 += norm_squared(a_)
@@ -362,11 +366,11 @@ def matmul(matrix: Array, x: BlockArray, /, *, axis: int, out: BlockArray):
         matmul(matrix, x_, axis=axis, out=out_)
 
 
-def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
+def blocked(args: tuple[Array, ...]) -> Generator[tuple[Array | scalar, ...], None, None]:
     """An iterator for block-wise iteration over a set of BlockArrays.
 
-    The blocks are defined such that they are all within one sub-block for all arrays,
-    i.e. the slices do not cross a sub-block boundary for any of the input arrays
+    The blocks are defined such that they are all within one subblock for all arrays,
+    i.e. the slices do not cross a subblock boundary for any of the input arrays
     """
     block_arrays = [a for a in args if isinstance(a, BlockArray)]
     ndim = len(block_arrays[0].boundaries)
@@ -383,7 +387,7 @@ def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
             p.add(np.max([a.shape[d] for a in args if isinstance(a, Array)]))
         positions.append(tuple(sorted(p)))
 
-    # iterate over all sub-blocks, return respective slices for each input
+    # iterate over all subblocks, return respective slices for each input
     sub_block_count = tuple(len(p) - 1 for p in positions)
     for sub_block_index in np.ndindex(sub_block_count):
         start = np.array([positions[d][i] for d, i in enumerate(sub_block_index)])
@@ -392,6 +396,10 @@ def blocked(args: tuple[Array, ...]) -> tuple[Array | scalar, ...]:
 
 
 def _as_ndarray(x):
+    """Convert a BlockArray to a numpy ndarray of objects.
+
+    Also accepts Arrays, which are treated as BlockArrays with one block.
+    """
     if isinstance(x, BlockArray):
         return x.blocks
     elif isinstance(x, Array):
@@ -406,7 +414,8 @@ def block_iter(*args):
     for idx in np.ndindex(args[0].shape):
         if len(args) == 1:
             yield args[0][idx]
-        yield tuple(a[idx] for a in args)
+        else:
+            yield tuple(a[idx] for a in args)
 
 
 def block_enumerate(*args):

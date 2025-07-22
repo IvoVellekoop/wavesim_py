@@ -45,6 +45,17 @@ class ax_:  # noqa. A special class name is ok for this special class
         return all_slices
 
 
+def roi_start(slices: tuple[slice, ...]) -> tuple[int, ...]:
+    """Get the start positions of the slices in a tuple of slices.
+
+    Args:
+        slices: a single integer or slice, a tuple of integer/slice objects, or an ax_ object.
+    Returns:
+        tuple of start positions for each axis
+    """
+    return tuple(s.start for s in slices)
+
+
 def slices_to_pos(slices: indexing_type, shape: shape_like) -> tuple[np.array, np.array]:
     """Convert a tuple of slices to start and end position
 
@@ -112,7 +123,7 @@ def pos_to_slices(start: shape_like | int, stop: shape_like) -> tuple[slice, ...
         start: The start position of the block, use '0' as shorthand for ``(0,) * len(stop)``
         stop: The end position of the block.
     """
-    if start is 0:
+    if isinstance(start, int) and start == 0:
         start = (0,) * len(stop)
     if len(start) != len(stop):
         raise ValueError(f"Start and stop must have the same length, got {len(start)} and {len(stop)}")

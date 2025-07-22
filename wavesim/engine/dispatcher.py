@@ -60,7 +60,7 @@ class _Dispatcher:
                 for p1, p2 in zip(self.signature.parameters.values(), arguments)
             ):
                 raise ValueError(
-                    f"Function signature does not match previously registered function.\n"
+                    f"Function signature or argument names do not match previously registered function.\n"
                     f"First definition {_line(func)}\n"
                     f"Previous definition {_line(next(iter(self.functions.values())))}"
                 )

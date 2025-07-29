@@ -206,8 +206,8 @@ def _cupy_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, ii_shift, out_x, o
 
     Args:
         x_x: The x-component of the input vector field. Must have shape (N_x, N_y, N_z).
-        y_x: The y-component of the input vector field. Must have shape (N_x, N_y, N_z).
-        z_x: The z-component of the input vector field. Must have shape (N_x, N_y, N_z).
+        x_y: The y-component of the input vector field. Must have shape (N_x, N_y, N_z).
+        x_z: The z-component of the input vector field. Must have shape (N_x, N_y, N_z).
         k_x: The scaled Fourier-space coordinates along the x-axis. Must have shape (N_x, 1, 1).
         k_y: The scaled Fourier-space coordinates along the y-axis. Must have shape (1, N_y, 1).
         k_z: The scaled Fourier-space coordinates along the z-axis. Must have shape (1, 1, N_z).

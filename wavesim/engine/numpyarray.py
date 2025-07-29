@@ -1,4 +1,3 @@
-import math
 from typing import Sequence
 from numba import njit
 

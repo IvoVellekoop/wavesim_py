@@ -110,13 +110,13 @@ def gaussian_beam(
     alpha: float = 3, 
     sigma: float = None, 
 ):
-    """Define a plane wave source with a Guassian intensity profile, given by 
+    """Define a plane wave source with a Gaussian intensity profile, given by
     :math:`w(n) = e^{ -\frac{1}{2} { \left( \alpha \frac{n}{(m-1)/2} \right) }^2 } = e^{-n^2 / 2\sigma^2}`
 
     gaussian(m, sigma) from scipy.signal.windows gives the same output as gausswin(m, alpha) from MATLAB,
     where m is the number of points in the Gaussian window. sigma = (m - 1) / (2 * alpha)
 
-    The Guassian beam can be given an incident angle theta or azimuthal angle phi in radians.
+    The Gaussian beam can be given an incident angle theta or azimuthal angle phi in radians.
 
     Args:
         shape: shape of the source (3D array) in micrometer (um)

@@ -156,7 +156,6 @@ def test_construct_source_invalid_shape(source_type, shape):
 
 
 def test_construct_source_invalid_type():
-    shape = (1, 4, 5)
     with pytest.raises(AttributeError):
         create_source.invalid_source_type()
 
@@ -228,10 +227,6 @@ def test_source_invalid_position(src_shape_ipos):
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
     pixel_size = wavelength / 3  # pixel size in wavelength units
-    boundary_wavelengths = 2  # boundary width in wavelengths
-
-    # Create permittivity map
-    permittivity = random_permittivity((5, 42, 13))
 
     with pytest.raises(ValueError):
         sources = []

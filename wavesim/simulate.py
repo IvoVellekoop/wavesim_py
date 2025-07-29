@@ -1,8 +1,7 @@
 import numpy as np
 from typing import Callable, Optional, Sequence
 
-from .engine import BlockArray, CupyArray, NumpyArray, SparseArray, slices_to_pos, Array
-from .engine.index_utils import roi_start
+from .engine import BlockArray, CupyArray, NumpyArray, SparseArray, Array
 from .utilities import add_absorbing_boundaries
 from .helmholtzdomain import Helmholtz
 from .maxwelldomain import Maxwell

@@ -153,7 +153,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     ],
 )
 @pytest.mark.parametrize("use_gpu", [False, True])  # False for CPU, True for GPU acceleration
-def test_1d_analytical(n_domains: tuple[int, ...], use_gpu):
+def test_1d_analytical(n_domains: tuple[int, int, int], use_gpu):
     """Test for 1D free-space propagation. Compare with analytic solution"""
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (um)

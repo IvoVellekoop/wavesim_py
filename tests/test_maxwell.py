@@ -4,12 +4,11 @@ import pytest
 
 import numpy as np
 from scipy.io import loadmat
-from scipy.signal.windows import gaussian, tukey
+from scipy.signal.windows import tukey
 
 from wavesim.utilities import create_sphere
 from wavesim.utilities.create_source import gaussian_beam
 from wavesim.simulate import simulate
-from wavesim.maxwelldomain import Maxwell
 from . import relative_error_check
 
 """Tests to compare the results of wavesim_py Maxwell with that of wavesim (MATLAB)"""

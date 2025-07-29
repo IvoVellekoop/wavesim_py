@@ -3,8 +3,6 @@ from typing import Sequence
 import numpy as np
 from wavesim.engine.array import Array, lerp, as_complex, new_like
 from wavesim.engine.functions import pad, edges, boundary_spec
-from wavesim.engine.numpyarray import NumpyArray
-from wavesim.engine.index_utils import shape_like
 
 
 def add_absorbing_boundaries(

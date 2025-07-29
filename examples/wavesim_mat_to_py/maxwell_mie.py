@@ -30,7 +30,7 @@ sphere_epsilon = 1.2**2  # Permittivity of the sphere
 bg_epsilon = 1**2  # Permittivity of the background
 permittivity, x_r, y_r, z_r = create_sphere(n_size, pixel_size, sphere_radius, sphere_epsilon, bg_epsilon)
 
-# Source term
+# Create a custom source
 # calculate source prefactor
 k = np.sqrt(bg_epsilon) * 2 * np.pi / wavelength
 prefactor = 2 * k / (1.0j * pixel_size)

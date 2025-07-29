@@ -38,12 +38,13 @@ sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometer (μm)
 initial_memory = pool.total_bytes() / 1024**3
 initial_free_memory = pool.free_bytes() / 1024**3
 
+# Create a permittivity (refractive index squared) map
 permittivity = random_permittivity(sim_size, wavelength, pixel_size)
 permittivity, roi = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
 factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)
 
-# Source term
+# Create a point source at the center of the domain
 source = SparseArray.point(at=np.asarray(permittivity.shape) // 2, shape=permittivity.shape, dtype=np.complex64)
 source = factory(source)
 

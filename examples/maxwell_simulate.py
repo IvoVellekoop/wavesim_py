@@ -52,7 +52,7 @@ sim_size = np.array([8, 5, 10])  # Simulation size in wavelength units
 # Create permittivity map
 permittivity = random_permittivity(sim_size, wavelength, pixel_size, seed=42)
 
-# Source term
+# Create a plane wave source with Gaussian intensity profile
 source_values, source_position = gaussian_beam(
     shape=(sim_size[1], sim_size[2]),  # source shape in micrometer (μm)
     position=[0, 0, sim_size[1] / 2, sim_size[2] / 2],  # source center position in (x, y, z) in micrometer (μm)

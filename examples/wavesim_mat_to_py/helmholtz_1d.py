@@ -25,6 +25,7 @@ n_size = (256, 1, 1)  # size of simulation domain in the x, y, and z direction i
 refractive_index = np.ones(n_size, dtype=np.complex64)  # background refractive index of 1
 refractive_index[99:130] = 1.5  # glass plate with refractive index of 1.5 in the defined region
 
+# Create a point source
 source_values, source_position = point_source(
     position=[0, 0, 0],  # source center position at the (starting) edge of the domain in micrometer (μm)
     wavelength=wavelength,

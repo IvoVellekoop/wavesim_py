@@ -30,7 +30,7 @@ n_im = (np.where(im[:, :, 2] > 0.25, 1, 0) * (n_fat - n_water)) + n_water  # Ass
 n_roi = int(oversampling * n_im.shape[0])  # Size of ROI in pixels
 permittivity = np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None] ** 2  # permittivity of the domain
 
-# Source term
+# Create a custom source using the array from the imported png
 source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
 source_position = [0, 0, 0]  # source position in (x, y, z) in pixels
 

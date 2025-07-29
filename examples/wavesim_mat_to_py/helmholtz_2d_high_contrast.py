@@ -34,7 +34,7 @@ permittivity = np.asarray(fromarray(n_im.real).resize((n_roi, n_roi), Resampling
 )  # Resize to n_roi x n_roi
 permittivity = permittivity[..., None] ** 2  # Add a dimension to make the array 3D and square it to get permittivity
 
-# Source term
+# Create a custom source using the array from the imported png
 source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
 source_position = [0, 0, 0]  # source position in (x, y, z) in pixels
 

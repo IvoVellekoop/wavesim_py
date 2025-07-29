@@ -19,11 +19,12 @@ from examples import plot_computed_and_reference
 wavelength = 1.0  # wavelength in micrometer (μm)
 pixel_size = wavelength / 4  # pixel size in wavelength units
 
-# Refractive index map
+# Create a refractive index map
 sim_size = 128  # size of simulation domain in x direction in micrometer (μm)
 n_size = (int(sim_size * wavelength / pixel_size), 1, 1)  # We want to set up a 1D simulation, so y and z are 1.
 permittivity = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index squared) of 1
 
+# Create a point source at the center of the domain
 source_values, source_position = point_source(
     position=[sim_size//2, 0, 0],  # source center position in the center of the domain in micrometer (μm)
     wavelength=wavelength,
@@ -37,8 +38,8 @@ u, iterations, residual_norm = simulate(
     sources=[ (source_values, source_position) ], 
     wavelength=wavelength,
     pixel_size=pixel_size, 
-    boundary_wavelengths=5,  # boundary width in wavelengths 
-    periodic=(False, True, True)
+    boundary_wavelengths=5,  # Boundary width in wavelengths 
+    periodic=(False, True, True)  # Periodic boundary conditions in the y and z directions
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")

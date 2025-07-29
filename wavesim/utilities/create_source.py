@@ -149,12 +149,12 @@ def gaussian_beam(
     m = shape[0]  # number of points in the Gaussian window
     if sigma is None:  # alpha is given as input and sigma is computed from it
         sigma = (m - 1) / (2 * alpha)  # Standard deviation for the Gaussian beam
-    source_values = gaussian(m, sigma)
+    source_values = gaussian(m, sigma).astype(np.complex64)
     if theta is not None:
         source_values = source_angled(source_values, theta, wavelength, pixel_size)
 
     if len(shape) == 2:  # a 2D Gaussian beam
-        source_values_ = gaussian(shape[1], sigma)
+        source_values_ = gaussian(shape[1], sigma).astype(np.complex64)
         if phi is not None:
             source_values_ = source_angled(source_values_, phi, wavelength, pixel_size)
         source_values = source_values[:, None] * source_values_  # 2D Gaussian beam

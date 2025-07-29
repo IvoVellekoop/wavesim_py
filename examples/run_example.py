@@ -27,7 +27,7 @@ sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometer (μm)
 # Create permittivity map with a random medium
 permittivity = random_permittivity(sim_size, wavelength, pixel_size)
 
-# Source term
+# Create a point source at the center of the domain
 source_values, source_position = point_source(
     position=sim_size//2,  # source center position in the center of the domain in micrometer (μm)
     wavelength=wavelength,

@@ -52,7 +52,7 @@ sim_size = np.array([8, 5, 10])  # Simulation size in wavelength units
 # Create permittivity map
 permittivity = random_permittivity(sim_size, wavelength, pixel_size, seed=42)
 
-# Source term
+# Create a point source at the center of the domain
 source_values, source_position = point_source(
     position=sim_size//2,
     wavelength=wavelength,

@@ -22,14 +22,13 @@ def test_permittivity_shape(n_size: tuple[int, ...]):
     """Test for permittivity shape. The function should raise an error if the permittivity shape is not valid."""
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
-    pixel_size = wavelength / 4  # pixel size in wavelength units
+    pixel_size = wavelength / 4  # pixel size in micrometer (μm)
 
     # Create permittivity map with invalid shape
     permittivity = random_permittivity(n_size)
 
     source_values, source_position = point_source(
         position=[0, 0, 0],  # source position at the starting edge of the domain in micrometer (μm)
-        wavelength=wavelength,
         pixel_size=pixel_size
     )
 
@@ -54,7 +53,7 @@ def test_permittivity_type(permittivity_type: str):
     """Test for permittivity type. The function should raise an error if the permittivity type is not valid, i.e. not np.ndarray or NumpyArray."""
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
-    pixel_size = wavelength / 3  # pixel size in wavelength units
+    pixel_size = wavelength / 3  # pixel size in micrometer (μm)
     boundary_wavelengths = 2  # boundary width in wavelengths
 
     # Create permittivity map with invalid type (not a numpy array)
@@ -68,7 +67,6 @@ def test_permittivity_type(permittivity_type: str):
     
     source_values, source_position = point_source(
         position=[0, 0, 0],  # source position at the starting edge of the domain in micrometer (μm)
-        wavelength=wavelength,
         pixel_size=pixel_size
     )
 
@@ -150,7 +148,7 @@ def test_source_invalid_position(src_shape_pos):
     """Test for source position. The function should raise an error if the source position(s) are not valid for simulate, but valid for create_source and pass through that without any problems."""
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
-    pixel_size = wavelength / 3  # pixel size in wavelength units
+    pixel_size = wavelength / 3  # pixel size in micrometer (μm)
     boundary_wavelengths = 2  # boundary width in wavelengths
 
     # Create permittivity map
@@ -162,7 +160,6 @@ def test_source_invalid_position(src_shape_pos):
             sources.append((
                 src_shape_pos[i][0](
                     position=src_shape_pos[i][2], 
-                    wavelength=wavelength, 
                     pixel_size=pixel_size
                 )
             ))
@@ -172,7 +169,6 @@ def test_source_invalid_position(src_shape_pos):
                     shape=src_shape_pos[i][1][0], 
                     position=src_shape_pos[i][2], 
                     source_plane=src_shape_pos[i][1][1], 
-                    wavelength=wavelength, 
                     pixel_size=pixel_size
                 )
             ))
@@ -216,7 +212,7 @@ def test_source_invalid_shape(src_types, ij):
     """Test for source shape. The function should raise an error if the source shape(s) are not valid for simulate, but valid for create_source and pass through that without any problems."""
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
-    pixel_size = wavelength / 3  # pixel size in wavelength units
+    pixel_size = wavelength / 3  # pixel size in micrometer (μm)
     boundary_wavelengths = 2  # boundary width in wavelengths
 
     # Create permittivity map
@@ -232,7 +228,6 @@ def test_source_invalid_shape(src_types, ij):
             shape=shape_plane[0], 
             position=position, 
             source_plane=shape_plane[1], 
-            wavelength=wavelength, 
             pixel_size=pixel_size
         )) 
                     for src, shape_plane, position in [(src_types[0], *ishape_pos(*ij))] ]

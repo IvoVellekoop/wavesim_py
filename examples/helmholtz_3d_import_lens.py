@@ -30,7 +30,6 @@ source_values, source_position = gaussian_beam(
     shape=(sim_size[1], sim_size[2]),  # Shape of the source, 2D in YZ plane, in micrometer (μm)
     position=[0, sim_size[1] / 2, sim_size[2] / 2],  # source center position in (x, y, z) in micrometer (μm)
     source_plane='yz',  # The string is always sorted by alphabetical order, so 'yz' and 'zy' are both recognized as 'yz'.
-    wavelength=wavelength, 
     pixel_size=pixel_size,
     alpha=3, # width factor for Gaussian window
 )

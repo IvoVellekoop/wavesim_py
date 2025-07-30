@@ -7,11 +7,11 @@ from wavesim.engine import Array
 from wavesim.utilities import normalize
 
 
-def random_permittivity(shape: shape_like, wavelength: float, pixel_size: float, seed = 0) -> Array:
+def random_permittivity(shape: shape_like, pixel_size: float, seed = 0) -> Array:
     """Construct a random permittivity (n^2) between 1 and 2 with a small positive imaginary part 
     (between 0 and 0.03), and a refractive index of 1 in the first and last 5 pixels of the x axis"""
     # convert shape from micrometers to pixels
-    shape = tuple((np.asarray(shape) * wavelength / pixel_size).astype(int))
+    shape = tuple((np.asarray(shape) / pixel_size).astype(int))
 
     np.random.seed(seed)  # Set the random seed for reproducibility
     n = (
@@ -61,11 +61,10 @@ def window(x):
 
 def cuboids_permittivity(
     shape: shape_like,  # Shape of the simulation domain in micrometer (μm)
-    wavelength: float,
-    pixel_size: float,
     center_size_material: Sequence[
         tuple[Sequence[float], Sequence[float], np.complex64]
     ],  # sequence of tuples (centerN, sizeN, material) for each shape
+    pixel_size: float,
     background: np.complex64 = np.complex64(1 + 0j),  # background refractive index value
 ) -> np.ndarray:
     """
@@ -77,6 +76,7 @@ def cuboids_permittivity(
         shape (Sequence[int]): Shape of the 3D array.
         center_size_material (Sequence[tuple[Sequence[float], Sequence[float], np.complex64]]):
             Sequence of tuples where each tuple defines (centerN, sizeN, material).
+        pixel_size: pixel size in micrometer (μm)
         background (np.complex64): The refractive index value of the background.
 
     Returns:
@@ -95,16 +95,15 @@ def cuboids_permittivity(
             raise ValueError("All center_size_material must be 3D with center and size defined in 3 dimensions.")
 
     # Delegate the creation of the permittivity distribution to `box_shape_permittivity`
-    return box_shape_permittivity(shape, wavelength, pixel_size, center_size_material, background)
+    return box_shape_permittivity(shape, pixel_size, center_size_material, background)
 
 
 def box_shape_permittivity(
     shape: shape_like,  # Shape of the simulation domain in micrometer (μm)
-    wavelength: float,
-    pixel_size: float,
     center_size_material: Sequence[
         tuple[Sequence[float], Sequence[float], np.complex64]
     ],  # sequence of tuples (centerN, sizeN, material) for each shape
+    pixel_size: float,
     background: np.complex64 = np.complex64(1 + 0j),  # background refractive index value
 ) -> np.ndarray:
     """
@@ -116,13 +115,14 @@ def box_shape_permittivity(
         shape (Sequence[int]): Shape of the array (1D, 2D, or 3D).
         center_size_material (Sequence[tuple[Sequence[float], Sequence[float], np.complex64]]):
             Sequence of tuples where each tuple defines (centerN, sizeN, material).
+        pixel_size: pixel size in micrometer (μm)
         background (np.complex64): The refractive index value of the background.
 
     Returns:
         np.ndarray: Array with permittivity distribution.
     """
     # convert shape from micrometers to pixels
-    shape = (np.asarray(shape) * wavelength / pixel_size).astype(int)
+    shape = (np.asarray(shape) / pixel_size).astype(int)
 
     # Create a NumPy array of complex64 with shape dimensions, filled with the background value
     model = np.full(shape, fill_value=background, dtype=np.complex64)
@@ -136,8 +136,8 @@ def box_shape_permittivity(
         # size = np.floor([sizeN[i] * shape[i] for i in range(len(shape))]).astype(int)
 
         # Calculate the center and size in pixels
-        center = (np.asarray(centerN) * wavelength / pixel_size).astype(int)
-        size = (np.asarray(sizeN) * wavelength / pixel_size).astype(int)
+        center = (np.asarray(centerN) / pixel_size).astype(int)
+        size = (np.asarray(sizeN) / pixel_size).astype(int)
 
         # Calculate the start and end indices for the filled region
         start = [max(center[i] - size[i] // 2, 0) for i in range(len(shape))]
@@ -167,7 +167,7 @@ def sphere_permittivity(n_size, pixel_size, sphere_radius, sphere_index, bg_inde
     """
     Returns a 3-D matrix of refractive indices for single sphere and the coordinate ranges.
     The refractive index will be sphere_index inside a sphere and bg_index outside the sphere,
-    with radius sphere_radius (in micrometers) and pixel_size (in micrometers).
+    with radius sphere_radius (in micrometer) and pixel_size (in micrometer).
 
     Args:
         n_size: Number of points in each dimension (Nx, Ny, Nz)
@@ -182,12 +182,12 @@ def sphere_permittivity(n_size, pixel_size, sphere_radius, sphere_index, bg_inde
 
     # Calculate coordinate ranges
     center = (np.array(n_size) / 2) * pixel_size + center
-    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center[0]), (1, n_size[1], 1))
-    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center[1]), (n_size[0], 1, 1))
-    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center[2]), (1, 1, n_size[2]))
+    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center[0]), (1, n_size[1], 1)).astype(np.float32)
+    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center[1]), (n_size[0], 1, 1)).astype(np.float32)
+    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center[2]), (1, 1, n_size[2])).astype(np.float32)
 
     # Calculate refractive index
     inside = (x_range**2 + y_range**2 + z_range**2) < sphere_radius**2
     n = np.full(n_size, bg_index) + inside * (sphere_index - bg_index)
 
-    return n, x_range, y_range, z_range
+    return n.astype(np.complex64), x_range, y_range, z_range

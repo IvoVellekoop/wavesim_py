@@ -44,18 +44,17 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
 
 # Parameters
 wavelength = 1  # Wavelength in micrometer (μm)
-pixel_size = wavelength / 4  # Pixel size in wavelength units
+pixel_size = wavelength / 4  # Pixel size in micrometer (μm)
 
 # Size of the simulation domain
-sim_size = np.array([8, 5, 10])  # Simulation size in wavelength units
+sim_size = np.array([8, 5, 10])  # Simulation size in micrometer (μm)
 
 # Create permittivity map
-permittivity = random_permittivity(sim_size, wavelength, pixel_size, seed=42)
+permittivity = random_permittivity(sim_size, pixel_size, seed=42)
 
 # Create a point source at the center of the domain
 source_values, source_position = point_source(
     position=sim_size//2,
-    wavelength=wavelength,
     pixel_size=pixel_size
 )
 

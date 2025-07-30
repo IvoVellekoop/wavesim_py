@@ -17,7 +17,7 @@ from examples import plot_computed
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
-pixel_size = wavelength / 4  # Pixel size in wavelength units
+pixel_size = wavelength / 4  # Pixel size in micrometer (μm)
 periodic = (False, False, False)
 boundary_wavelengths = 5  # Boundary width in wavelengths
 
@@ -25,12 +25,11 @@ boundary_wavelengths = 5  # Boundary width in wavelengths
 sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometer (μm)
 
 # Create permittivity map with a random medium
-permittivity = random_permittivity(sim_size, wavelength, pixel_size)
+permittivity = random_permittivity(sim_size, pixel_size)
 
 # Create a point source at the center of the domain
 source_values, source_position = point_source(
     position=sim_size//2,  # source center position in the center of the domain in micrometer (μm)
-    wavelength=wavelength,
     pixel_size=pixel_size
 )
 

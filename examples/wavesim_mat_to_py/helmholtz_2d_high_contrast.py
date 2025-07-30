@@ -22,7 +22,7 @@ from examples import plot_computed_and_reference
 n_iron = 2.8954 + 2.9179j
 n_contrast = n_iron - 1
 wavelength = 0.532  # Wavelength in micrometer (μm)
-pixel_size = wavelength / (3 * np.max(abs(n_contrast + 1)))  # Pixel size in wavelength units
+pixel_size = wavelength / (3 * np.max(abs(n_contrast + 1)))  # Pixel size in micrometer (μm)
 
 # Load image and create refractive index map
 oversampling = 0.25

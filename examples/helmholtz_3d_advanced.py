@@ -49,7 +49,7 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
-pixel_size = wavelength / 4  # Pixel size in wavelength units. Divided by (at least) 3 the max of the absolute of the highest refractive index. wavelength / 4 is recommended.
+pixel_size = wavelength / 4  # Pixel size in micrometer (μm). Divided by (at least) 3 the max of the absolute of the highest refractive index. wavelength / 4 is recommended.
 
 # Size of the simulation domain
 sim_size = np.array([12, 10, 15])  # Simulation size in micrometer (μm)
@@ -61,7 +61,6 @@ material = material_PVP
 # pixel_size = wavelength / (3 * np.max(abs(material)))
 permittivity = create_medium.box_shape_permittivity(
     sim_size, 
-    wavelength=wavelength, 
     pixel_size=pixel_size,
     center_size_material=[([6, 2, 7.5], [6, 2, 7.5], material)]
 )
@@ -72,25 +71,22 @@ permittivity = create_medium.box_shape_permittivity(
 # center_size_material.append( ([6, 4, 7.5], [6, 2, 7.5], material_Si) ) # Silicon
 # permittivity = create_medium.cuboids_permittivity(
 #     shape=sim_size, 
-#     wavelength=wavelength, 
 #     pixel_size=pixel_size, 
 #     center_size_material=center_size_material)
 
 # # or just use a random medium
-# permittivity = create_medium.random_permittivity(sim_size, wavelength=wavelength, pixel_size=pixel_size)
+# permittivity = create_medium.random_permittivity(sim_size, pixel_size=pixel_size)
 
 # Sources term. A list of different sample sources at different locations is prepared. One or more can be combined in the simulation.
 sourceList =[]
 point_source, ps_position = create_source.point_source(
     position=sim_size//2,  # source position in the center of the domain in micrometer (μm)
-    wavelength=wavelength,
     pixel_size=pixel_size
 )  # Point source
 gaussian_source, gs_position = create_source.gaussian_beam(
     shape=(sim_size[0], sim_size[2]), 
     position=[sim_size[0] / 2, 0, sim_size[2] / 2],
     source_plane='xz',  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
-    wavelength=wavelength, 
     pixel_size=pixel_size,
     alpha=3,  # width factor for Gaussian window
     amplitude=np.complex64(2.0, 0.0),

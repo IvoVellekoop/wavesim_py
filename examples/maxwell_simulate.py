@@ -44,20 +44,19 @@ def simulation_callback(domain, iteration, x, residual_norm, **kwargs):
 
 # Parameters
 wavelength = 1  # Wavelength in micrometer (μm)
-pixel_size = wavelength / 8  # Pixel size in wavelength units
+pixel_size = wavelength / 8  # Pixel size in micrometer (μm)
 
 # Size of the simulation domain
-sim_size = np.array([8, 5, 10])  # Simulation size in wavelength units
+sim_size = np.array([8, 5, 10])  # Simulation size in micrometer (μm)
 
 # Create permittivity map
-permittivity = random_permittivity(sim_size, wavelength, pixel_size, seed=42)
+permittivity = random_permittivity(sim_size, pixel_size, seed=42)
 
 # Create a plane wave source with Gaussian intensity profile
 source_values, source_position = gaussian_beam(
     shape=(sim_size[1], sim_size[2]),  # source shape in micrometer (μm)
     position=[0, 0, sim_size[1] / 2, sim_size[2] / 2],  # source center position in (x, y, z) in micrometer (μm)
     source_plane='yz',  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
-    wavelength=wavelength, 
     pixel_size=pixel_size
 )
 

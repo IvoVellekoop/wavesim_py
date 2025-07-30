@@ -6,7 +6,7 @@ import numpy as np
 from scipy.io import loadmat
 from scipy.signal.windows import tukey
 
-from wavesim.utilities import create_sphere
+from wavesim.utilities.create_medium import sphere_permittivity
 from wavesim.utilities.create_source import gaussian_beam
 from wavesim.simulate import simulate
 from . import relative_error_check
@@ -19,7 +19,7 @@ reference_data = loadmat(str(data_file_path))
 def test_maxwell_mie():
     """Test for Maxwell's equations for Mie scattering. Compare with reference solution (matlab repo result)."""
     wavelength = 1.0  # Wavelength in micrometer (μm)
-    pixel_size = wavelength / 5  # Pixel size in wavelength units
+    pixel_size = wavelength / 5  # Pixel size in micrometer (μm)
     periodic = (False, False, False)
     boundary_wavelengths = 4  # Boundary width in wavelengths
     n_size = (120, 120, 120)  # Size of the simulation domain in pixels
@@ -28,7 +28,7 @@ def test_maxwell_mie():
     sphere_radius = 6.0
     sphere_epsilon = 1.2**2  # Permittivity of the sphere
     bg_epsilon = 1**2  # Permittivity of the background
-    permittivity, x_r, y_r, z_r = create_sphere(n_size, pixel_size, sphere_radius, sphere_epsilon, bg_epsilon)
+    permittivity, x_r, y_r, z_r = sphere_permittivity(n_size, pixel_size, sphere_radius, sphere_epsilon, bg_epsilon)
 
     # Source term
     # calculate source prefactor
@@ -90,7 +90,7 @@ def test_maxwell_2d(use_gpu):
     """
     # simulation parameters
     wavelength = 1.0  # Wavelength in micrometer (μm)
-    pixel_size = wavelength / 8  # Pixel size in wavelength units
+    pixel_size = wavelength / 8  # Pixel size in micrometer (μm)
 
     # Size of the simulation domain
     sim_size = np.array([16, 32])  # Simulation size in micrometer (μm)
@@ -109,9 +109,9 @@ def test_maxwell_2d(use_gpu):
         shape=(sim_size[1]//2),  # source shape, 1D in Y direction, in micrometer (μm)
         position=[2, 0, sim_size[1] / 4, 0],  # source position in [polarization axis, x , y, z]. 2 for z-polarization. x, y, z in micrometer (μm)
         source_plane='y',
-        wavelength=wavelength, 
         pixel_size=pixel_size,
         theta=np.pi / 4, 
+        wavelength=wavelength, 
     )
 
     u = simulate(

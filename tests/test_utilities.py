@@ -99,7 +99,7 @@ def test_add_absorbing_boundaries(boundary_widths, strength):
 
 
 def test_construct_source_point():
-    source = point_source(position=[0, 0, 0], wavelength=1.0, pixel_size=0.25)[0]
+    source = point_source(position=[0, 0, 0], pixel_size=0.25)[0]
     assert source.shape == (1, 1, 1)
     assert np.all(source == 1.0)
     assert source.dtype == np.complex64
@@ -123,7 +123,6 @@ def test_construct_source(source_type, shape, position, source_plane):
             shape=shape, 
             position=position, 
             source_plane=source_plane,
-            wavelength=1.0,
             pixel_size=0.25
         )[0].squeeze()
         assert np.all(source == 1.0)
@@ -132,7 +131,6 @@ def test_construct_source(source_type, shape, position, source_plane):
             shape=shape, 
             position=position, 
             source_plane=source_plane,
-            wavelength=1.0,
             pixel_size=0.25
         )[0].squeeze()
         # Check that the center is maximum and the edges are minimum
@@ -152,7 +150,7 @@ def test_construct_source(source_type, shape, position, source_plane):
 @pytest.mark.parametrize("shape", [(1, 1, 1), (3, 4, 5)])
 def test_construct_source_invalid_shape(source_type, shape):
     with pytest.raises(AssertionError):
-        source_type(shape, position=[0, 0, 0], source_plane='xy', wavelength=1.0, pixel_size=0.25)
+        source_type(shape, position=[0, 0, 0], source_plane='xy', pixel_size=0.25)
 
 
 def test_construct_source_invalid_type():
@@ -226,7 +224,7 @@ def test_source_invalid_position(src_shape_ipos):
     """Test for source position. The function should raise an error if the source position(s) are not valid."""
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
-    pixel_size = wavelength / 3  # pixel size in wavelength units
+    pixel_size = wavelength / 3  # pixel size in micrometer (μm)
 
     with pytest.raises(ValueError):
         sources = []
@@ -235,7 +233,6 @@ def test_source_invalid_position(src_shape_ipos):
                 sources.append((
                     src_shape_ipos[i][0](
                         position=src_shape_ipos[i][2], 
-                        wavelength=wavelength, 
                         pixel_size=pixel_size
                     )
                 ))
@@ -245,7 +242,6 @@ def test_source_invalid_position(src_shape_ipos):
                         shape=src_shape_ipos[i][1][0], 
                         position=src_shape_ipos[i][2], 
                         source_plane=src_shape_ipos[i][1][1], 
-                        wavelength=wavelength, 
                         pixel_size=pixel_size
                     )
                 ))
@@ -271,13 +267,12 @@ def test_source_invalid_shape(src_ishape_pos):
     """Test for source shape. The function should raise an error if the source shape(s) are not valid."""
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
-    pixel_size = wavelength / 3  # pixel size in wavelength units
+    pixel_size = wavelength / 3  # pixel size in micrometer (μm)
 
     with pytest.raises(AssertionError):
         [ (src(
             shape=shape_plane[0], 
             position=position, 
             source_plane=shape_plane[1], 
-            wavelength=wavelength, 
             pixel_size=pixel_size
         )) for src, shape_plane, position in src_ishape_pos ]

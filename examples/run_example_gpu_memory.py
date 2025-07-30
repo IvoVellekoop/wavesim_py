@@ -25,7 +25,7 @@ pool = cp.get_default_memory_pool()
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
-pixel_size = wavelength / 4  # Pixel size in wavelength units
+pixel_size = wavelength / 4  # Pixel size in micrometer (μm)
 periodic = (False, False, False)
 boundary_wavelengths = 5  # Boundary width in wavelengths
 boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
@@ -39,7 +39,7 @@ initial_memory = pool.total_bytes() / 1024**3
 initial_free_memory = pool.free_bytes() / 1024**3
 
 # Create a permittivity (refractive index squared) map
-permittivity = random_permittivity(sim_size, wavelength, pixel_size)
+permittivity = random_permittivity(sim_size, pixel_size)
 permittivity, roi = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
 factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)

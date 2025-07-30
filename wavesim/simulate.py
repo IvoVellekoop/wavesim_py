@@ -34,8 +34,8 @@ def simulate(
             position: a tuple of 3 or 4 integers, the position of the source in pixels. 
                 3 integers for solving the Helmholtz equation (scalar).
                 4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector).
-        wavelength: float, wavelength in um.
-        pixel_size: float, pixel size in um (the same for x, y, and z dimensions). Pixel size must be < wavelength/2, but we recommend using a pixel size of wavelength/4.
+        wavelength: float, wavelength in micrometer (μm).
+        pixel_size: float, pixel size in micrometer (μm) (the same for x, y, and z dimensions). Pixel size must be < wavelength/2, but we recommend using a pixel size of wavelength/4.
         boundary_wavelengths: int, the boundary width in number of wavelengths. Default is 4.
         periodic: tuple[bool, bool, bool], periodicity in each direction. Default is (False, False, False).
             This means that the simulation domain is not periodic in any direction and a wrapping correction is performed in each direction.

@@ -18,7 +18,7 @@ from examples import plot_computed_and_reference
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
-pixel_size = wavelength / 4  # Pixel size in wavelength units
+pixel_size = wavelength / 4  # Pixel size in micrometer (μm)
 
 # Load the refractive index map from a .mat file and square it to get permittivity
 permittivity = np.ascontiguousarray(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["n3d_disordered"]) ** 2
@@ -27,7 +27,6 @@ sim_size = np.asarray(permittivity.shape) * pixel_size
 # Create a point source at the center of the domain
 source_values, source_position = point_source(
     position=sim_size / 2 - pixel_size,  # Source center position in the center of the domain in micrometer (μm)
-    wavelength=wavelength,
     pixel_size=pixel_size
 )
 

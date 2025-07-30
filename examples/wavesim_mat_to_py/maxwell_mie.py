@@ -13,13 +13,13 @@ from scipy.signal.windows import tukey
 import sys
 sys.path.append(".")
 from wavesim.simulate import simulate
-from wavesim.utilities import create_sphere
+from wavesim.utilities.create_medium import sphere_permittivity
 from tests import relative_error
 from examples import plot_computed_and_reference
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
-pixel_size = wavelength / 5  # Pixel size in wavelength units
+pixel_size = wavelength / 5  # Pixel size in micrometer (μm)
 boundary_wavelengths = 4  # Boundary width in wavelengths
 periodic = (False, False, False)
 n_size = (120, 120, 120)  # Size of the simulation domain in pixels
@@ -28,7 +28,7 @@ n_size = (120, 120, 120)  # Size of the simulation domain in pixels
 sphere_radius = 6.0
 sphere_epsilon = 1.2**2  # Permittivity of the sphere
 bg_epsilon = 1**2  # Permittivity of the background
-permittivity, x_r, y_r, z_r = create_sphere(n_size, pixel_size, sphere_radius, sphere_epsilon, bg_epsilon)
+permittivity, x_r, y_r, z_r = sphere_permittivity(n_size, pixel_size, sphere_radius, sphere_epsilon, bg_epsilon)
 
 # Create a custom source
 # calculate source prefactor

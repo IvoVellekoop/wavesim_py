@@ -23,7 +23,7 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
     """Test for 1D propagation through glass plate. Compare with reference solution (matlab repo result)."""
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
-    pixel_size = wavelength / 4  # pixel size in wavelength units
+    pixel_size = wavelength / 4  # pixel size in micrometer (μm)
 
     # Create refractive index map
     n_size = (256, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
@@ -32,7 +32,6 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
 
     source_values, source_position = point_source(
         position=[0, 0, 0],  # source center position at the (starting) edge of the domain in micrometer (μm)
-        wavelength=wavelength,
         pixel_size=pixel_size
     )
 
@@ -77,7 +76,7 @@ def test_2d_low_contrast(n_domains):
     n_water = 1.33
     n_fat = 1.46
     wavelength = 0.532  # Wavelength in micrometer (μm)
-    pixel_size = wavelength / (3 * abs(n_fat))  # Pixel size in wavelength units
+    pixel_size = wavelength / (3 * abs(n_fat))  # Pixel size in micrometer (μm)
 
     # Load image and create refractive index map
     oversampling = 0.25
@@ -127,7 +126,7 @@ def test_2d_high_contrast(n_domains):
     n_iron = 2.8954 + 2.9179j
     n_contrast = n_iron - 1
     wavelength = 0.532  # Wavelength in micrometer (μm)
-    pixel_size = wavelength / (3 * np.max(abs(n_contrast + 1)))  # Pixel size in wavelength units
+    pixel_size = wavelength / (3 * np.max(abs(n_contrast + 1)))  # Pixel size in micrometer (μm)
 
     # Load image and create refractive index map
     oversampling = 0.25
@@ -188,7 +187,7 @@ def test_3d_disordered(n_domains):
     """Test for propagation in a 3D disordered medium. Compare with reference solution (matlab repo result)."""
     # Parameters
     wavelength = 1.0  # Wavelength in micrometer (μm)
-    pixel_size = wavelength / 4  # Pixel size in wavelength units
+    pixel_size = wavelength / 4  # Pixel size in micrometer (μm)
 
     # Load the refractive index map from a .mat file and square it to get permittivity
     permittivity = np.ascontiguousarray(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["n3d_disordered"]) ** 2
@@ -197,7 +196,6 @@ def test_3d_disordered(n_domains):
     # Source term
     source_values, source_position = point_source(
         position=sim_size / 2 - pixel_size,  # Source center position in the center of the domain in micrometer (μm)
-        wavelength=wavelength,
         pixel_size=pixel_size
     )
 

@@ -18,7 +18,7 @@ from examples import plot_computed_and_reference
 
 # Parameters
 wavelength = 1.0  # wavelength in micrometer (μm)
-pixel_size = wavelength / 4  # pixel size in wavelength units
+pixel_size = wavelength / 4  # pixel size in micrometer (μm)
 
 # Create refractive index map
 n_size = (256, 1, 1)  # size of simulation domain in the x, y, and z direction in pixels. We want to set up a 1D simulation, so y and z are 1.
@@ -28,7 +28,6 @@ refractive_index[99:130] = 1.5  # glass plate with refractive index of 1.5 in th
 # Create a point source
 source_values, source_position = point_source(
     position=[0, 0, 0],  # source center position at the (starting) edge of the domain in micrometer (μm)
-    wavelength=wavelength,
     pixel_size=pixel_size
 )
 

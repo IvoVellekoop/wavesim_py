@@ -6,17 +6,15 @@ from wavesim.engine.index_utils import shape_like
 
 def point_source(
     position: Sequence[float],
-    wavelength: float, 
     pixel_size: float,
     amplitude: complex = 1.0, 
     ):
     """Define a point source with given amplitude (default 1), and position
     Args:
-        position: a tuple of 3 or 4 floats, the position of the center of the source in micrometer (um).
+        position: a tuple of 3 or 4 floats, the position of the center of the source in micrometer (μm).
             3 floats (x, y, z) for solving the Helmholtz equation (scalar).
             4 floats (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
-        wavelength: wavelength in micrometer (um)
-        pixel_size: pixel size in wavelength units
+        pixel_size: pixel size in micrometer (μm)
         amplitude: amplitude to scale the source by. Default is 1.0
     Returns:
         source_values: 3D (4D) array of complex numbers with shape (1, 1, 1) ((1, 1, 1, 1))
@@ -26,7 +24,7 @@ def point_source(
     p = polarization_(position)
     shape = (1, 1, 1, 1) if p else (1, 1, 1)
     position = np.asarray(position)
-    position[p:] = position[p:] * wavelength / pixel_size
+    position[p:] = position[p:] / pixel_size
     position = tuple(position.astype(int))
     return np.full(shape=shape, fill_value=amplitude, dtype=np.complex64), position
 
@@ -35,28 +33,28 @@ def plane_wave(
     shape: shape_like, 
     position: Sequence[float],
     source_plane: str,
-    wavelength: float, 
     pixel_size: float,
     amplitude: complex = 1.0, 
     theta: float = None, 
     phi: float = None, 
+    wavelength: float = None, 
 ):
     """Define a plane wave source. The source can be given an incident angle theta 
     or azimuthal angle phi in radians.
 
     Args:
-        shape: shape of the source (3D array) in micrometer (um)
-        position: a tuple of 3 or 4 floats, the position of the center of the source in micrometer (um).
+        shape: shape of the source (3D array) in micrometer (μm)
+        position: a tuple of 3 or 4 floats, the position of the center of the source in micrometer (μm).
             3 floats (x, y, z) for solving the Helmholtz equation (scalar).
             4 floats (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
         source_plane: plane to define the source in. should be a string of one or two axes from x, y, and z. 
             For example, for a 2D plane wave source in the xz plane, source_plane='xz'. 
             The string is always sorted by alphabetical order, so 'xy' and 'yx' are both recognized as 'xy'.
-        wavelength: wavelength in micrometer (um)
-        pixel_size: pixel size in wavelength units
+        pixel_size: pixel size in micrometer (μm)
         amplitude: amplitude to scale the source by. Default is 1.0
         theta: angle of incidence of the source with respect to the source axis in radians
         phi: angle of incidence of the source in the plane orthogonal to the source axis in radians
+        wavelength: wavelength in micrometer (μm). Must be defined when theta or phi is not None.
     Returns:
         source_values: 3D array of complex numbers with shape determined by shape and source_plane
         position: a tuple of 3 (4) integers indicating (the polarization and) the position of the source in pixels.
@@ -67,16 +65,18 @@ def plane_wave(
     p = polarization_(position)
 
     # convert shape from micrometers to pixels
-    shape = (np.asarray(shape) * wavelength / pixel_size).astype(int)
+    shape = (np.asarray(shape) / pixel_size).astype(int)
     shape = (shape,) if isinstance(shape, int) or isinstance(shape, np.int64) else tuple(shape)
 
     source_values = np.ones(shape=shape[0], dtype=np.complex64)
     if theta is not None:
+        assert wavelength is not None, "wavelength must be given for an angled source with some theta"
         source_values = source_angled(source_values, theta, wavelength, pixel_size)
 
     if len(shape) == 2:  # a 2D plane wave
         source_values_ = np.ones(shape=shape[1], dtype=np.complex64)
         if phi is not None:
+            assert wavelength is not None, "wavelength must be given for an angled source with some phi"
             source_values_ = source_angled(source_values_, phi, wavelength, pixel_size)
         source_values = source_values[:, None] * source_values_  # 2D plane wave
 
@@ -90,7 +90,7 @@ def plane_wave(
     else:
         assert source_values.ndim == 3, f"Expected source shape {source_values.shape} to be 3D"
     position = np.asarray(position)
-    position[p:] = position[p:] * wavelength / pixel_size
+    position[p:] = position[p:] / pixel_size
     for i, axis in enumerate(source_plane):
         position[p + "xyz".index(axis)] -= shape[i] // 2
     position = tuple(position.astype(int))
@@ -102,11 +102,11 @@ def gaussian_beam(
     shape: shape_like, 
     position: Sequence[float],
     source_plane: str,
-    wavelength: float, 
     pixel_size: float,
     amplitude: complex = 1.0, 
     theta: float = None, 
     phi: float = None, 
+    wavelength: float = None, 
     alpha: float = 3, 
     sigma: float = None, 
 ):
@@ -119,18 +119,18 @@ def gaussian_beam(
     The Gaussian beam can be given an incident angle theta or azimuthal angle phi in radians.
 
     Args:
-        shape: shape of the source (3D array) in micrometer (um)
-        position: a tuple of 3 or 4 floats, the position of the center of the source in micrometer (um).
+        shape: shape of the source (3D array) in micrometer (μm)
+        position: a tuple of 3 or 4 floats, the position of the center of the source in micrometer (μm).
             3 floats (x, y, z) for solving the Helmholtz equation (scalar).
             4 floats (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
         source_plane: plane to define the source in. should be a string of one or two axes from x, y, and z. 
             For example, for a 2D Gaussian beam source in the xz plane, source_plane='xz'.
             The string is always sorted by alphabetical order, so 'xy' and 'yx' are both recognized as 'xy'.
-        wavelength: wavelength in micrometer (um)
-        pixel_size: pixel size in wavelength units
+        pixel_size: pixel size in micrometer (μm)
         amplitude: amplitude to scale the source by. Default is 1.0
         theta: angle of incidence of the source with respect to the source axis in radians
         phi: angle of incidence of the source in the plane orthogonal to the source axis in radians
+        wavelength: wavelength in micrometer (μm). Must be defined when theta or phi is not None.
         alpha: (optional, instead of sigma) width factor for Gaussian window. Default is 3.
         sigma: (optional, instead of alpha) standard deviation
     Returns:
@@ -143,7 +143,7 @@ def gaussian_beam(
     p = polarization_(position)
 
     # convert shape from micrometers to pixels
-    shape = (np.asarray(shape) * wavelength / pixel_size).astype(int)
+    shape = (np.asarray(shape) / pixel_size).astype(int)
     shape = (shape,) if isinstance(shape, int) or isinstance(shape, np.int64) else tuple(shape)
 
     m = shape[0]  # number of points in the Gaussian window
@@ -151,11 +151,13 @@ def gaussian_beam(
         sigma = (m - 1) / (2 * alpha)  # Standard deviation for the Gaussian beam
     source_values = gaussian(m, sigma).astype(np.complex64)
     if theta is not None:
+        assert wavelength is not None, "wavelength must be given for an angled source with some theta"
         source_values = source_angled(source_values, theta, wavelength, pixel_size)
 
     if len(shape) == 2:  # a 2D Gaussian beam
         source_values_ = gaussian(shape[1], sigma).astype(np.complex64)
         if phi is not None:
+            assert wavelength is not None, "wavelength must be given for an angled source with some phi"
             source_values_ = source_angled(source_values_, phi, wavelength, pixel_size)
         source_values = source_values[:, None] * source_values_  # 2D Gaussian beam
 
@@ -169,7 +171,7 @@ def gaussian_beam(
     else:
         assert source_values.ndim == 3, f"Expected source shape {source_values.shape} to be 3D"
     position = np.asarray(position)
-    position[p:] = position[p:] * wavelength / pixel_size
+    position[p:] = position[p:] / pixel_size
     for i, axis in enumerate(source_plane):
         position[p + "xyz".index(axis)] -= shape[i] // 2
     position = tuple(position.astype(int))
@@ -202,7 +204,7 @@ def expand_source_shape(source_values, plane: str):
 
 def check_source_parameters(position, shape=None, source_plane=None):
     if len(tuple(position)) != 3 and len(tuple(position)) != 4:
-        raise ValueError(f"Source position {position} invalid, should be a tuple of 3 (or 4) floats indicating the (polarization axis and the) position in x, y, and z axes in micrometer (um)")
+        raise ValueError(f"Source position {position} invalid, should be a tuple of 3 (or 4) floats indicating the (polarization axis and the) position in x, y, and z axes in micrometer (μm)")
 
     if shape is not None and source_plane is not None:
         if source_plane in ['x', 'y', 'z']:

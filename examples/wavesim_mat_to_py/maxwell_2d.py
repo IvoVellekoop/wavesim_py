@@ -19,11 +19,11 @@ from examples import plot_computed_and_reference
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
-pixel_size = wavelength / 8  # Pixel size in wavelength units
+pixel_size = wavelength / 8  # Pixel size in micrometer (μm)
 
 # Size of the simulation domain
 sim_size = np.array([16, 32])  # Simulation size in micrometer in micrometer (μm)
-n_size = sim_size * wavelength / pixel_size  # Size of the simulation domain in pixels
+n_size = sim_size / pixel_size  # Size of the simulation domain in pixels
 n_size = tuple(n_size.astype(int)) + (1,)  # Add 3rd dimension for z-axis
 
 # Generate a refractive index map
@@ -37,9 +37,9 @@ source_values, source_position = gaussian_beam(
     shape=(sim_size[1]//2),  # source shape, 1D in Y direction, in micrometer (μm)
     position=[2, 0, 8, 0],  # source center position in [polarization axis, x , y, z]. 2 for z-polarization. x, y, z in micrometer (μm)
     source_plane='y',
-    wavelength=wavelength, 
     pixel_size=pixel_size,
     theta=np.pi / 4, 
+    wavelength=wavelength,  # wavelength must be defined for angled source, i.e. when theta or phi is not None
     alpha=3, 
 )
 

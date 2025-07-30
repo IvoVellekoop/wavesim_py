@@ -20,13 +20,12 @@ from examples import plot_computed
 material_1 = 2.9277 + 3.8315j  # Iron
 material_2 = 0.22769 + 6.4731j  # Gold 
 wavelength = 1.0  # wavelength in micrometer (μm)
-pixel_size = wavelength / (3 * max(abs(material_1), abs(material_2)))  # Pixel size in wavelength units
+pixel_size = wavelength / (3 * max(abs(material_1), abs(material_2)))  # Pixel size in micrometer (μm)
 
 # Create refractive index map
 sim_size = np.array([6, 8])  # Simulation size in micrometer (μm)
 permittivity = box_shape_permittivity(
     shape=sim_size, 
-    wavelength=wavelength,
     pixel_size=pixel_size,
     center_size_material=[(sim_size//2-1, [2, 3], material_1), ([4, 6], [2, 2], material_2)]
 )
@@ -36,7 +35,6 @@ source_values, source_position = gaussian_beam(
     shape=(sim_size[0]),  # source shape, 1D in X direction, in micrometer (μm)
     position=[2, sim_size[0] / 2, 0, 0],  # source center position in (x, y, z) in micrometer (μm)
     source_plane='x',
-    wavelength=wavelength, 
     pixel_size=pixel_size,
     alpha=3,  # width factor for Gaussian window
 )

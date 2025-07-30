@@ -20,11 +20,11 @@ from examples import plot_computed
 
 # Parameters
 wavelength = 1.0  # wavelength in micrometer (μm)
-pixel_size = wavelength / 8  # Pixel size in wavelength units
+pixel_size = wavelength / 8  # Pixel size in micrometer (μm)
 
 # Create refractive index map
 sim_size = np.array([10, 8, 5])
-n_size = (sim_size * wavelength / pixel_size).astype(int)  # Size of the simulation domain in pixels
+n_size = (sim_size / pixel_size).astype(int)  # Size of the simulation domain in pixels
 refractive_index = np.ones(n_size, dtype=np.complex64)  # background refractive index of 1
 refractive_index[:, refractive_index.shape[1] // 2:, :] = 2.0  # medium with refractive index of 2 in the lower half of the domain
 
@@ -34,7 +34,6 @@ refractive_index[:, refractive_index.shape[1] // 2:, :] = 2.0  # medium with ref
 # # Option 1: Create a point source
 # source_values, source_position = create_source.point_source(
 #     position=[0, 0, 0],
-#     wavelength=wavelength,
 #     pixel_size=pixel_size,
 #     amplitude=3+0.5j
 # )
@@ -44,11 +43,11 @@ refractive_index[:, refractive_index.shape[1] // 2:, :] = 2.0  # medium with ref
 #     shape=(sim_size[0]//2, sim_size[2]),  # source shape in micrometer (μm)
 #     position=[sim_size[0] / 4, 0, sim_size[2] / 2],  # source center position in (x, y, z) in micrometer (μm)
 #     source_plane='xz',  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
-#     wavelength=wavelength, 
 #     pixel_size=pixel_size,
 #     amplitude=2,
 #     theta=np.pi / 4,  # angle of incidence of the source with respect to the source axis in radians
 #     phi=np.pi / 6  # angle of incidence of the source in the plane orthogonal to the source axis in radians
+#     wavelength=wavelength,  # wavelength must be defined for angled source, i.e. when theta or phi is not None
 # )
 
 # Option 3: Create a plane wave source with Gaussian intensity profile with incident angles theta and phi
@@ -56,11 +55,11 @@ source_values, source_position = create_source.gaussian_beam(
     shape=(sim_size[0]//2, sim_size[2]),  # source shape in micrometer (μm)
     position=[sim_size[0] / 4, 0, sim_size[2] / 2],  # source center position in (x, y, z) in micrometer (μm)
     source_plane='xz',  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
-    wavelength=wavelength, 
     pixel_size=pixel_size,
     amplitude=np.complex64(2.0, 0.0),
     theta=np.pi / 4,  # angle of incidence of the source with respect to the source axis in radians
     phi=np.pi / 6,  # angle of incidence of the source in the plane orthogonal to the source axis in radians
+    wavelength=wavelength,  # wavelength must be defined for angled source, i.e. when theta or phi is not None
     alpha=3,  # width factor for Gaussian window
 )
 

@@ -21,7 +21,7 @@ from examples import plot_computed_and_reference
 n_water = 1.33
 n_fat = 1.46
 wavelength = 0.532  # Wavelength in micrometer (μm)
-pixel_size = wavelength / (3 * abs(n_fat))  # Pixel size in wavelength units
+pixel_size = wavelength / (3 * abs(n_fat))  # Pixel size in micrometer (μm)
 
 # Load image and create refractive index map
 oversampling = 0.25

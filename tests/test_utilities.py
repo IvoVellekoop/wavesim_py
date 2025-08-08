@@ -121,6 +121,7 @@ def test_construct_source(source_type, shape, position, source_plane):
     if source_type == "plane_wave":
         source = plane_wave(
             shape=shape, 
+            origin='center',
             position=position, 
             source_plane=source_plane,
             pixel_size=0.25
@@ -129,6 +130,7 @@ def test_construct_source(source_type, shape, position, source_plane):
     elif source_type == "gaussian_beam":
         source = gaussian_beam(
             shape=shape, 
+            origin='center',
             position=position, 
             source_plane=source_plane,
             pixel_size=0.25
@@ -150,7 +152,7 @@ def test_construct_source(source_type, shape, position, source_plane):
 @pytest.mark.parametrize("shape", [(1, 1, 1), (3, 4, 5)])
 def test_construct_source_invalid_shape(source_type, shape):
     with pytest.raises(AssertionError):
-        source_type(shape, position=[0, 0, 0], source_plane='xy', pixel_size=0.25)
+        source_type(shape, origin='topleft', position=[0, 0, 0], source_plane='xy', pixel_size=0.25)
 
 
 def test_construct_source_invalid_type():
@@ -240,6 +242,7 @@ def test_source_invalid_position(src_shape_ipos):
                 sources.append((
                     src_shape_ipos[i][0](
                         shape=src_shape_ipos[i][1][0], 
+                        origin='topleft',
                         position=src_shape_ipos[i][2], 
                         source_plane=src_shape_ipos[i][1][1], 
                         pixel_size=pixel_size
@@ -272,6 +275,7 @@ def test_source_invalid_shape(src_ishape_pos):
     with pytest.raises(AssertionError):
         [ (src(
             shape=shape_plane[0], 
+            origin='topleft',
             position=position, 
             source_plane=shape_plane[1], 
             pixel_size=pixel_size

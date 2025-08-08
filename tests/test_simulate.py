@@ -167,6 +167,7 @@ def test_source_invalid_position(src_shape_pos):
             sources.append((
                 src_shape_pos[i][0](
                     shape=src_shape_pos[i][1][0], 
+                    origin='topleft', 
                     position=src_shape_pos[i][2], 
                     source_plane=src_shape_pos[i][1][1], 
                     pixel_size=pixel_size
@@ -226,6 +227,7 @@ def test_source_invalid_shape(src_types, ij):
     with pytest.raises(error):
         sources = [ (src(
             shape=shape_plane[0], 
+            origin='topleft',
             position=position, 
             source_plane=shape_plane[1], 
             pixel_size=pixel_size

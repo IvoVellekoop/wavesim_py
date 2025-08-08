@@ -12,7 +12,7 @@ from time import time
 import sys
 sys.path.append(".")
 from wavesim.utilities.create_source import point_source
-from wavesim.utilities.create_medium import box_shape_permittivity
+from wavesim.utilities.create_medium import cuboids_permittivity
 from wavesim.simulate import simulate
 from examples import plot_computed
 
@@ -26,10 +26,11 @@ pixel_size = wavelength / (3 * max(abs(material_1), abs(material_2)))  # Pixel s
 
 # Create a refractive index map
 sim_size = np.array([20])  # Simulation size in micrometer (μm)
-permittivity = box_shape_permittivity(
+permittivity = cuboids_permittivity(
     shape=sim_size, 
     pixel_size=pixel_size,
-    center_size_material=[([4], [2], material_1), ([16], [3], material_2)]
+    origin='center',
+    origin_size_material=[([4], [2], material_1), ([16], [3], material_2)]
 )
 
 # Create a point source at the center of the domain

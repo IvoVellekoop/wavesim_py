@@ -12,7 +12,7 @@ from time import time
 import sys
 sys.path.append(".")
 from wavesim.utilities.create_source import gaussian_beam
-from wavesim.utilities.create_medium import box_shape_permittivity
+from wavesim.utilities.create_medium import cuboids_permittivity
 from wavesim.simulate import simulate
 from examples import plot_computed
 
@@ -24,16 +24,18 @@ pixel_size = wavelength / (3 * max(abs(material_1), abs(material_2)))  # Pixel s
 
 # Create refractive index map
 sim_size = np.array([6, 8])  # Simulation size in micrometer (μm)
-permittivity = box_shape_permittivity(
+permittivity = cuboids_permittivity(
     shape=sim_size, 
     pixel_size=pixel_size,
-    center_size_material=[(sim_size//2-1, [2, 3], material_1), ([4, 6], [2, 2], material_2)]
+    origin='center',
+    origin_size_material=[(sim_size//2-1, [2, 3], material_1), ([4, 6], [2, 2], material_2)]
 )
 
 # Create a plane wave source with Gaussian intensity profile
 source_values, source_position = gaussian_beam(
     shape=(sim_size[0]),  # source shape, 1D in X direction, in micrometer (μm)
-    position=[2, sim_size[0] / 2, 0, 0],  # source center position in (x, y, z) in micrometer (μm)
+    origin='topleft',  # source position is defined with respect to this origin
+    position=[2, 0, 0, 0],  # source top left position in (x, y, z) in micrometer (μm)
     source_plane='x',
     pixel_size=pixel_size,
     alpha=3,  # width factor for Gaussian window

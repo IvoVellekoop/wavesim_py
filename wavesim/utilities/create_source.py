@@ -31,6 +31,7 @@ def point_source(
 
 def plane_wave(
     shape: shape_like, 
+    origin: str,
     position: Sequence[float],
     source_plane: str,
     pixel_size: float,
@@ -44,7 +45,8 @@ def plane_wave(
 
     Args:
         shape: shape of the source (3D array) in micrometer (μm)
-        position: a tuple of 3 or 4 floats, the position of the center of the source in micrometer (μm).
+        origin (str): Define the origin as 'center' or 'topleft.' The position of the source is defined with respect to the origin.
+        position: a tuple of 3 or 4 floats, the position of the center/top left of the source in micrometer (μm).
             3 floats (x, y, z) for solving the Helmholtz equation (scalar).
             4 floats (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
         source_plane: plane to define the source in. should be a string of one or two axes from x, y, and z. 
@@ -59,6 +61,8 @@ def plane_wave(
         source_values: 3D array of complex numbers with shape determined by shape and source_plane
         position: a tuple of 3 (4) integers indicating (the polarization and) the position of the source in pixels.
     """
+    if origin not in ['center', 'topleft']:
+        raise ValueError(f"Specify origin from the options ['center', 'topleft']. Invalid origin: '{origin}'")
     source_plane = ''.join(sorted(source_plane.lower()))
 
     check_source_parameters(position, shape, source_plane)
@@ -91,8 +95,9 @@ def plane_wave(
         assert source_values.ndim == 3, f"Expected source shape {source_values.shape} to be 3D"
     position = np.asarray(position)
     position[p:] = position[p:] / pixel_size
-    for i, axis in enumerate(source_plane):
-        position[p + "xyz".index(axis)] -= shape[i] // 2
+    if origin == 'center':
+        for i, axis in enumerate(source_plane):
+            position[p + "xyz".index(axis)] -= shape[i] // 2
     position = tuple(position.astype(int))
 
     return source_values.astype(np.complex64), position
@@ -100,6 +105,7 @@ def plane_wave(
 
 def gaussian_beam(
     shape: shape_like, 
+    origin: str,
     position: Sequence[float],
     source_plane: str,
     pixel_size: float,
@@ -120,7 +126,8 @@ def gaussian_beam(
 
     Args:
         shape: shape of the source (3D array) in micrometer (μm)
-        position: a tuple of 3 or 4 floats, the position of the center of the source in micrometer (μm).
+        origin (str): Define the origin as 'center' or 'topleft.' The position of the source is defined with respect to the origin.
+        position: a tuple of 3 or 4 floats, the position of the center/top left of the source in micrometer (μm).
             3 floats (x, y, z) for solving the Helmholtz equation (scalar).
             4 floats (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector). Polarization axis must be 0, 1, or 2 for x, y, or z polarization, respectively.
         source_plane: plane to define the source in. should be a string of one or two axes from x, y, and z. 
@@ -137,6 +144,8 @@ def gaussian_beam(
         source_values: 3D array of complex numbers with shape determined by shape and source_plane
         position: a tuple of 3 (4) integers indicating (the polarization and) the position of the source in pixels.
     """
+    if origin not in ['center', 'topleft']:
+        raise ValueError(f"Specify origin from the options ['center', 'topleft']. Invalid origin: '{origin}'")
     source_plane = ''.join(sorted(source_plane.lower()))
 
     check_source_parameters(position, shape, source_plane)
@@ -172,8 +181,9 @@ def gaussian_beam(
         assert source_values.ndim == 3, f"Expected source shape {source_values.shape} to be 3D"
     position = np.asarray(position)
     position[p:] = position[p:] / pixel_size
-    for i, axis in enumerate(source_plane):
-        position[p + "xyz".index(axis)] -= shape[i] // 2
+    if origin == 'center':
+        for i, axis in enumerate(source_plane):
+            position[p + "xyz".index(axis)] -= shape[i] // 2
     position = tuple(position.astype(int))
 
     return source_values.astype(np.complex64), position

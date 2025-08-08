@@ -59,20 +59,22 @@ sim_size = np.array([12, 10, 15])  # Simulation size in micrometer (μm)
 # Create a 3D permittivity map with a single block of a material
 material = material_PVP
 # pixel_size = wavelength / (3 * np.max(abs(material)))
-permittivity = create_medium.box_shape_permittivity(
+permittivity = create_medium.cuboids_permittivity(
     sim_size, 
     pixel_size=pixel_size,
-    center_size_material=[([6, 2, 7.5], [6, 2, 7.5], material)]
+    origin='center',
+    origin_size_material=[([6, 2, 7.5], [6, 2, 7.5], material)]
 )
 
 # # Create a 3D permittivity map with multiple 3D orthogonal blocks of different materials
-# center_size_material = []
-# center_size_material.append( ([6, 7, 7.5], [6, 2, 7.5], material_PVP) ) # PVP - Polyvinylpyrrolidone (a plastic)
-# center_size_material.append( ([6, 4, 7.5], [6, 2, 7.5], material_Si) ) # Silicon
+# origin_size_material = []
+# origin_size_material.append( ([6, 7, 7.5], [6, 2, 7.5], material_PVP) ) # PVP - Polyvinylpyrrolidone (a plastic)
+# origin_size_material.append( ([6, 4, 7.5], [6, 2, 7.5], material_Si) ) # Silicon
 # permittivity = create_medium.cuboids_permittivity(
 #     shape=sim_size, 
 #     pixel_size=pixel_size, 
-#     center_size_material=center_size_material)
+#     origin='center',
+#     origin_size_material=origin_size_material)
 
 # # or just use a random medium
 # permittivity = create_medium.random_permittivity(sim_size, pixel_size=pixel_size)
@@ -85,7 +87,8 @@ point_source, ps_position = create_source.point_source(
 )  # Point source
 gaussian_source, gs_position = create_source.gaussian_beam(
     shape=(sim_size[0], sim_size[2]), 
-    position=[sim_size[0] / 2, 0, sim_size[2] / 2],
+    origin='topleft',  # source position is defined with respect to this origin
+    position=[0, 0, 0],
     source_plane='xz',  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
     pixel_size=pixel_size,
     alpha=3,  # width factor for Gaussian window

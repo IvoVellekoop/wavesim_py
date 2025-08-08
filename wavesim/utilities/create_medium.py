@@ -1,3 +1,4 @@
+from ctypes import ArgumentError
 import numpy as np
 from typing import Sequence
 from scipy.fft import fftn, ifftn, fftshift
@@ -61,66 +62,32 @@ def window(x):
 
 def cuboids_permittivity(
     shape: shape_like,  # Shape of the simulation domain in micrometer (μm)
-    center_size_material: Sequence[
-        tuple[Sequence[float], Sequence[float], np.complex64]
-    ],  # sequence of tuples (centerN, sizeN, material) for each shape
     pixel_size: float,
-    background: np.complex64 = np.complex64(1 + 0j),  # background refractive index value
-) -> np.ndarray:
-    """
-    Create a 3D NumPy array of complex64 with shape dimensions to define the permittivity distribution of the model.
-    The whole area is filled with the background refractive index value, and the specified regions are filled with
-    the refractive index values of the materials. This function uses `box_shape_permittivity` to handle 3D shapes.
-
-    Args:
-        shape (Sequence[int]): Shape of the 3D array.
-        center_size_material (Sequence[tuple[Sequence[float], Sequence[float], np.complex64]]):
-            Sequence of tuples where each tuple defines (centerN, sizeN, material).
-        pixel_size: pixel size in micrometer (μm)
-        background (np.complex64): The refractive index value of the background.
-
-    Returns:
-        np.ndarray: 3D array with permittivity distribution.
-
-    Raises:
-        ValueError: If the center_size_material are not 3D.
-    """
-    # Check if the domain shape is 3D
-    if len(shape) != 3:
-        raise ValueError("The simulation domain must be 3D.")
-
-    # Check if all center_size_material are 3D
-    for centerN, sizeN, _ in center_size_material:
-        if len(centerN) != 3 or len(sizeN) != 3:
-            raise ValueError("All center_size_material must be 3D with center and size defined in 3 dimensions.")
-
-    # Delegate the creation of the permittivity distribution to `box_shape_permittivity`
-    return box_shape_permittivity(shape, pixel_size, center_size_material, background)
-
-
-def box_shape_permittivity(
-    shape: shape_like,  # Shape of the simulation domain in micrometer (μm)
-    center_size_material: Sequence[
+    origin: str,
+    origin_size_material: Sequence[
         tuple[Sequence[float], Sequence[float], np.complex64]
-    ],  # sequence of tuples (centerN, sizeN, material) for each shape
-    pixel_size: float,
+        ] = None,  # sequence of tuples (originN, sizeN, material) for each shape
     background: np.complex64 = np.complex64(1 + 0j),  # background refractive index value
 ) -> np.ndarray:
     """
     Create a NumPy array of complex64 with shape dimensions to define the permittivity distribution of the model.
     The whole area is filled with the background refractive index value, and the specified regions are filled with
-    the refractive index values of the materials. Ensures that the center_size_material do not overlap. Handles 1D, 2D, and 3D shapes.
+    the refractive index values of the materials. Ensures that the origin_size_material do not overlap. Handles 1D, 2D, and 3D shapes.
 
     Args:
         shape (Sequence[int]): Shape of the array (1D, 2D, or 3D).
-        center_size_material (Sequence[tuple[Sequence[float], Sequence[float], np.complex64]]):
-            Sequence of tuples where each tuple defines (centerN, sizeN, material).
         pixel_size: pixel size in micrometer (μm)
+        origin (str): Define the permittivity blocks with origin as 'origin' or 'topleft.'
+        origin_size_material (Sequence[tuple[Sequence[float], Sequence[float], np.complex64]]):
+            Sequence of tuples where each tuple defines (originN, sizeN, material).
         background (np.complex64): The refractive index value of the background.
 
     Returns:
         np.ndarray: Array with permittivity distribution.
     """
+    if origin not in ['center', 'topleft']:
+        raise ValueError(f"Specify origin from the options ['center', 'topleft']. Invalid origin: '{origin}'")
+
     # convert shape from micrometers to pixels
     shape = (np.asarray(shape) / pixel_size).astype(int)
 
@@ -130,18 +97,18 @@ def box_shape_permittivity(
     # Create a mask to track filled regions
     filled_mask = np.zeros(shape, dtype=bool)
 
-    for centerN, sizeN, material in center_size_material:
-        # # Calculate the center and size in absolute coordinates
-        # center = np.floor([centerN[i] * shape[i] for i in range(len(shape))]).astype(int)
-        # size = np.floor([sizeN[i] * shape[i] for i in range(len(shape))]).astype(int)
-
-        # Calculate the center and size in pixels
-        center = (np.asarray(centerN) / pixel_size).astype(int)
-        size = (np.asarray(sizeN) / pixel_size).astype(int)
+    for originN, sizeN, material in origin_size_material:
+        # Calculate the origin_ and size_ in pixels
+        origin_ = (np.asarray(originN) / pixel_size).astype(int)
+        size_ = (np.asarray(sizeN) / pixel_size).astype(int)
 
         # Calculate the start and end indices for the filled region
-        start = [max(center[i] - size[i] // 2, 0) for i in range(len(shape))]
-        end = [min(start[i] + size[i], shape[i]) for i in range(len(shape))]
+        if origin == 'center':
+            start = [max(origin_[i] - size_[i] // 2, 0) for i in range(len(shape))]
+            end = [min(start[i] + size_[i], shape[i]) for i in range(len(shape))]
+        elif origin == 'topleft':
+            start = [max(origin_[i], 0) for i in range(len(shape))]
+            end = [min(start[i] + size_[i], shape[i]) for i in range(len(shape))]
 
         # Ensure indices are within bounds
         start = [max(0, start[i]) for i in range(len(shape))]
@@ -150,7 +117,7 @@ def box_shape_permittivity(
         # Check for overlap with already filled regions
         slices = tuple(slice(start[i], end[i]) for i in range(len(shape)))
         if np.any(filled_mask[slices]):
-            raise ValueError("center_size_material in the sequence overlap. Please ensure non-overlapping center_size_material.")
+            raise ValueError(f"origin_size_material in the sequence overlap. Please ensure non-overlapping origin_size_material.")
 
         # Fill the specified region with the material value
         model[slices] = material

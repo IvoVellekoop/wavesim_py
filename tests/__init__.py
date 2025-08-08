@@ -199,73 +199,73 @@ def relative_error_check(e, e_true, threshold=1.0e-3, plot=True):
     if re > threshold:
         print(f"Relative error {re:.2e} higher than threshold {threshold:.2e}")
         if plot:
-            plot_fields(e, e_true, normalize_x=False)
+            plot_fields(e, e_true, normalize_u=False)
         return False
     else:
         return True
 
 
-def plot_fields(x, x_ref, re=None, normalize_x=True):
-    """Plot the computed field x and the reference field x_ref.
-    If x and x_ref are 1D arrays, the real and imaginary parts are plotted separately.
-    If x and x_ref are 2D arrays, the absolute values are plotted.
-    If x and x_ref are 3D arrays, the central slice is plotted.
-    If normalize_x is True, the values are normalized to the same range.
+def plot_fields(u, u_ref, re=None, normalize_u=True):
+    """Plot the computed field u and the reference field u_ref.
+    If u and u_ref are 1D arrays, the real and imaginary parts are plotted separately.
+    If u and u_ref are 2D arrays, the absolute values are plotted.
+    If u and u_ref are 3D arrays, the central slice is plotted.
+    If normalize_u is True, the values are normalized to the same range.
     The relative error is (computed, if needed, and) displayed.
     """
 
-    re = relative_error(x, x_ref) if re is None else re
+    re = relative_error(u, u_ref) if re is None else re
 
-    if x.ndim == 1 and x_ref.ndim == 1:
+    if u.ndim == 1 and u_ref.ndim == 1:
         plt.subplot(211)
-        plt.plot(x_ref.real, label="Reference")
-        plt.plot(x.real, label="Computed")
-        plt.plot((x_ref.real - x.real)*10, label="Difference x 10")
+        plt.plot(u_ref.real, label="Reference")
+        plt.plot(u.real, label="Computed")
+        plt.plot((u_ref.real - u.real)*10, label="Difference x 10")
         plt.legend()
-        plt.title(f"Real part (RE = {relative_error(x.real, x_ref.real):.2e})")
+        plt.title(f"Real part (RE = {relative_error(u.real, u_ref.real):.2e})")
         plt.grid()
 
         plt.subplot(212)
-        plt.plot(x_ref.imag, label="Reference")
-        plt.plot(x.imag, label="Computed")
-        plt.plot((x_ref.imag - x.imag)*10, label="Difference x 10")
+        plt.plot(u_ref.imag, label="Reference")
+        plt.plot(u.imag, label="Computed")
+        plt.plot((u_ref.imag - u.imag)*10, label="Difference x 10")
         plt.legend()
-        plt.title(f"Imaginary part (RE = {relative_error(x.imag, x_ref.imag):.2e})")
+        plt.title(f"Imaginary part (RE = {relative_error(u.imag, u_ref.imag):.2e})")
         plt.grid()
 
         plt.suptitle(f"Relative error (RE) = {re:.2e}")
         plt.tight_layout()
         plt.show()
     else:
-        if x.ndim == 4 and x_ref.ndim == 4:
-            x = x[0, ...]
-            x_ref = x_ref[0, ...]
+        if u.ndim == 4 and u_ref.ndim == 4:
+            u = u[0, ...]
+            u_ref = u_ref[0, ...]
 
-        if x.ndim == 3 and x_ref.ndim == 3:
-            x = x[x.shape[0] // 2, ...]
-            x_ref = x_ref[x_ref.shape[0] // 2, ...]
+        if u.ndim == 3 and u_ref.ndim == 3:
+            u = u[u.shape[0] // 2, ...]
+            u_ref = u_ref[u_ref.shape[0] // 2, ...]
 
-        x = np.abs(x)
-        x_ref = np.abs(x_ref)
-        if normalize_x:
-            min_val = min(np.min(x), np.min(x_ref))
-            max_val = max(np.max(x), np.max(x_ref))
+        u = np.abs(u)
+        u_ref = np.abs(u_ref)
+        if normalize_u:
+            min_val = min(np.min(u), np.min(u_ref))
+            max_val = max(np.max(u), np.max(u_ref))
             a = 0
             b = 1
-            x = normalize(x, min_val, max_val, a, b)
-            x_ref = normalize(x_ref, min_val, max_val, a, b)
+            u = normalize(u, min_val, max_val, a, b)
+            u_ref = normalize(u_ref, min_val, max_val, a, b)
         else:
             a = None
             b = None
 
         plt.figure(figsize=(10, 5))
         plt.subplot(121)
-        plt.imshow(x_ref, cmap="hot_r", vmin=a, vmax=b)
+        plt.imshow(u_ref, cmap="hot_r", vmin=a, vmax=b)
         plt.colorbar(fraction=0.046, pad=0.04)
         plt.title("Reference")
 
         plt.subplot(122)
-        plt.imshow(x, cmap="hot_r", vmin=a, vmax=b)
+        plt.imshow(u, cmap="hot_r", vmin=a, vmax=b)
         plt.colorbar(fraction=0.046, pad=0.04)
         plt.title("Computed")
 

@@ -82,7 +82,7 @@ print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim
 print(f"(Residual norm {residual_norm[-1]:.2e})")
 
 # Plot the results (with absorbing boundaries)
-plot_computed(u[0, ...], pixel_size)
+plot_computed(u[0, ...], pixel_size, log=True)
 
 # Plot the residual norm with iterations
 plt.semilogy(np.arange(1, iterations+1), [asnumpy(r) for r in residual_norm])

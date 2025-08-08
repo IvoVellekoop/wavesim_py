@@ -53,4 +53,4 @@ sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")
 
-plot_computed(u[2, ...], pixel_size, normalize_x=False)
+plot_computed(u[2, ...], pixel_size, normalize_u=False)

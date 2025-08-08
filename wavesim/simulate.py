@@ -13,7 +13,7 @@ def simulate(
     sources: Sequence[tuple[np.ndarray, Sequence[int]]],
     wavelength: float,
     pixel_size: float,
-    boundary_wavelengths: int = 4,
+    boundary_width: float = 1.,
     periodic: tuple[bool, bool, bool] = (False, False, False),
     use_gpu: bool = True,
     n_domains: tuple[int, int, int] = None,
@@ -36,7 +36,7 @@ def simulate(
                 4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector).
         wavelength: float, wavelength in micrometer (μm).
         pixel_size: float, pixel size in micrometer (μm) (the same for x, y, and z dimensions). Pixel size must be < wavelength/2, but we recommend using a pixel size of wavelength/4.
-        boundary_wavelengths: int, the boundary width in number of wavelengths. Default is 4.
+        boundary_width: float, boundary width in micrometer (μm). Default is 1.0 μm.
         periodic: tuple[bool, bool, bool], periodicity in each direction. Default is (False, False, False).
             This means that the simulation domain is not periodic in any direction and a wrapping correction is performed in each direction.
             If True in a direction, the simulation domain is periodic in that direction and no wrapping correction is performed.
@@ -62,7 +62,7 @@ def simulate(
     factory = CupyArray if use_gpu else NumpyArray  # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
 
     # Parameters
-    boundary_width = (np.asarray(boundary_wavelengths) * wavelength / pixel_size).astype(int)  # Boundary width in pixels
+    boundary_width = (np.asarray(boundary_width) / pixel_size).astype(int)  # Boundary width in pixels
 
     # permittivity shape adjusted to include the absorbing boundaries
     permittivity, roi = add_absorbing_boundaries(factory(permittivity), boundary_width, strength=1.0, periodic=periodic)

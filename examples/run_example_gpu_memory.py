@@ -27,8 +27,8 @@ pool = cp.get_default_memory_pool()
 wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 4  # Pixel size in micrometer (μm)
 periodic = (False, False, False)
-boundary_wavelengths = 5  # Boundary width in wavelengths
-boundary_width = int(boundary_wavelengths * wavelength / pixel_size)  # Boundary width in pixels
+boundary_width = 5  # Boundary width in micrometer (μm)
+boundary_width = int(boundary_width / pixel_size)  # Boundary width in pixels
 boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
 boundary_widths[np.array(periodic)] = 0
 

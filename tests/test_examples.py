@@ -41,7 +41,7 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength, 
         pixel_size=pixel_size, 
-        boundary_wavelengths=5,  # boundary width in wavelengths
+        boundary_width=5,  # boundary width in micrometer (μm)
         periodic=(False, True, True), 
         n_domains=n_domains
     )[0]
@@ -95,7 +95,7 @@ def test_2d_low_contrast(n_domains):
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength, 
         pixel_size=pixel_size, 
-        boundary_wavelengths=5,  # Boundary width in wavelengths 
+        boundary_width=5,  # Boundary width in micrometer (μm) 
         periodic=(False, False, True), 
         n_domains=n_domains
     )[0]
@@ -148,7 +148,7 @@ def test_2d_high_contrast(n_domains):
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength, 
         pixel_size=pixel_size, 
-        boundary_wavelengths=5,  # Boundary width in wavelengths
+        boundary_width=5,  # Boundary width in micrometer (μm)
         periodic=(False, False, True), 
         n_domains=n_domains, 
         max_iterations=int(1.0e5)
@@ -205,7 +205,7 @@ def test_3d_disordered(n_domains):
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength, 
         pixel_size=pixel_size, 
-        boundary_wavelengths=2,  # Boundary width in wavelengths
+        boundary_width=2,  # Boundary width in micrometer (μm)
         periodic=(False, False, False), 
         n_domains=n_domains
     )[0]

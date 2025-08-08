@@ -54,7 +54,7 @@ def test_permittivity_type(permittivity_type: str):
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
     pixel_size = wavelength / 3  # pixel size in micrometer (μm)
-    boundary_wavelengths = 2  # boundary width in wavelengths
+    boundary_width = 2  # boundary width in micrometer (μm)
 
     # Create permittivity map with invalid type (not a numpy array)
     permittivity = random_permittivity((5, 42, 13))
@@ -76,7 +76,7 @@ def test_permittivity_type(permittivity_type: str):
                  sources=[ (source_values, source_position) ],
                  wavelength=wavelength, 
                  pixel_size=pixel_size, 
-                 boundary_wavelengths=boundary_wavelengths,
+                 boundary_width=boundary_width,
                  max_iterations=1
                  )[0]
 
@@ -149,7 +149,7 @@ def test_source_invalid_position(src_shape_pos):
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
     pixel_size = wavelength / 3  # pixel size in micrometer (μm)
-    boundary_wavelengths = 2  # boundary width in wavelengths
+    boundary_width = 2  # boundary width in micrometer (μm)
 
     # Create permittivity map
     permittivity = random_permittivity((5, 42, 13))
@@ -180,7 +180,7 @@ def test_source_invalid_position(src_shape_pos):
             sources=sources, 
             wavelength=wavelength, 
             pixel_size=pixel_size, 
-            boundary_wavelengths=boundary_wavelengths, 
+            boundary_width=boundary_width, 
             max_iterations=1
         )[0]
 
@@ -213,7 +213,7 @@ def test_source_invalid_shape(src_types, ij):
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
     pixel_size = wavelength / 3  # pixel size in micrometer (μm)
-    boundary_wavelengths = 2  # boundary width in wavelengths
+    boundary_width = 2  # boundary width in micrometer (μm)
 
     # Create permittivity map
     permittivity = random_permittivity((5, 42, 13))
@@ -238,7 +238,7 @@ def test_source_invalid_shape(src_types, ij):
             sources=sources, 
             wavelength=wavelength, 
             pixel_size=pixel_size, 
-            boundary_wavelengths=boundary_wavelengths, 
+            boundary_width=boundary_width, 
             max_iterations=1
         )[0]
 
@@ -254,7 +254,7 @@ def test_source_invalid_shape(src_types, ij):
             sources=sources_, 
             wavelength=wavelength, 
             pixel_size=pixel_size, 
-            boundary_wavelengths=boundary_wavelengths, 
+            boundary_width=boundary_width, 
             max_iterations=1
         )[0]
     except:

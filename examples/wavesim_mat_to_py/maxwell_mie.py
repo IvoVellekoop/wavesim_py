@@ -20,7 +20,7 @@ from examples import plot_computed_and_reference
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 5  # Pixel size in micrometer (μm)
-boundary_wavelengths = 4  # Boundary width in wavelengths
+boundary_width = 4  # Boundary width in micrometer (μm)
 periodic = (False, False, False)
 n_size = (120, 120, 120)  # Size of the simulation domain in pixels
 
@@ -49,7 +49,7 @@ u_sphere, iterations, residual_norm = simulate(
     sources=[ (source_values, source_position) ], 
     wavelength=wavelength,
     pixel_size=pixel_size,
-    boundary_wavelengths=boundary_wavelengths, 
+    boundary_width=boundary_width, 
     periodic=periodic
 )
 sim_time = time() - start
@@ -65,7 +65,7 @@ u_bg, iterations, residual_norm = simulate(
     sources=[ (source_values, source_position) ], 
     wavelength=wavelength,
     pixel_size=pixel_size,
-    boundary_wavelengths=boundary_wavelengths,
+    boundary_width=boundary_width,
     periodic=periodic
 )
 sim_time = time() - start

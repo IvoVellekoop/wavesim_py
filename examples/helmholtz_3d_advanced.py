@@ -106,7 +106,7 @@ u, iterations, residual_norm = simulate(
     wavelength=wavelength, 
     pixel_size=pixel_size, 
     periodic=(False, False, False), 
-    boundary_wavelengths=5,  # Boundary width in wavelengths
+    boundary_width=5,  # Boundary width in micrometer (μm)
     n_domains=None, 
     callback=simulation_callback
 )

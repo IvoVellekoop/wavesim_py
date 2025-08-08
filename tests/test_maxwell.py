@@ -21,7 +21,7 @@ def test_maxwell_mie():
     wavelength = 1.0  # Wavelength in micrometer (μm)
     pixel_size = wavelength / 5  # Pixel size in micrometer (μm)
     periodic = (False, False, False)
-    boundary_wavelengths = 4  # Boundary width in wavelengths
+    boundary_width = 4  # Boundary width in micrometer (μm)
     n_size = (120, 120, 120)  # Size of the simulation domain in pixels
 
     # Generate a refractive index map
@@ -47,7 +47,7 @@ def test_maxwell_mie():
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength,
         pixel_size=pixel_size,
-        boundary_wavelengths=boundary_wavelengths,
+        boundary_width=boundary_width,
         periodic=periodic
     )[0]
 
@@ -59,7 +59,7 @@ def test_maxwell_mie():
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength,
         pixel_size=pixel_size,
-        boundary_wavelengths=boundary_wavelengths,
+        boundary_width=boundary_width,
         periodic=periodic
     )[0]
 
@@ -119,7 +119,7 @@ def test_maxwell_2d(use_gpu):
         sources=[ (source_values, source_position) ],
         wavelength=wavelength,
         pixel_size=pixel_size,
-        boundary_wavelengths=4,  # Boundary width in wavelengths
+        boundary_width=4,  # Boundary width in micrometer (μm)
         periodic=(False, False, True),
         use_gpu=use_gpu
     )[0]

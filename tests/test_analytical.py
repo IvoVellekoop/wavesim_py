@@ -175,7 +175,7 @@ def test_1d_analytical(n_domains: tuple[int, int, int], use_gpu):
         sources=[ (source_values, source_position) ], 
         wavelength=wavelength,
         pixel_size=pixel_size,
-        boundary_wavelengths=5,  # boundary width in wavelengths
+        boundary_width=5,  # boundary width in micrometer (μm)
         periodic=(False, True, True),
         use_gpu=use_gpu,
         n_domains=n_domains,

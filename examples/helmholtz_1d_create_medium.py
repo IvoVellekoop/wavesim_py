@@ -45,7 +45,7 @@ u, iterations, residual_norm = simulate(
     sources=[ (source_values, source_position) ], 
     wavelength=wavelength, 
     pixel_size=pixel_size, 
-    boundary_wavelengths=10,  # Boundary width in wavelengths
+    boundary_width=10,  # Boundary width in micrometer (μm)
     periodic=(False, True, True)  # Periodic boundary conditions in the y and z directions
 )
 sim_time = time() - start

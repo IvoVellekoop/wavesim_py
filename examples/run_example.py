@@ -19,7 +19,7 @@ from examples import plot_computed
 wavelength = 1.0  # Wavelength in micrometer (μm)
 pixel_size = wavelength / 4  # Pixel size in micrometer (μm)
 periodic = (False, False, False)
-boundary_wavelengths = 5  # Boundary width in wavelengths
+boundary_width = 5  # Boundary width in micrometer (μm)
 
 # Size of the simulation domain
 sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometer (μm)
@@ -41,7 +41,7 @@ u, iterations, residual_norm = simulate(
     wavelength=wavelength, 
     pixel_size=pixel_size, 
     periodic=periodic, 
-    boundary_wavelengths=boundary_wavelengths, 
+    boundary_width=boundary_width, 
     n_domains=None
 )
 sim_time = time() - start

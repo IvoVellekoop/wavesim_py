@@ -110,8 +110,6 @@ _cupy_lerp = cp.ElementwiseKernel(
     no_return=True,
 )
 
-_cupy_l2norm_squared = cp.ReductionKernel("T x", "T out", "x * conj(x)", "a + b", "out = a", "0", "l2norm_squared")
-
 
 @dispatch
 def divide(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
@@ -187,11 +185,8 @@ def inner_product(a: CupyArray, b: CupyArray, /) -> complex:
 
 @dispatch
 def norm_squared(a: CupyArray, /) -> complex:
-    # retval = cp.vdot(a.d, a.d)
-    # return retval.real  # remove small imaginary part if present
-    norm2 = _cupy_l2norm_squared(_get_value(a, a.dtype))
-    return norm2.real
-
+    retval = cp.sum(abs(a.d)**2)
+    return retval.real  # remove small imaginary part if present
 
 @dispatch
 def copy(value: np.ndarray | cp.ndarray, /, *, out: CupyArray):

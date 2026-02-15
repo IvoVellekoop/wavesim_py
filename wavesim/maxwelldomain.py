@@ -14,6 +14,7 @@ from wavesim.engine import (
     fft,
     copy,
     ifft,
+    ifft_normalization,
 )
 from .domain import Domain
 
@@ -89,7 +90,7 @@ class Maxwell(Domain):
         axes = tuple(range(1, self.ndim + 1))
         fft(x, axes=axes, out=out)
         maxwell_kernel(x, *self.kernels, self.shift, out=out)
-        ifft(out, axes=axes, out=out)
+        ifft_normalization(out, "forward", axes=axes, out=out)  # omit normalization (already present in the kernel
 
     def inverse_propagator(self, x: Array, /, *, out: Array):
         if not x.is_full:
@@ -99,7 +100,7 @@ class Maxwell(Domain):
         axes = tuple(range(1, self.ndim + 1))
         fft(x, axes=axes, out=out)
         inverse_maxwell_kernel(x, *self.kernels, self.shift, out=out)
-        ifft(out, axes=axes, out=out)
+        ifft_normalization(out, "forward", axes=axes, out=out)  # omit normalization (already present in the kernel
 
     def medium(self, x: Array, /, *, out: Array):
         """Applies the operator B=1-V.
@@ -125,12 +126,14 @@ def maxwell_kernel(
         shift: The shift term, includes both scaled k0^2 and +1.
         out: The output array. Must have the same shape as x.
     """
-    _numba_maxwell_kernel(x.d, k_x.d, k_y.d, k_z.d, shift, 1.0j / shift, out.d)
+    normalisation = 3 / x.size
+    _numba_maxwell_kernel(x.d, k_x.d, k_y.d, k_z.d, shift, 1.0j / shift, normalisation, out.d)
 
 
 @dispatch
 def maxwell_kernel(x: CupyArray, k_x: CupyArray, k_y: CupyArray, k_z: CupyArray, shift: complex, /, *, out: CupyArray):
-    _cupy_maxwell_kernel(x.d[0], x.d[1], x.d[2], k_x.d, k_y.d, k_z.d, shift, 1.0j / shift, out.d[0], out.d[1], out.d[2])
+    normalisation = 3 / x.size
+    _cupy_maxwell_kernel(x.d[0], x.d[1], x.d[2], k_x.d, k_y.d, k_z.d, shift, 1.0j / shift, normalisation, out.d[0], out.d[1], out.d[2])
 
 
 @dispatch
@@ -147,14 +150,16 @@ def inverse_maxwell_kernel(
         shift: The shift term, includes both scaled k0^2 and +1.
         out: The output array. Must have the same shape as x.
     """
-    _numba_inverse_maxwell_kernel(x.d, k_x.d, k_y.d, k_z.d, shift, out.d)
+    normalization = 3.0 / x.size
+    _numba_inverse_maxwell_kernel(x.d, k_x.d, k_y.d, k_z.d, shift, normalization, out.d)
 
 
 @dispatch
 def inverse_maxwell_kernel(
     x: CupyArray, k_x: CupyArray, k_y: CupyArray, k_z: CupyArray, shift: complex, /, *, out: CupyArray
 ):
-    _cupy_inverse_maxwell_kernel(x.d[0], x.d[1], x.d[2], k_x.d, k_y.d, k_z.d, shift, out.d[0], out.d[1], out.d[2])
+    normalization = 3.0 / x.size
+    _cupy_inverse_maxwell_kernel(x.d[0], x.d[1], x.d[2], k_x.d, k_y.d, k_z.d, shift, normalization, out.d[0], out.d[1], out.d[2])
 
 
 @numba.njit
@@ -165,6 +170,7 @@ def _numba_maxwell_kernel(
     k_z: np.ndarray,
     shift: complex,
     ii_shift: complex,
+    normalisation: float,
     out: np.ndarray,
 ):
     """Applies the operator (L+1)⁻¹ E, which is the dyadic Green's function for vector field propagation
@@ -173,7 +179,7 @@ def _numba_maxwell_kernel(
     See `_cupy_maxwell_kernel` for the explanation of the formula.
     """
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
-    g = 1.0 / k2s
+    g = normalisation / k2s
     divergence = ii_shift * (k_x * x[0] + k_y * x[1] + k_z * x[2])  # ikᵀ/shift
     out[0] = g * (x[0] + k_x * divergence)
     out[1] = g * (x[1] + k_y * divergence)
@@ -181,7 +187,7 @@ def _numba_maxwell_kernel(
 
 
 @cupy.fuse
-def _cupy_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, ii_shift, out_x, out_y, out_z):
+def _cupy_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, ii_shift, normalisation, out_x, out_y, out_z):
     """Applies the operator (L+1)⁻¹ E, which is the dyadic Green's function for vector field propagation
     with the damping term included.
 
@@ -215,7 +221,7 @@ def _cupy_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, ii_shift, out_x, o
         ii_shift: Precomputed 1.0j / shift.
     """
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift  # i(kᵀk)+shift
-    g = 1.0 / k2s  # vector wave equation Green's function g=[i(kᵀk)+shift]⁻¹
+    g = normalisation / k2s  # vector wave equation Green's function g=[i(kᵀk)+shift]⁻¹
     divergence = ii_shift * (k_x * x_x + k_y * x_y + k_z * x_z)  # [1.0j/ shift]kᵀ·E
     out_x[:] = g * (x_x + k_x * divergence)
     out_y[:] = g * (x_y + k_y * divergence)
@@ -229,6 +235,7 @@ def _numba_inverse_maxwell_kernel(
     k_y: np.ndarray,
     k_z: np.ndarray,
     shift: complex,
+    normalization,
     out: np.ndarray,
 ):
     """Applies the operator (L+1) x, which is the dyadic Green's function for vector field propagation
@@ -242,15 +249,15 @@ def _numba_inverse_maxwell_kernel(
     """
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
     divergence = -1.0j * (k_x * x[0] + k_y * x[1] + k_z * x[2])  # -ikᵀ
-    out[0] = k2s * x[0] + k_x * divergence
-    out[1] = k2s * x[1] + k_y * divergence
-    out[2] = k2s * x[2] + k_z * divergence
+    out[0] = normalization * (k2s * x[0] + k_x * divergence)
+    out[1] = normalization * (k2s * x[1] + k_y * divergence)
+    out[2] = normalization * (k2s * x[2] + k_z * divergence)
 
 
 @cupy.fuse
-def _cupy_inverse_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, inv_shift, out_x, out_y, out_z):
+def _cupy_inverse_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, inv_shift, normalization, out_x, out_y, out_z):
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
     divergence = -1.0j * (k_x * x_x + k_y * x_y + k_z * x_z)  # -ikᵀ
-    out_x[:] = k2s * x_x + k_x * divergence
-    out_y[:] = k2s * x_y + k_y * divergence
-    out_z[:] = k2s * x_z + k_z * divergence
+    out_x[:] = normalization * (k2s * x_x + k_x * divergence)
+    out_y[:] = normalization * (k2s * x_y + k_y * divergence)
+    out_z[:] = normalization * (k2s * x_z + k_z * divergence)

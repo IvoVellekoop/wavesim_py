@@ -1,6 +1,6 @@
 .. _root_label:
 
-Wavesim
+WaveSim
 =====================================
 
 ..
@@ -13,24 +13,24 @@ Wavesim
        :alt: Documentation Status
 
 
-What is Wavesim?
+What is WaveSim?
 ----------------------------------------------
 
-Wavesim is a tool to simulate the propagation of waves in complex, inhomogeneous structures. Whereas most available solvers use the popular finite difference time domain (FDTD) method :cite:`yee1966numerical, taflove1995computational, oskooi2010meep, nabavi2007new`, Wavesim is based on the modified Born series (MBS) approach, which has lower memory requirements, no numerical dispersion, and is faster as compared to FDTD  :cite:`osnabrugge2016convergent, vettenburg2023universal`.
+WaveSim is a tool to simulate the propagation of waves in complex, inhomogeneous structures. Whereas most available solvers use the popular finite difference time domain (FDTD) method :cite:`yee1966numerical, taflove1995computational, oskooi2010meep, nabavi2007new`, WaveSim is based on the modified Born series (MBS) approach, which has lower memory requirements, no numerical dispersion, and is faster as compared to FDTD  :cite:`osnabrugge2016convergent, vettenburg2023universal`.
 
-This package :cite:`wavesim_py` is a Python implementation of the MBS approach for solving the Helmholtz equation in arbitrarily large media through domain decomposition :cite:`mache2024domain`. With this new framework, we simulated a complex 3D structure of a remarkable :math:`315\times 315\times 315` wavelengths :math:`\left( 3.1\cdot 10^7 \right)` in size in just :math:`1.4` hours by solving over two GPUs. This represents a factor of :math:`1.93` increase over the largest possible simulation on a single GPU without domain decomposition. 
+This package :cite:`wavesim_py` is a Python implementation of the MBS approach for solving the Helmholtz equation in arbitrarily large media through domain decomposition :cite:`mache2025domain`, and time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials. With this new framework, we simulated a complex 3D structure of a remarkable :math:`320\times 320\times 320` wavelengths :math:`\left( 3.28\cdot 10^7 \right)` in size in just :math:`45` minutes by solving over two GPUs. This represents a factor of :math:`1.95` increase over the largest possible simulation on a single GPU without domain decomposition. 
 
-When using Wavesim in your work, please cite:
+When using WaveSim in your work, please cite:
 
     :cite:`osnabrugge2016convergent` |osnabrugge2016|_
 
-    :cite:`mache2024domain` |mache2024|_
+    :cite:`mache2025domain` |mache2025|_
     
 .. _osnabrugge2016: https://doi.org/10.1016/j.jcp.2016.06.034
-.. |osnabrugge2016| replace:: Osnabrugge, G., Leedumrongwatthanakun, S., & Vellekoop, I. M. (2016). A convergent Born series for solving the inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of computational physics, 322*\ , 113-124.
+.. |osnabrugge2016| replace:: Osnabrugge, G., Leedumrongwatthanakun, S., & Vellekoop, I. M. (2016). A convergent Born series for solving the inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of Computational Physics, 322*\ , 113-124.
 
-.. _mache2024: https://arxiv.org/abs/2410.02395
-.. |mache2024| replace:: Mache, S., & Vellekoop, I. M. (2024). Domain decomposition of the modified Born series approach for large-scale wave propagation simulations. *arXiv preprint arXiv:2410.02395*.
+.. _mache2025: https://doi.org/10.1016/j.jcp.2025.114619
+.. |mache2025| replace:: Mache, S., & Vellekoop, I. M. (2025). Domain decomposition of the modified Born series approach for large-scale wave propagation simulations. *Journal of Computational Physics*\ , 114619.
 
 If you use the code in your research, please cite this repository as well :cite:`wavesim_py`.
 
@@ -39,7 +39,7 @@ Examples and documentation for this project are available at `Read the Docs <htt
 Installation
 ----------------------------------------------
 
-Wavesim requires `Python 3.11.0 and above <https://www.python.org/downloads/>`_ and uses `CuPy <https://cupy.dev/>`_ for GPU acceleration.
+WaveSim requires `Python 3.11.0 and above <https://www.python.org/downloads/>`_ and uses `CuPy <https://cupy.dev/>`_ for GPU acceleration.
 
 First, clone the repository and navigate to the directory::
 
@@ -128,17 +128,17 @@ We recommend using `Miniconda <https://docs.anaconda.com/miniconda/>`_ (a much l
 Running the code
 ----------------
 
-Once the virtual environment is set up with all the required packages, you are ready to run the code. You can go through any of the scripts in the ``examples`` `directory <https://github.com/IvoVellekoop/wavesim_py/tree/main/examples>`_ for the basic steps needed to run a simulation. The directory contains examples of 1D, 2D, and 3D problems. 
+Once the virtual environment is set up with all the required packages, you are ready to run the code. You can go through any of the scripts in the ``examples`` `directory <https://github.com/IvoVellekoop/wavesim_py/tree/main/examples>`_ for the basic steps needed to run a simulation. The directory contains examples of 1D, 2D, and 3D problems, for the Helmholtz equation and Maxwell's equations for non-magnetic and non-birefringent materials. 
 
-You can run the code with just four inputs:
+You can run the code with just four inputs to the :attr:`~.wavesim.simulate` function:
 
 * :attr:`~.Domain.permittivity`, i.e. refractive index distribution squared (a 3-dimensional array on a regular grid),
 
-* :attr:`~.Domain.source`, the same size as permittivity.
+* :attr:`~.Domain.sources`, list of sources.
 
-* :attr:`~.pixel_size` ``:float``: points per wavelength.
+* :attr:`~.wavelength` ``:float``: wavelength in micrometer (μm).
 
-* :attr:`~.wavelength` ``:float``: wavelength in micrometer (um).
+* :attr:`~.pixel_size` ``:float``: pixel size in micrometer (μm).
 
 :numref:`helmholtz_1d_analytical` shows a simple example of a 1D problem with a homogeneous medium (`helmholtz_1d_analytical.py <https://github.com/IvoVellekoop/wavesim_py/blob/main/examples/helmholtz_1d_analytical.py>`_) to explain these and other inputs.
 
@@ -147,33 +147,42 @@ You can run the code with just four inputs:
     :language: python
     :caption: ``helmholtz_1d_analytical.py``. A simple example of a 1D problem with a homogeneous medium.
 
-Apart from the inputs :attr:`~.Domain.permittivity`, :attr:`~.Domain.source`, :attr:`~.pixel_size`, and :attr:`~.wavelength`, all other parameters have defaults. Details about all parameters are given below (with the default values, if defined).
-
-Parameters in the :class:`~.domain.Domain` class: :class:`~.helmholtzdomain.Helmholtz`
+Apart from the inputs :attr:`~.Domain.permittivity`, :attr:`~.Domain.sources`, :attr:`~.pixel_size`, and :attr:`~.wavelength`, all other parameters have defaults. Details about all parameters are given below (with the default values, if defined).
 
 * :attr:`~.Domain.permittivity`: 3-dimensional array with refractive index-squared distribution in x, y, and z direction. To set up a 1 or 2-dimensional problem, leave the other dimension(s) as 1.
 
-* :attr:`~.pixel_size` ``:float``: points per wavelength.
+* :attr:`~.Domain.sources`: list of sources, where each source is a tuple of (array of complex numbers containing source values, position). The array of complex numbers is the source data. Must be a 3D array of complex numbers, and smaller than or equal to permittivity.shape. The position should be a tuple of 3 or 4 integers, the position of the source in pixels (3 integers for solving the Helmholtz equation (scalar), and 4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector)).
 
-* :attr:`~.wavelength` ``:float``: wavelength in micrometer (um).
+* :attr:`~.wavelength` ``:float``: wavelength in micrometer (μm).
+
+* :attr:`~.pixel_size` ``:float``: pixel size in micrometer (μm). Pixel size must be < wavelength/2, but we recommend using a pixel size of wavelength/4.
+
+* :attr:`~.boundary_width` ``: float = 1.``: width of the absorbing boundaries in micrometer (μm). The boundaries are placed on the outside of the domain defined by permittivity.
 
 * :attr:`~.Domain.periodic` ``: tuple[bool, bool, bool] = (False, False, False)``: indicates for each dimension whether the simulation is periodic (``True``) or not (``False``). For periodic dimensions, i.e., :attr:`~.Domain.periodic` ``= [True, True, True]``, the field is wrapped around the domain.
 
-* :attr:`~.boundary_width` ``: int = 8``: number of points used for the boundary correction. Applicable when :attr:`~.Domain.periodic` is False in a dimension, or ``n_domains > 1`` in a dimension.
+* :attr:`~.use_gpu` ``: bool = True``: if true use CupyArray for GPU acceleration, else NumpyArray.
 
+* :attr:`~.n_domains` ``: tuple[int, int, int] = None``: number of domains in each direction (None for single domain).
 
-Parameters in the :func:`preconditioned_richardson` function
+* :attr:`~.max_iterations` ``: int = 100000``: maximum number of iterations.
 
-* :attr:`~.domain`: the domain object created by Helmholtz()
+* :attr:`~.threshold` ``: float = 1.e-6``: threshold for the residual norm for stopping the iteration.
 
-* :attr:`~.Domain.source`: source term, a 3-dimensional array, with the same size as permittivity. Set up amplitude(s) at the desired location(s), following the same principle as permittivity for 1, 2, or 3-dimensional problems.
+* :attr:`~.alpha` ``: float = 0.75``: relaxation parameter for the preconditioned Richardson method.
 
-* :attr:`~.alpha` ``: float = 0.75``: relaxation parameter for the Richardson iteration
+* :attr:`~.full_residuals` ``: bool = False``: when True, returns list of residuals for all iterations. Otherwise, only returns the residual for the final iteration.
 
-* :attr:`~.max_iterations` ``: int = 1000``: maximum number of iterations
+* :attr:`~.crop_boundaries` ``: bool = True``: if True, crop the boundaries of the field to remove the absorbing boundaries.
 
-* :attr:`~.threshold` ``: float = 1.e-6``: threshold for the residual norm for stopping the iteration
+* :attr:`~.callback` ``: Optional[Callable]``: callback function that is called after each iteration.
 
-* :attr:`~.full_residuals` ``: bool = False``: when True, :func:`preconditioned_richardson` returns list of residuals for all iterations. Otherwise, returns final residual.
+The :attr:`~.wavesim.simulate` function returns the field, the number of iterations, and the residual norm.
+
+* :attr:`~.u` ``: np.ndarray``: the field in the simulation domain.
+
+* :attr:`~.iterations` ``: int``: number of iterations taken to converge.
+
+* :attr:`~.residual_norm` ``: float|[float, ...]``: norm of the residual at convergence if :attr:`~.full_residuals` ``= False``, or list of the norms of the reisduals at every iteration.
 
 %endmatter%

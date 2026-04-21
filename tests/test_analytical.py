@@ -5,12 +5,11 @@ from matplotlib import pyplot as plt
 
 from wavesim.engine import Array, scale, norm_squared, copy, add, SparseArray
 from wavesim.helmholtzdomain import Helmholtz
-from wavesim.utilities import add_absorbing_boundaries
+from wavesim.utilities import add_absorbing_boundaries, all_close, analytical_solution, relative_error
 from wavesim.utilities.create_source import point_source
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
 from wavesim.simulate import simulate
-from tests import domain_operator, analytical_solution, relative_error
-from . import random_vector, all_close, random_permittivity
+from . import domain_operator, random_vector, random_permittivity
 
 """Tests to compare the result of Wavesim to analytical results"""
 
@@ -123,7 +122,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
         pixel_size=0.25,
         wavelength=1.0,
         periodic=(True, True, True),
-        boundary_width=boundary_width
+        boundary_width=boundary_width,
     )
 
     # construct a source term
@@ -165,14 +164,14 @@ def test_1d_analytical(n_domains: tuple[int, int, int], use_gpu):
     permittivity = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index squared) of 1
 
     source_values, source_position = point_source(
-        position=[sim_size//2, 0, 0],  # source position in the center of the domain in micrometer (μm)
-        pixel_size=pixel_size
+        position=[sim_size // 2, 0, 0],  # source position in the center of the domain in micrometer (μm)
+        pixel_size=pixel_size,
     )
 
     # Run the wavesim iteration and get the computed field
     u = simulate(
         permittivity=permittivity,
-        sources=[ (source_values, source_position) ], 
+        sources=[(source_values, source_position)],
         wavelength=wavelength,
         pixel_size=pixel_size,
         boundary_width=5,  # boundary width in micrometer (μm)

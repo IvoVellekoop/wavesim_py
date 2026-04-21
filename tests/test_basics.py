@@ -1,9 +1,7 @@
 import numpy as np
 import pytest
-from matplotlib import pyplot as plt
 
 from wavesim.engine import (
-    Array,
     NumpyArray,
     copy,
     empty_like,
@@ -16,8 +14,8 @@ from wavesim.engine import (
     clone,
 )
 from wavesim.helmholtzdomain import Helmholtz
-from wavesim.utilities import laplace_kernel_1d, diff_kernel_1d
-from . import all_close, random_vector, random_permittivity
+from wavesim.utilities import all_close, diff_kernel_1d, laplace_kernel_1d
+from . import random_vector, random_permittivity
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
 
@@ -27,8 +25,7 @@ def construct_domain(permittivity, n_domains, periodic, boundary_width=8):
     if n_domains is not None:
         permittivity = BlockArray(permittivity, n_domains=n_domains)
     return Helmholtz(
-        permittivity=permittivity, periodic=periodic, 
-        boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
+        permittivity=permittivity, periodic=periodic, boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
     )
 
 
@@ -178,7 +175,7 @@ def test_basic_wrapping():
         pixel_size=0.25,
         wavelength=1.0,
         boundary_width=n_boundary,
-        periodic=(False, True, True), 
+        periodic=(False, True, True),
     )
 
     # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly

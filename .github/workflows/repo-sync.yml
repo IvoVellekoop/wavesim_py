@@ -1,25 +1,63 @@
-name: Repo Sync
+name: Sync from public repo
 
 on:
-  schedule: 
-  - cron: "*/60 * * * *" # every 60 minutes. set to whatever interval you like
+  schedule:
+    - cron: '*/60 * * * *'
+  workflow_dispatch:
 
 jobs:
-  repo-sync:
-    name: Repo Sync
+  sync:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v3
-    - uses: repo-sync/github-sync@v2
-      name: Sync repo to branch
-      with:
-        source_repo: ${{ secrets.SOURCE_REPO }}
-        source_branch: main
-        destination_branch: ${{ secrets.INTERMEDIATE_BRANCH }}
-        github_token: ${{ secrets.GITHUB_TOKEN }}
-    - uses: repo-sync/pull-request@v2
-      name: Create pull request
-      with:
-        source_branch: ${{ secrets.INTERMEDIATE_BRANCH }}
-        destination_branch: main
-        github_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Checkout private repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.PAT_TOKEN }}
+
+      - name: Fetch from public repo
+        run: |
+          git remote add public https://github.com/IvoVellekoop/wavesim_py
+          git fetch public main
+
+      - name: Check for differences
+        id: diff
+        run: |
+          CHANGES=$(git rev-list HEAD..public/main --count)
+          echo "changes=$CHANGES" >> $GITHUB_OUTPUT
+
+      - name: Find existing sync PR
+        if: steps.diff.outputs.changes != '0'
+        id: existing_pr
+        run: |
+          BRANCH=$(gh pr list --base main --state open --json headRefName \
+            --jq '[.[] | select(.headRefName | startswith("sync/public"))] | first | .headRefName')
+          echo "branch=$BRANCH" >> $GITHUB_OUTPUT
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+
+      - name: Push to existing PR branch
+        if: steps.diff.outputs.changes != '0' && steps.existing_pr.outputs.branch != ''
+        run: |
+          git fetch origin ${{ steps.existing_pr.outputs.branch }}
+          git checkout ${{ steps.existing_pr.outputs.branch }}
+          git merge public/main --no-edit --allow-unrelated-histories
+          git push origin ${{ steps.existing_pr.outputs.branch }}
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+
+      - name: Create new PR branch
+        if: steps.diff.outputs.changes != '0' && steps.existing_pr.outputs.branch == ''
+        run: |
+          BRANCH="sync/public-$(date +%Y%m%d-%H%M%S)"
+          git checkout -b "$BRANCH"
+          git merge public/main --no-edit --allow-unrelated-histories
+          git push origin "$BRANCH"
+
+          gh pr create \
+            --title "Sync from public repo" \
+            --body "Automated sync of ${{ steps.diff.outputs.changes }} new commit(s) from the public repo." \
+            --base main \
+            --head "$BRANCH"
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}

@@ -13,7 +13,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.PAT_TOKEN }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Fetch from public repo
         run: |
@@ -34,7 +34,7 @@ jobs:
             --jq '[.[] | select(.headRefName | startswith("sync/public"))] | first | .headRefName')
           echo "branch=$BRANCH" >> $GITHUB_OUTPUT
         env:
-          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push to existing PR branch
         if: steps.diff.outputs.changes != '0' && steps.existing_pr.outputs.branch != ''
@@ -44,7 +44,7 @@ jobs:
           git merge public/main --no-edit --allow-unrelated-histories
           git push origin ${{ steps.existing_pr.outputs.branch }}
         env:
-          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create new PR branch
         if: steps.diff.outputs.changes != '0' && steps.existing_pr.outputs.branch == ''
@@ -60,4 +60,4 @@ jobs:
             --base main \
             --head "$BRANCH"
         env:
-          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

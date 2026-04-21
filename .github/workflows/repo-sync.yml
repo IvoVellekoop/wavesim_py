@@ -19,6 +19,8 @@ jobs:
         run: |
           git remote add public https://github.com/IvoVellekoop/wavesim_py
           git fetch public main
+          git config user.email "i.m.vellekoop@utwente.nl"
+          git config --global user.name "Auto-sync bot"
 
       - name: Check for differences
         id: diff

@@ -25,7 +25,7 @@ project = "wavesim"
 copyright = "2024, Ivo Vellekoop, and Swapnil Mache, University of Twente"
 # author = "Swapnil Mache, Ivo M. Vellekoop"
 release = "0.2.0a1"
-html_title = "Wavesim - A Python package for wave propagation simulation"
+html_title = "WaveSim - A Python package for wave propagation simulation"
 
 # -- latex configuration -----------------------------------------------------
 latex_elements = {
@@ -36,7 +36,7 @@ latex_elements = {
         \author[1,2]{Swapnil~Mache}
         \author[1*]{Ivo~M.~Vellekoop} 
         \affil[1]{University of Twente, Biomedical Photonic Imaging, TechMed Institute, P. O. Box 217, 7500 AE Enschede, The Netherlands}
-        \affil[2]{Currently at: Rayfos Ltd., Winton House, Winton Square, Basingstoke, United Kingdom}
+        \affil[2]{Previously at: Rayfos Ltd., Winton House, Winton Square, Basingstoke, United Kingdom}
         \affil[*]{Corresponding author: i.m.vellekoop@utwente.nl}
         \publishers{%
             \normalfont\normalsize%
@@ -47,7 +47,7 @@ latex_elements = {
                 is limited by the working memory of a single computer or graphics processing unit (GPU). 
                 Through this package, we present a domain decomposition method that removes this limitation. We 
                 decompose large problems over subdomains while maintaining the accuracy, memory efficiency, and guaranteed monotonic convergence of the method. With this work, we have been able to obtain a 
-                factor of $1.93$ increase in size over the single-domain MBS simulations without domain decomposition through a 3D simulation using 2 GPUs. For the Helmholtz problem, we solved a complex structure of size $315 \times 315 \times 315$ wavelengths in just 1.4 hours on a dual-GPU system.
+                factor of $1.95$ increase in size over the single-domain MBS simulations without domain decomposition through a 3D simulation using 2 GPUs. For the Helmholtz problem, we solved a complex structure of size $320 \times 320 \times 320$ wavelengths in just 45 minutes on a dual-GPU system.
             }
         }
         \maketitle
@@ -62,11 +62,15 @@ latex_docclass = {
     "manual": "scrartcl",
     "howto": "scrartcl",
 }
-latex_documents = [("index_latex",
-                    "wavesim.tex",
-                    "Wavesim - A Python package for wave propagation simulation",
-                    "",
-                    "howto",)]
+latex_documents = [
+    (
+        "index_latex",
+        "wavesim.tex",
+        "WaveSim - A Python package for wave propagation simulation",
+        "",
+        "howto",
+    )
+]
 latex_toplevel_sectioning = "section"
 bibtex_default_style = "unsrt"
 bibtex_bibfiles = ["references.bib"]
@@ -104,7 +108,7 @@ html_theme = "sphinx_rtd_theme"
 # https://sphinx-gallery.github.io/stable/configuration.html
 sphinx_gallery_conf = {
     "examples_dirs": "../../examples",  # path to your example scripts
-    "ignore_pattern": "__init__.py",  # ignore files that match this pattern
+    "ignore_pattern": "__init__.py|boundary_approximation.py",  # ignore files that match this pattern
     "gallery_dirs": "auto_examples",  # path to where to save gallery generated output
 }
 
@@ -129,6 +133,10 @@ def setup(app):
     app.connect("build-finished", build_finished)
     app.connect("builder-inited", builder_inited)
     app.connect("source-read", source_read)
+    # # app.connect("autodoc-skip-member", skip)
+    # app.connect("build-finished", copy_readme)
+    # app.connect("builder-inited", builder_inited)
+    # app.connect("source-read", source_read)
 
     # monkey-patch the MarkdownTranslator class to support citations
     # TODO: this should be done in the markdown builder itself

@@ -1,40 +1,28 @@
 <a id="root-label"></a>
 
-# Wavesim
+# WaveSim
 
 <!-- NOTE: README.MD IS AUTO-GENERATED FROM DOCS/SOURCE/README.RST. DO NOT EDIT README.MD DIRECTLY. -->
 
-## What is Wavesim?
+## What is WaveSim?
 
-Wavesim is a tool to simulate the propagation of waves in complex, inhomogeneous structures. Whereas most available
-solvers use the popular finite difference time domain (FDTD) method [[1](#id27), [2](#id21), [3](#id16), [4](#id15)],
-Wavesim is based on the modified Born series (MBS) approach, which has lower memory requirements, no numerical
-dispersion, and is faster as compared to FDTD  [[5](#id17), [6](#id23)].
+WaveSim is a tool to simulate the propagation of waves in complex, inhomogeneous structures. Whereas most available solvers use the popular finite difference time domain (FDTD) method [[1](#id28), [2](#id22), [3](#id17), [4](#id16)], WaveSim is based on the modified Born series (MBS) approach, which has lower memory requirements, no numerical dispersion, and is faster as compared to FDTD  [[5](#id18), [6](#id24)].
 
-This package [[7](#id25)] is a Python implementation of the MBS approach for solving the Helmholtz equation in
-arbitrarily large media through domain decomposition [[8](#id13)]. With this new framework, we simulated a complex 3D
-structure of a remarkable $315\times 315\times 315$ wavelengths $\left( 3.1\cdot 10^7 \right)$ in size in just $1.4$
-hours by solving over two GPUs. This represents a factor of $1.93$ increase over the largest possible simulation on a
-single GPU without domain decomposition.
+This package [[7](#id26)] is a Python implementation of the MBS approach for solving the Helmholtz equation in arbitrarily large media through domain decomposition [[8](#id14)], and time-harmonic Maxwell’s equations for non-magnetic and non-birefringent materials. With this new framework, we simulated a complex 3D structure of a remarkable $320\times 320\times 320$ wavelengths $\left( 3.28\cdot 10^7 \right)$ in size in just $45$ minutes by solving over two GPUs. This represents a factor of $1.95$ increase over the largest possible simulation on a single GPU without domain decomposition.
 
-When using Wavesim in your work, please cite:
+When using WaveSim in your work, please cite:
 
-> [[5](#id17)] [Osnabrugge, G., Leedumrongwatthanakun, S., & Vellekoop, I. M. (2016). A convergent Born series for solving the inhomogeneous Helmholtz equation in arbitrarily large media.
-*Journal of computational physics, 322*, 113-124.](https://doi.org/10.1016/j.jcp.2016.06.034)
+> [[5](#id18)] [Osnabrugge, G., Leedumrongwatthanakun, S., & Vellekoop, I. M. (2016). A convergent Born series for solving the inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of Computational Physics, 322*, 113-124.](https://doi.org/10.1016/j.jcp.2016.06.034)
 
-> [[8](#id13)] [Mache, S., & Vellekoop, I. M. (2024). Domain decomposition of the modified Born series approach for large-scale wave propagation simulations.
-*arXiv preprint arXiv:2410.02395*.](https://arxiv.org/abs/2410.02395)
+> [[8](#id14)] [Mache, S., & Vellekoop, I. M. (2025). Domain decomposition of the modified Born series approach for large-scale wave propagation simulations. *Journal of Computational Physics*, 114619.](https://doi.org/10.1016/j.jcp.2025.114619)
 
-If you use the code in your research, please cite this repository as well [[7](#id25)].
+If you use the code in your research, please cite this repository as well [[7](#id26)].
 
-Examples and documentation for this project are available
-at [Read the Docs](https://wavesim.readthedocs.io/en/latest/) [[9](#id24)]. For more information (and to participate in
-the forum for discussions, queries, and requests), please visit our website [www.wavesim.org](https://www.wavesim.org/).
+Examples and documentation for this project are available at [Read the Docs](https://wavesim.readthedocs.io/en/latest/) [[9](#id25)]. For more information (and to participate in the forum for discussions, queries, and requests), please visit our website [www.wavesim.org](https://www.wavesim.org/).
 
 ## Installation
 
-Wavesim requires [Python 3.11.0 and above](https://www.python.org/downloads/) and uses [CuPy](https://cupy.dev/) for GPU
-acceleration.
+WaveSim requires [Python 3.11.0 and above](https://www.python.org/downloads/) and uses [CuPy](https://cupy.dev/) for GPU acceleration.
 
 First, clone the repository and navigate to the directory:
 
@@ -51,28 +39,27 @@ Then, you can install the dependencies in a couple of ways:
 
 [3. Using Poetry](#poetry-installation)
 
+[4. Using uv](#uv-installation)
+
 We recommend working with a virtual environment to avoid conflicts with other packages.
 
 <a id="pip-installation"></a>
 
 ### 1. **Using pip**
 
-If you prefer to use pip, you can install the required packages
-using [requirements.txt](https://github.com/IvoVellekoop/wavesim_py/blob/main/requirements.txt):
+If you prefer to use pip, you can install the required packages using [requirements.txt](https://github.com/IvoVellekoop/wavesim_py/blob/main/requirements.txt):
 
 1. **Create a virtual environment and activate it** (optional but recommended)
-    * First, [create a virtual environment](https://docs.python.org/3/library/venv.html#creating-virtual-environments)
-      using the following command:
-      ```default
-      python -m venv path/to/venv
-      ```
-    * Then, activate the virtual environment. The command depends on your operating system and
-      shell ([How venvs work](https://docs.python.org/3/library/venv.html#how-venvs-work)):
-      ```default
-      source path/to/venv/bin/activate    # for Linux/macOS
-      path/to/venv/Scripts/activate.bat   # for Windows (cmd)
-      path/to/venv/Scripts/Activate.ps1   # for Windows (PowerShell)
-      ```
+   * First, [create a virtual environment](https://docs.python.org/3/library/venv.html#creating-virtual-environments) using the following command:
+     ```default
+     python -m venv path/to/venv
+     ```
+   * Then, activate the virtual environment. The command depends on your operating system and shell ([How venvs work](https://docs.python.org/3/library/venv.html#how-venvs-work)):
+     ```default
+     source path/to/venv/bin/activate    # for Linux/macOS
+     path/to/venv/Scripts/activate.bat   # for Windows (cmd)
+     path/to/venv/Scripts/Activate.ps1   # for Windows (PowerShell)
+     ```
 2. **Install packages**:
    ```default
    pip install -r requirements.txt
@@ -82,9 +69,7 @@ using [requirements.txt](https://github.com/IvoVellekoop/wavesim_py/blob/main/re
 
 ### 2. **Using conda**
 
-We recommend using [Miniconda](https://docs.anaconda.com/miniconda/) (a much lighter counterpart of Anaconda) to install
-Python and the required packages (contained
-in [environment.yml](https://github.com/IvoVellekoop/wavesim_py/blob/main/environment.yml)) within a conda environment.
+We recommend using [Miniconda](https://docs.anaconda.com/miniconda/) (a much lighter counterpart of Anaconda) to install Python and the required packages (contained in [environment.yml](https://github.com/IvoVellekoop/wavesim_py/blob/main/environment.yml)) within a conda environment.
 
 1. **Download Miniconda**, choosing the appropriate [Python installer](https://docs.anaconda.com/miniconda/) for your
    operating system (Windows/macOS/Linux).
@@ -101,20 +86,15 @@ in [environment.yml](https://github.com/IvoVellekoop/wavesim_py/blob/main/enviro
    ```
 
    A list of installed packages appears if it has been installed correctly.
-4. **Set up a conda environment**. Avoid using the base environment altogether. It is a good backup environment to fall
-   back on if and when the other environments are corrupted/don’t work. Create a new environment
-   using [environment.yml](https://github.com/IvoVellekoop/wavesim_py/blob/main/environment.yml) and activate:
+4. **Set up a conda environment**. Avoid using the base environment altogether. It is a good backup environment to fall back on if and when the other environments are corrupted/don’t work. Create a new environment using [environment.yml](https://github.com/IvoVellekoop/wavesim_py/blob/main/environment.yml) and activate:
    ```default
    conda env create -f environment.yml
    conda activate wavesim
    ```
 
-   The [Miniconda environment management guide](https://conda.io/projects/conda/en/latest/user-guide/tasks/manage-environments.html)
-   has more details if you need them.
+   The [Miniconda environment management guide](https://conda.io/projects/conda/en/latest/user-guide/tasks/manage-environments.html) has more details if you need them.
 
-   Alternatively, you can create a conda environment with a specific Python version, and then use
-   the [requirements.txt](https://github.com/IvoVellekoop/wavesim_py/blob/main/requirements.txt) file to install the
-   dependencies:
+   Alternatively, you can create a conda environment with a specific Python version, and then use the [requirements.txt](https://github.com/IvoVellekoop/wavesim_py/blob/main/requirements.txt) file to install the dependencies:
    ```default
    conda create -n wavesim python'>=3.11.0,<3.13'
    conda activate wavesim
@@ -135,25 +115,28 @@ in [environment.yml](https://github.com/IvoVellekoop/wavesim_py/blob/main/enviro
    ```default
    poetry install --with dev
    ```
-3. [Activate](https://python-poetry.org/docs/managing-environments/#activating-the-environment) the virtual environment
-   created by Poetry.
+3. [Activate](https://python-poetry.org/docs/managing-environments/#activating-the-environment) the virtual environment created by Poetry.
+
+### 4.**Using uv**
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/)
+2. Create virtual environment and install dependencies. Note, the option `--extra dev` installs packages that are only needed for running the
+   examples and tests, not for WaveSim itself.
+   ```default
+   uv sync --extra dev 
+   ```
 
 ## Running the code
 
-Once the virtual environment is set up with all the required packages, you are ready to run the code. You can go through
-any of the scripts in the `examples` [directory](https://github.com/IvoVellekoop/wavesim_py/tree/main/examples) for the
-basic steps needed to run a simulation. The directory contains examples of 1D, 2D, and 3D problems.
+Once the virtual environment is set up with all the required packages, you are ready to run the code. You can go through any of the scripts in the `examples` [directory](https://github.com/IvoVellekoop/wavesim_py/tree/main/examples) for the basic steps needed to run a simulation. The directory contains examples of 1D, 2D, and 3D problems, for the Helmholtz equation and Maxwell’s equations for non-magnetic and non-birefringent materials.
 
-You can run the code with just four inputs:
+You can run the code with just four inputs to the `simulate` function:
 
 * `permittivity`, i.e. refractive index distribution squared (a 3-dimensional array on a regular grid),
-* `source`, the same size as permittivity.
-* `pixel_size` `:float`: points per wavelength.
-* `wavelength` `:float`: wavelength in micrometer (um).
+* `sources`, list of sources.
+* `wavelength` `:float`: wavelength in micrometer (μm).
+* `pixel_size` `:float`: pixel size in micrometer (μm).
 
-[Listing 1.1](#helmholtz-1d-analytical) shows a simple example of a 1D problem with a homogeneous
-medium ([helmholtz_1d_analytical.py](https://github.com/IvoVellekoop/wavesim_py/blob/main/examples/helmholtz_1d_analytical.py))
-to explain these and other inputs.
+[Listing 1.1](#helmholtz-1d-analytical) shows a simple example of a 1D problem with a homogeneous medium ([helmholtz_1d_analytical.py](https://github.com/IvoVellekoop/wavesim_py/blob/main/examples/helmholtz_1d_analytical.py)) to explain these and other inputs.
 
 <a id="helmholtz-1d-analytical"></a>
 
@@ -165,103 +148,85 @@ Test to compare the result of Wavesim to analytical results.
 Compare 1D free-space propagation with analytic solution.
 """
 
-import os
 import numpy as np
 from time import time
-import sys
 
-sys.path.append(".")
-from wavesim.helmholtzdomain import Helmholtz  # when number of domains is 1
-from wavesim.multidomain import MultiDomain  # for domain decomposition, when number of domains is >= 1
-from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
-from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
-from wavesim.utilities import add_absorbing_boundaries
-from wavesim.helmholtzdomain import Helmholtz
-from wavesim.iteration import preconditioned_richardson  # to run the wavesim iteration
-from tests import analytical_solution, all_close, relative_error
-from __init__ import plot
-
-if os.path.basename(os.getcwd()) == "examples":
-    os.chdir("..")
+from wavesim.utilities.create_source import point_source
+from wavesim.simulate import simulate
+from wavesim.utilities import all_close, analytical_solution, relative_error, plot_computed_and_reference
 
 # Parameters
-wavelength = 1.0  # wavelength in micrometer (um)
-periodic = (False, True, True)
-pixel_size = wavelength / 4  # pixel size in wavelength units
-n_size = (512, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction)
-boundary_width = 20  # width of the boundary in pixels
-boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
-boundary_widths[np.array(periodic)] = 0
+wavelength = 0.5  # wavelength in micrometer (μm)
+pixel_size = wavelength / 10  # pixel size in micrometer (μm)
 
-permittivity = NumpyArray(np.ones(n_size))  # permittivity of the domain
-permittivity = add_absorbing_boundaries(permittivity, boundary_widths, strength=1.0)
-factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
-permittivity = factory(permittivity)
+# Create a refractive index map
+sim_size = 128  # size of simulation domain in x direction in micrometer (μm)
+n_size = (int(sim_size / pixel_size), 1, 1)  # We want to set up a 1D simulation, so y and z are 1.
+permittivity = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index squared) of 1
 
-# construct a source at the center of the domain
-source_pos = np.asarray(n_size) // 2
-source = SparseArray.point(at=source_pos, shape=permittivity.shape)
-
-n_domains = None # (1, 1, 1)
-if n_domains is not None:
-    permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
-domain = Helmholtz(permittivity=permittivity, pixel_size=pixel_size, periodic=periodic, 
-                         wavelength=wavelength, boundary_width=boundary_width)
+# Create a point source at the center of the domain
+source_values, source_position = point_source(
+    position=[sim_size//2, 0, 0],  # source center position in the center of the domain in micrometer (μm)
+    pixel_size=pixel_size
+)
 
 # Run the wavesim iteration and get the computed field
 start = time()
-u_computed, iterations, residual_norm = preconditioned_richardson(domain, source, max_iterations=2000)
-end = time() - start
-print(f"\nTime {end:2.2f} s; Iterations {iterations}; Residual norm {residual_norm:.3e}; Time per iteration {end/iterations:.4f} s")
-roi = slice(boundary_width, -boundary_width)
-u_computed = u_computed.squeeze()[roi]
+u, iterations, residual_norm = simulate(
+    permittivity=permittivity, 
+    sources=[ (source_values, source_position) ], 
+    wavelength=wavelength, 
+    pixel_size=pixel_size, 
+    boundary_width=5,  # Boundary width in micrometer (μm) 
+    periodic=(False, True, True)  # Periodic boundary conditions in the y and z directions
+)
+sim_time = time() - start
+print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
+print(f"(Residual norm {residual_norm:.2e})")
 
 # Compute the analytical solution
-c = domain.coordinates(0).squeeze()
-c = c - c[source_pos[0]]
-u_ref = analytical_solution(c, wavelength)[roi]
+c = np.arange(0, sim_size, pixel_size)
+c = c - c[source_position[0]]
+u_ref = analytical_solution(c, wavelength)
 
 # Compute relative error with respect to the analytical solution
-re = relative_error(u_computed, u_ref)
-print(f"Relative error: {re:.2e}")
+re = relative_error(u, u_ref)
+print(f"Relative error with reference: {re:.2e}")
 
 # Plot the results
-plot(u_computed, u_ref, re)
+plot_computed_and_reference(u, u_ref, pixel_size, re)
 
 threshold = 1.0e-3
 assert re < threshold, f"Relative error higher than {threshold}"
-assert all_close(u_computed, u_ref, rtol=4e-2)
+assert all_close(u, u_ref, rtol=4e-2)
 ```
 
-Apart from the inputs `permittivity`, `source`, `pixel_size`, and `wavelength`, all other parameters have defaults.
-Details about all parameters are given below (with the default values, if defined).
+Apart from the inputs `permittivity`, `sources`, `pixel_size`, and `wavelength`, all other parameters have defaults. Details about all parameters are given below (with the default values, if defined).
 
-Parameters in the `Domain` class: `Helmholtz`
+* `permittivity`: 3-dimensional array with refractive index-squared distribution in x, y, and z direction. To set up a 1 or 2-dimensional problem, leave the other dimension(s) as 1.
+* `sources`: list of sources, where each source is a tuple of (array of complex numbers containing source values, position). The array of complex numbers is the source data. Must be a 3D array of complex numbers, and smaller than or equal to permittivity.shape. The position should be a tuple of 3 or 4 integers, the position of the source in pixels (3 integers for solving the Helmholtz equation (scalar), and 4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell’s equations for non-magnetic and non-birefringent materials (vector)).
+* `wavelength` `:float`: wavelength in micrometer (μm).
+* `pixel_size` `:float`: pixel size in micrometer (μm). Pixel size must be < wavelength/2, but we recommend using a pixel size of wavelength/4.
+* `boundary_width` `: float = 1.`: width of the absorbing boundaries in micrometer (μm). The boundaries are placed on the outside of the domain defined by permittivity.
+* `periodic` `: tuple[bool, bool, bool] = (False, False, False)`: indicates for each dimension whether the simulation is periodic (`True`) or not (`False`). For periodic dimensions, i.e., `periodic` `= [True, True, True]`, the field is wrapped around the domain.
+* `use_gpu` `: bool = True`: if true use CupyArray for GPU acceleration, else NumpyArray.
+* `n_domains` `: tuple[int, int, int] = None`: number of domains in each direction (None for single domain).
+* `max_iterations` `: int = 100000`: maximum number of iterations.
+* `threshold` `: float = 1.e-6`: threshold for the residual norm for stopping the iteration.
+* `alpha` `: float = 0.75`: relaxation parameter for the preconditioned Richardson method.
+* `full_residuals` `: bool = False`: when True, returns list of residuals for all iterations. Otherwise, only returns the residual for the final iteration.
+* `crop_boundaries` `: bool = True`: if True, crop the boundaries of the field to remove the absorbing boundaries.
+* `callback` `: Optional[Callable]`: callback function that is called after each iteration.
 
-* `permittivity`: 3-dimensional array with refractive index-squared distribution in x, y, and z direction. To set up a 1
-  or 2-dimensional problem, leave the other dimension(s) as 1.
-* `pixel_size` `:float`: points per wavelength.
-* `wavelength` `:float`: wavelength in micrometer (um).
-* `periodic` `: tuple[bool, bool, bool] = (False, False, False)`: indicates for each dimension whether the simulation is
-  periodic (`True`) or not (`False`). For periodic dimensions, i.e., `periodic` `= [True, True, True]`, the field is
-  wrapped around the domain.
-* `boundary_width` `: int = 8`: number of points used for the boundary correction. Applicable when `periodic` is False
-  in a dimension, or `n_domains > 1` in a dimension.
+The `simulate` function returns the field, the number of iterations, and the residual norm.
 
-Parameters in the `preconditioned_richardson()` function
-
-* `domain`: the domain object created by Helmholtz()
-* `source`: source term, a 3-dimensional array, with the same size as permittivity. Set up amplitude(s) at the desired
-  location(s), following the same principle as permittivity for 1, 2, or 3-dimensional problems.
-* `alpha` `: float = 0.75`: relaxation parameter for the Richardson iteration
-* `max_iterations` `: int = 1000`: maximum number of iterations
-* `threshold` `: float = 1.e-6`: threshold for the residual norm for stopping the iteration
-* `full_residuals` `: bool = False`: when True, `preconditioned_richardson()` returns list of residuals for all
-  iterations. Otherwise, returns final residual.
+* `u` `: np.ndarray`: the field in the simulation domain.
+* `iterations` `: int`: number of iterations taken to converge.
+* `residual_norm` `: float|[float, ...]`: norm of the residual at convergence if `full_residuals` `= False`, or list of the norms of the reisduals at every iteration.
 
 ## Acknowledgements
 
-This work was supported by the European Research Council’s Proof of Concept Grant n° [101069402].
+This work was supported by the European Research Council’s Proof of Concept grant WAVESIM (number 101069402) and a Vici grant (number 21646) by the Dutch Research Council (NWO).
 
 ## Conflict of interest statement
 

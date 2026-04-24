@@ -1,7 +1,7 @@
 """
 Maxwell's equations for Mie scattering.
 =======================================
-Test for Maxwell's equations for Mie scattering. 
+Test for Maxwell's equations for Mie scattering.
 Compare with reference solution (matlab repo result).
 """
 
@@ -10,12 +10,9 @@ from time import time
 from scipy.io import loadmat
 from scipy.signal.windows import tukey
 
-import sys
-sys.path.append(".")
 from wavesim.simulate import simulate
 from wavesim.utilities.create_medium import sphere_permittivity
-from tests import relative_error
-from examples import plot_computed_and_reference
+from wavesim.utilities import relative_error, plot_computed_and_reference
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
@@ -46,11 +43,11 @@ source_position = [1, 0, 0, 0]  # 1 for y-polarization
 start = time()
 u_sphere, iterations, residual_norm = simulate(
     permittivity=permittivity,
-    sources=[ (source_values, source_position) ], 
+    sources=[(source_values, source_position)],
     wavelength=wavelength,
     pixel_size=pixel_size,
-    boundary_width=boundary_width, 
-    periodic=periodic
+    boundary_width=boundary_width,
+    periodic=periodic,
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
@@ -62,18 +59,20 @@ permittivity_bg = np.full(n_size, bg_epsilon, dtype=np.complex64)
 start = time()
 u_bg, iterations, residual_norm = simulate(
     permittivity=permittivity_bg,
-    sources=[ (source_values, source_position) ], 
+    sources=[(source_values, source_position)],
     wavelength=wavelength,
     pixel_size=pixel_size,
     boundary_width=boundary_width,
-    periodic=periodic
+    periodic=periodic,
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")
 
 # Subtract background to get the scattered field
-u = (u_sphere - u_bg)[1, n_size[0]//2, ...]  # 2D section of the y-polarization component to compare with analytical solution
+u = (u_sphere - u_bg)[
+    1, n_size[0] // 2, ...
+]  # 2D section of the y-polarization component to compare with analytical solution
 
 # load results from matlab wavesim for comparison and validation
 u_ref = np.squeeze(loadmat("examples/wavesim_mat_to_py/matlab_results.mat")["maxwell_mie"])

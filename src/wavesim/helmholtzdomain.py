@@ -22,7 +22,7 @@ from wavesim.engine import (
     subtract,
     add,
     fft,
-    ifft_normalization,
+    ifft,
     block_iter,
 )
 from wavesim.utilities import laplace_kernel_1d
@@ -153,18 +153,15 @@ class _HelmholtzDomainV:
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm)  # scale factor to reduce ||V|| to 0.95
 
         # scale and shift the kernels and V, and compute B_scat
-        # note that we divide the kernel by the number of voxels, so that we don't need the normalization
-        # step in the ifft
         self.shift = shift  # this is the optimal shift needed to reduce ||V||  (also known as k0²)
         scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift -> scale * shift + 1
         scale(-self.scale, permittivity, offset=self.shift, out=permittivity)
         self.B_scat = permittivity
-        normalization = permittivity.size  # normalization factor for the ifft
 
         # Scale the kernel components. The sum of these components equals -scale·(kx²+ky²+kz²)+shift
         # where shift = scale·k0² + 1.0
         for d, k in enumerate(self.kernels):
-            scale(self.scale * normalization, k, offset=self.shift.value * normalization if d == 0 else 0.0, out=k)
+            scale(self.scale, k, offset=self.shift.value if d == 0 else 0.0, out=k)
 
         # scale V_wrap and pre-compute the transpose
         self.v_wrap = np.empty((ndim, 2), dtype=object)
@@ -219,7 +216,7 @@ class _HelmholtzDomainV:
         axes = tuple(range(x.ndim))
         fft(x, axes=axes, out=out)
         _helmholtz_kernel(out, *self.kernels, out=out)
-        ifft_normalization(out, "forward", axes=axes, out=out)  # omit normalization (already present in the kernel
+        ifft(out, axes=axes, out=out) 
         yield False  # done
 
     def inverse_propagator(self, x: Array, out: Array):
@@ -235,7 +232,7 @@ class _HelmholtzDomainV:
         axes = tuple(range(x.ndim))
         fft(x, axes=axes, out=out)
         _inverse_helmholtz_kernel(out, *self.kernels, out=out)
-        ifft_normalization(out, "forward", axes=axes, out=out)  # omit normalization (already present in the kernel
+        ifft(out, axes=axes, out=out)
         yield False  # done
 
 
@@ -317,9 +314,7 @@ def _inverse_helmholtz_kernel(
     """
     if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
         raise ValueError("Kernel sizes do not match the input array size")
-    # compute the normalization factor (we, it was included in the kernel, but now we use 1/kernel)
-    normalization = 1.0 / x.size**2
-    _numba_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, normalization, out.d)
+    _numba_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
 
 @dispatch
@@ -337,9 +332,7 @@ def _inverse_helmholtz_kernel(
     """
     if (kernel_x.shape, kernel_y.shape, kernel_z.shape) != ((x.shape[0], 1, 1), (1, x.shape[1], 1), (1, 1, x.shape[2])):
         raise ValueError("Kernel sizes do not match the input array size")
-    # compute the normalization factor (we, it was included in the kernel, but now we use 1/kernel)
-    normalization = 1.0 / x.size**2
-    _cupy_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, normalization, out.d)
+    _cupy_inverse_helmholtz_kernel(x.d, kernel_x.d, kernel_y.d, kernel_z.d, out.d)
 
 
 @numba.njit
@@ -352,10 +345,10 @@ def _numba_helmholtz_kernel(
 
 @numba.njit
 def _numba_inverse_helmholtz_kernel(
-    x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, normalization, out: np.ndarray
+    x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, out: np.ndarray
 ):
     """Applies the operator (L+1) x."""
-    out[:] = normalization * x * (kernel_x + kernel_y + kernel_z)
+    out[:] = x * (kernel_x + kernel_y + kernel_z)
 
 
 _cupy_helmholtz_kernel = cupy.ElementwiseKernel(
@@ -366,9 +359,9 @@ _cupy_helmholtz_kernel = cupy.ElementwiseKernel(
 )
 
 _cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
-    "T x, T kernel_x, T kernel_y, T kernel_z, T normalization",
+    "T x, T kernel_x, T kernel_y, T kernel_z",
     "T out",
-    "out = normalization * x * (kernel_x + kernel_y + kernel_z)",
+    "out = x * (kernel_x + kernel_y + kernel_z)",
     "inverse_helmholtz_kernel",
 )
 

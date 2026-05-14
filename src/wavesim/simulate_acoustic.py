@@ -25,6 +25,7 @@ def simulate_acoustic(
     crop_boundaries: bool = True,
     callback: Optional[Callable] = None,
     sponge: bool = True,
+    staggered: bool = True,
     display: bool = False,
     display_component: int = 3,
     display_cross_section: float = 0.5,
@@ -55,6 +56,11 @@ def simulate_acoustic(
         pixel_size: float, pixel size.
         boundary_width: Optional[int | Sequence[int]], absorbing boundary width in pixels.
             Default is None, which automatically sets it to 5 * max(wavelength).
+        staggered: bool, if True (default), use a staggered grid where
+            velocity components are shifted by half a pixel relative to the
+            pressure grid.  This preserves skew-Hermitian structure and
+            improves accuracy for heterogeneous density.  If False, use
+            the original collocated grid.
         periodic: tuple[bool, bool, bool], periodicity in each spatial direction.
             Default is (False, False, False).
         use_gpu: bool, if True use CupyArray for GPU acceleration.
@@ -143,7 +149,7 @@ def simulate_acoustic(
                 continue
                 
             spatial_size = a_cpu.shape[d]
-            full_filter = np.zeros(spatial_size, dtype=np.float64)
+            full_filter = np.zeros(spatial_size, dtype=a_cpu.dtype)
             
             if left_w > 0:
                 L_m = left_w * pixel_size
@@ -185,6 +191,7 @@ def simulate_acoustic(
         frequency=frequency,
         pixel_size=pixel_size,
         periodic=periodic,
+        staggered=staggered,
     )
 
     # ------------------------------------------------------------------

@@ -65,7 +65,7 @@ def sph_hankel1_deriv(n, x):
 print('--- Step 1: Running Numerical Simulation ---')
 
 # -------------------- Simulation options -----------------
-PPW = 4
+PPW = 24
 pixel_size = 0.2/PPW
 N = int(2.1/pixel_size)
 if N % 2 == 0:      # Force N to be odd so a pixel sits exactly at (0,0,0)
@@ -73,7 +73,7 @@ if N % 2 == 0:      # Force N to be odd so a pixel sits exactly at (0,0,0)
 frequency = 5000    # Hz
 boundary_width = PPW * 5
 alpha_solver = 0.75
-threshold = 1e-6
+threshold = 1e-7
 
 # -------------------- Domain & Medium --------------------
 Nx, Ny, Nz = N, N, N
@@ -82,9 +82,9 @@ grid_shape = (Nx, Ny, Nz)
 rho_back = 1000.0;   c_back = 1000.0
 rho_sph  = rho_back * 1.5;  c_sph = c_back * 1.5
 
-rho = rho_back * np.ones(grid_shape, dtype=np.float64)
-c   = c_back   * np.ones(grid_shape, dtype=np.float64)
-a   = np.zeros(grid_shape, dtype=np.float64)
+rho = rho_back * np.ones(grid_shape, dtype=np.float32)
+c   = c_back   * np.ones(grid_shape, dtype=np.float32)
+a   = np.zeros(grid_shape, dtype=np.float32)
 
 sphere_radius_idx = PPW * 2
 sphere_center_idx = np.array([Nx//2, Ny//2, Nz//2])   
@@ -100,7 +100,7 @@ c[sphere_mask]   = c_sph
 # -------------------- Source definition --------------------
 src_offset_idx = PPW * 5       
 
-source_data = np.zeros((1, 1, 1, 1), dtype=np.complex128)
+source_data = np.zeros((1, 1, 1, 1), dtype=np.complex64)
 source_data[0, 0, 0, 0] = 1.0
 
 # Position
@@ -128,6 +128,7 @@ u, iterations, residual_norm = simulate_acoustic(
     threshold=threshold,
     crop_boundaries=True,
     sponge = True,
+    staggered = True,
     display = True,
     display_component = 3,
     display_update_interval = 20,

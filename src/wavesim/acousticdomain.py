@@ -30,6 +30,13 @@ class Acoustic(Domain):
     Solves a 4-component system coupling velocity (vx, vy, vz) and pressure (p).
 
     The state vector is x = (vx, vy, vz, p).
+
+    Args:
+        staggered: If True (default), velocity fields are evaluated on a
+            staggered grid shifted by half a pixel relative to the pressure
+            grid.  This preserves the skew-Hermitian structure of the
+            differential operators and generally gives better convergence.
+            If False, the original collocated grid is used.
     """
 
     def __init__(
@@ -42,6 +49,7 @@ class Acoustic(Domain):
         pixel_size: float,
         periodic: tuple[bool, ...] = (True, True, True),
         V_max: float = 0.95,
+        staggered: bool = True,
     ):
         # --- Validate shapes ---
         if rho.shape != c.shape or rho.shape != a.shape:
@@ -58,6 +66,7 @@ class Acoustic(Domain):
         # --- Angular frequency ---
         self.omega = 2.0 * np.pi * frequency
         self.frequency = frequency
+        self.staggered = staggered
 
         super().__init__(
             shape=rho.shape,
@@ -82,25 +91,39 @@ class Acoustic(Domain):
         c2_complex = c_data**2 / (1.0 - 1j * delta)
         kappa_data = 1.0 / (rho_data * c2_complex)
 
-        V_rho = 1j * self.omega * rho_data      # velocity potential
-        V_kappa = 1j * self.omega * kappa_data   # pressure potential
-
         # =====================================================================
-        # 2. POTENTIALS (no S-scaling needed)
+        # 2. Staggered density (per velocity component)
         # =====================================================================
-        # enclosing_circle() is called separately for velocity and pressure,
-        # so pre-normalisation (S-scaling) is not required.
-        Vt_v = V_rho    # velocity potential
-        Vt_p = V_kappa  # pressure potential
-
-        # =====================================================================
-        # 3. PER-COMPONENT CENTER & SCALE 
-        # =====================================================================
-        # Find enclosing circle for velocity and pressure components separately
+        # When staggered, each velocity component d sees rho averaged between
+        # the collocated point and its neighbour along axis d:
+        #   rho_stag_d = 0.5 * (rho[i] + rho[i+1])
+        # When not staggered, all components use the original rho.
         factory = rho.factory()
 
-        center_v, radius_v = factory(Vt_v.ravel()).enclosing_circle()
-        center_p, radius_p = factory(Vt_p.ravel()).enclosing_circle()
+        if staggered:
+            rho_stag = []
+            for d in range(self.ndim):
+                # Our FFT convention evaluates at +1/2 pixel, so we average with the NEXT neighbor
+                rho_stag.append(0.5 * (rho_data + np.roll(rho_data, -1, axis=d)))
+        else:
+            rho_stag = [rho_data] * self.ndim
+
+        # =====================================================================
+        # 3. Per-component velocity potentials
+        # =====================================================================
+        # Each velocity dimension d has its own potential from staggered density
+        V_rho = [1j * self.omega * rho_stag[d] for d in range(self.ndim)]
+        V_kappa = 1j * self.omega * kappa_data   # pressure potential (unstaggered)
+
+        # =====================================================================
+        # 4. PER-COMPONENT CENTER & SCALE
+        # =====================================================================
+        # Velocity: pool all staggered potentials to find a single enclosing circle
+        all_v_values = np.concatenate([V_rho[d].ravel() for d in range(self.ndim)])
+        center_v, radius_v = factory(all_v_values).enclosing_circle()
+
+        # Pressure: standard enclosing circle
+        center_p, radius_p = factory(V_kappa.ravel()).enclosing_circle()
 
         # Clamp near-zero radius (homogeneous medium)
         radius_v = max(radius_v, abs(center_v) * 1e-6, 1e-30)
@@ -111,19 +134,19 @@ class Acoustic(Domain):
         TT_p = V_max / radius_p
 
         # Center-scaled potentials: V_cs = TT * (Vt - center)
-        V_cs_v = TT_v * (Vt_v - center_v)
-        V_cs_p = TT_p * (Vt_p - center_p)
+        # Each velocity dimension d gets its own V_cs from its staggered density
+        V_cs_v = [TT_v * (V_rho[d] - center_v) for d in range(self.ndim)]
+        V_cs_p = TT_p * (V_kappa - center_p)
 
-        # B_scat = 1 - V_cs  (per component)
+        # B_scat = 1 - V_cs  (per component, per dimension for velocity)
         B_scat_data = np.empty(vector_shape, dtype=np.complex128)
-        B_scat_data[0] = 1.0 - V_cs_v
-        B_scat_data[1] = 1.0 - V_cs_v
-        B_scat_data[2] = 1.0 - V_cs_v
+        for d in range(self.ndim):
+            B_scat_data[d] = 1.0 - V_cs_v[d]
         B_scat_data[3] = 1.0 - V_cs_p
         self.B_scat = factory(B_scat_data)
 
         # =====================================================================
-        # 4. PROPAGATOR COEFFICIENTS
+        # 5. PROPAGATOR COEFFICIENTS
         # =====================================================================
         # Tl = Tr = sqrt(TT),  V0 = center
         tl_v = np.sqrt(TT_v)
@@ -144,8 +167,9 @@ class Acoustic(Domain):
 
         # The overall "scale" for the iteration framework.
         self.scale = complex(-1j * np.sqrt(TT_v * TT_p))
+
         # =====================================================================
-        # 5. K-SPACE COORDINATES
+        # 6. K-SPACE COORDINATES
         # =====================================================================
         kernels = []
         for d in range(self.ndim):
@@ -153,13 +177,37 @@ class Acoustic(Domain):
             kernels.append(new_like(rho, kernel))
         self.kernels = tuple(kernels)
 
+        # =====================================================================
+        # 7. STAGGERED SHIFT OPERATORS (Fourier domain)
+        # =====================================================================
+        # S_d = exp(i * k_d * dx / 2)  — half-pixel shift in Fourier space
+        # When staggered=False these are not used (separate kernel path).
+        if staggered:
+            shifts = []
+            for d in range(self.ndim):
+                S_d = self.stagger_shift_f(d)
+                shifts.append(new_like(rho, S_d))
+            self.shifts = tuple(shifts)
+
+    # =====================================================================
+    #  PROPAGATOR / INVERSE PROPAGATOR
+    # =====================================================================
     def propagator(self, x: Array, /, *, out: Array):
         if not x.is_full:
             copy(x, out=out)
             x = out
         axes = tuple(range(1, self.ndim + 1))
         fft(x, axes=axes, out=out)
-        acoustic_kernel(out, *self.kernels, self.alpha, self.beta, self.s_k, out=out)
+        if self.staggered:
+            staggered_acoustic_kernel(
+                out, *self.kernels, *self.shifts,
+                self.alpha, self.beta, self.s_k, out=out,
+            )
+        else:
+            acoustic_kernel(
+                out, *self.kernels,
+                self.alpha, self.beta, self.s_k, out=out,
+            )
         ifft(out, axes=axes, out=out)
 
     def inverse_propagator(self, x: Array, /, *, out: Array):
@@ -168,7 +216,16 @@ class Acoustic(Domain):
             x = out
         axes = tuple(range(1, self.ndim + 1))
         fft(x, axes=axes, out=out)
-        inverse_acoustic_kernel(out, *self.kernels, self.alpha, self.beta, self.s_k, out=out)
+        if self.staggered:
+            inverse_staggered_acoustic_kernel(
+                out, *self.kernels, *self.shifts,
+                self.alpha, self.beta, self.s_k, out=out,
+            )
+        else:
+            inverse_acoustic_kernel(
+                out, *self.kernels,
+                self.alpha, self.beta, self.s_k, out=out,
+            )
         ifft(out, axes=axes, out=out)
 
     def medium(self, x: Array, /, *, out: Array):
@@ -176,7 +233,7 @@ class Acoustic(Domain):
 
 
 # =========================================================================
-#  KERNEL DISPATCHERS
+#  COLLOCATED KERNEL DISPATCHERS  (staggered=False)
 # =========================================================================
 
 @dispatch
@@ -222,16 +279,77 @@ if _CUPY_AVAILABLE:
 
 
 # =========================================================================
-#  NUMBA KERNELS
+#  STAGGERED KERNEL DISPATCHERS  (staggered=True)
 # =========================================================================
-# Matches MATLAB propagator_kernel_inplace exactly:
+
+@dispatch
+def staggered_acoustic_kernel(
+    x: NumpyArray,
+    k_x: NumpyArray, k_y: NumpyArray, k_z: NumpyArray,
+    s_x: NumpyArray, s_y: NumpyArray, s_z: NumpyArray,
+    alpha: complex, beta: complex, s_k: complex, /, *, out: NumpyArray
+):
+    _numba_staggered_acoustic_kernel(
+        x.d, k_x.d, k_y.d, k_z.d, s_x.d, s_y.d, s_z.d,
+        alpha, beta, s_k, out.d,
+    )
+
+
+if _CUPY_AVAILABLE:
+    @dispatch
+    def staggered_acoustic_kernel(
+        x: CupyArray,
+        k_x: CupyArray, k_y: CupyArray, k_z: CupyArray,
+        s_x: CupyArray, s_y: CupyArray, s_z: CupyArray,
+        alpha: complex, beta: complex, s_k: complex, /, *, out: CupyArray
+    ):
+        _cupy_staggered_acoustic_kernel(
+            x.d[0], x.d[1], x.d[2], x.d[3],
+            k_x.d, k_y.d, k_z.d, s_x.d, s_y.d, s_z.d,
+            alpha, beta, s_k,
+            out.d[0], out.d[1], out.d[2], out.d[3],
+        )
+
+
+@dispatch
+def inverse_staggered_acoustic_kernel(
+    x: NumpyArray,
+    k_x: NumpyArray, k_y: NumpyArray, k_z: NumpyArray,
+    s_x: NumpyArray, s_y: NumpyArray, s_z: NumpyArray,
+    alpha: complex, beta: complex, s_k: complex, /, *, out: NumpyArray
+):
+    _numba_inverse_staggered_acoustic_kernel(
+        x.d, k_x.d, k_y.d, k_z.d, s_x.d, s_y.d, s_z.d,
+        alpha, beta, s_k, out.d,
+    )
+
+
+if _CUPY_AVAILABLE:
+    @dispatch
+    def inverse_staggered_acoustic_kernel(
+        x: CupyArray,
+        k_x: CupyArray, k_y: CupyArray, k_z: CupyArray,
+        s_x: CupyArray, s_y: CupyArray, s_z: CupyArray,
+        alpha: complex, beta: complex, s_k: complex, /, *, out: CupyArray
+    ):
+        _cupy_inverse_staggered_acoustic_kernel(
+            x.d[0], x.d[1], x.d[2], x.d[3],
+            k_x.d, k_y.d, k_z.d, s_x.d, s_y.d, s_z.d,
+            alpha, beta, s_k,
+            out.d[0], out.d[1], out.d[2], out.d[3],
+        )
+
+
+# =========================================================================
+#  COLLOCATED NUMBA KERNELS  (staggered=False)
+# =========================================================================
+# Schur complement form:
+#   K  = s_k * k                    (scaled wavevector)
+#   K2 = Kx**2 + Ky**2 + Kz**2
+#   mu_inv = 1 / (K2 + alpha*beta)  (Schur complement denominator)
 #
-#   K  = s_k · k                    (scaled wavevector)
-#   K² = Kx² + Ky² + Kz²
-#   μ⁻¹ = 1 / (K² + α·β)          (Schur complement denominator)
-#
-#   p_out = μ⁻¹ · (α·p - i·K·v)   (pressure from Schur complement)
-#   v_out = (1/α) · (v - i·K·p_out)(velocity from back-substitution)
+#   p_out = mu_inv * (alpha*p - i*K.v)   (pressure from Schur complement)
+#   v_out = (1/alpha) * (v - i*K*p_out)  (velocity from back-substitution)
 # =========================================================================
 
 @numba.njit
@@ -241,7 +359,7 @@ def _numba_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, s_k, out):
     Ky = s_k * k_y
     Kz = s_k * k_z
 
-    # Divergence and |K|²
+    # Divergence and |K|^2
     K_dot_v = Kx * x[0] + Ky * x[1] + Kz * x[2]
     K2 = Kx * Kx + Ky * Ky + Kz * Kz
 
@@ -273,10 +391,79 @@ def _numba_inverse_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, s_k, out):
 
 
 # =========================================================================
+#  STAGGERED NUMBA KERNELS  (staggered=True)
+# =========================================================================
+# Staggered Schur complement — identical structure to collocated, but the
+# wavenumber components are modified by the half-grid shift operators:
+#
+#   Divergence (p <- v):  k_d * conj(S_d)   (backward shift)
+#   Gradient   (v <- p):  k_d * S_d          (forward shift)
+#
+# |K|^2 is unchanged because |S_d|^2 = 1 for real k_d and real dx.
+# =========================================================================
+
+@numba.njit
+def _numba_staggered_acoustic_kernel(x, k_x, k_y, k_z, s_x, s_y, s_z,
+                                     alpha, beta, s_k, out):
+    # Gradient wavevectors (forward shift, used for v <- p back-substitution)
+    Kx_grad = s_k * k_x * s_x
+    Ky_grad = s_k * k_y * s_y
+    Kz_grad = s_k * k_z * s_z
+
+    # Divergence wavevectors (backward shift, used for p <- v)
+    Kx_div = s_k * k_x * np.conj(s_x)
+    Ky_div = s_k * k_y * np.conj(s_y)
+    Kz_div = s_k * k_z * np.conj(s_z)
+
+    # Divergence: K_dot_v uses backward-shifted wavenumbers
+    K_dot_v = Kx_div * x[0] + Ky_div * x[1] + Kz_div * x[2]
+
+    # |K|^2 is the same as collocated (|S_d|^2 = 1)
+    Kx_bare = s_k * k_x
+    Ky_bare = s_k * k_y
+    Kz_bare = s_k * k_z
+    K2 = Kx_bare * Kx_bare + Ky_bare * Ky_bare + Kz_bare * Kz_bare
+
+    # Schur complement (same denominator as collocated)
+    inv_mu = 1.0 / (K2 + alpha * beta)
+    p_out = inv_mu * (alpha * x[3] - 1j * K_dot_v)
+
+    # Back-substitute velocity using forward-shifted wavenumbers
+    inv_alpha = 1.0 / alpha
+    out[0] = inv_alpha * (x[0] - 1j * Kx_grad * p_out)
+    out[1] = inv_alpha * (x[1] - 1j * Ky_grad * p_out)
+    out[2] = inv_alpha * (x[2] - 1j * Kz_grad * p_out)
+    out[3] = p_out
+
+
+@numba.njit
+def _numba_inverse_staggered_acoustic_kernel(x, k_x, k_y, k_z, s_x, s_y, s_z,
+                                             alpha, beta, s_k, out):
+    """Forward staggered operator (L+1)x for testing/residuals."""
+    # Gradient (forward shift)
+    Kx_grad = s_k * k_x * s_x
+    Ky_grad = s_k * k_y * s_y
+    Kz_grad = s_k * k_z * s_z
+
+    # Divergence (backward shift)
+    Kx_div = s_k * k_x * np.conj(s_x)
+    Ky_div = s_k * k_y * np.conj(s_y)
+    Kz_div = s_k * k_z * np.conj(s_z)
+
+    K_dot_v = Kx_div * x[0] + Ky_div * x[1] + Kz_div * x[2]
+
+    out[0] = alpha * x[0] + 1j * Kx_grad * x[3]
+    out[1] = alpha * x[1] + 1j * Ky_grad * x[3]
+    out[2] = alpha * x[2] + 1j * Kz_grad * x[3]
+    out[3] = 1j * K_dot_v + beta * x[3]
+
+
+# =========================================================================
 #  CUPY KERNELS — only defined when CuPy is available
 # =========================================================================
 
 if _CUPY_AVAILABLE:
+    # --- Collocated CuPy kernels ---
     @cupy.fuse
     def _cupy_acoustic_kernel(
         vx, vy, vz, p, k_x, k_y, k_z, alpha, beta, s_k,
@@ -307,4 +494,54 @@ if _CUPY_AVAILABLE:
         out_vx[:] = alpha * vx + 1j * Kx * p
         out_vy[:] = alpha * vy + 1j * Ky * p
         out_vz[:] = alpha * vz + 1j * Kz * p
+        out_p[:] = 1j * K_dot_v + beta * p
+
+    # --- Staggered CuPy kernels ---
+    @cupy.fuse
+    def _cupy_staggered_acoustic_kernel(
+        vx, vy, vz, p, k_x, k_y, k_z, s_x, s_y, s_z,
+        alpha, beta, s_k,
+        out_vx, out_vy, out_vz, out_p,
+    ):
+        # Gradient (forward shift)
+        Kx_grad = s_k * k_x * s_x
+        Ky_grad = s_k * k_y * s_y
+        Kz_grad = s_k * k_z * s_z
+        # Divergence (backward shift)
+        Kx_div = s_k * k_x * cupy.conj(s_x)
+        Ky_div = s_k * k_y * cupy.conj(s_y)
+        Kz_div = s_k * k_z * cupy.conj(s_z)
+        # Divergence
+        K_dot_v = Kx_div * vx + Ky_div * vy + Kz_div * vz
+        # |K|^2 (unshifted, |S|^2=1)
+        Kx_bare = s_k * k_x
+        Ky_bare = s_k * k_y
+        Kz_bare = s_k * k_z
+        K2 = Kx_bare * Kx_bare + Ky_bare * Ky_bare + Kz_bare * Kz_bare
+        # Schur complement
+        inv_mu = 1.0 / (K2 + alpha * beta)
+        p_out = inv_mu * (alpha * p - 1j * K_dot_v)
+        # Back-substitute with gradient shift
+        inv_alpha = 1.0 / alpha
+        out_vx[:] = inv_alpha * (vx - 1j * Kx_grad * p_out)
+        out_vy[:] = inv_alpha * (vy - 1j * Ky_grad * p_out)
+        out_vz[:] = inv_alpha * (vz - 1j * Kz_grad * p_out)
+        out_p[:] = p_out
+
+    @cupy.fuse
+    def _cupy_inverse_staggered_acoustic_kernel(
+        vx, vy, vz, p, k_x, k_y, k_z, s_x, s_y, s_z,
+        alpha, beta, s_k,
+        out_vx, out_vy, out_vz, out_p,
+    ):
+        Kx_grad = s_k * k_x * s_x
+        Ky_grad = s_k * k_y * s_y
+        Kz_grad = s_k * k_z * s_z
+        Kx_div = s_k * k_x * cupy.conj(s_x)
+        Ky_div = s_k * k_y * cupy.conj(s_y)
+        Kz_div = s_k * k_z * cupy.conj(s_z)
+        K_dot_v = Kx_div * vx + Ky_div * vy + Kz_div * vz
+        out_vx[:] = alpha * vx + 1j * Kx_grad * p
+        out_vy[:] = alpha * vy + 1j * Ky_grad * p
+        out_vz[:] = alpha * vz + 1j * Kz_grad * p
         out_p[:] = 1j * K_dot_v + beta * p

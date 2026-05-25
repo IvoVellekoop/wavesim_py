@@ -16,6 +16,8 @@ from wavesim import simulate_acoustic
 frequency = 1000.0          # Hz
 pixel_size = 0.0148    # meters
 domain_length = 1.48*100    # meters  
+boundary_width=100*10
+threshold=1.0e-8
 
 rho_water = 1000       # kg/m³  (density)
 rho_glass = 4500
@@ -32,9 +34,9 @@ Nx = int(np.ceil(domain_length / pixel_size))
 grid_shape = (Nx,1,1)
 half = Nx // 2  
 
-rho = np.empty(grid_shape, dtype=np.float64)
-c   = np.empty(grid_shape, dtype=np.float64)
-a   = np.empty(grid_shape,  dtype=np.float64)  
+rho = np.empty(grid_shape, dtype=np.float32)
+c   = np.empty(grid_shape, dtype=np.float32)
+a   = np.empty(grid_shape,  dtype=np.float32)  
 
 # First half 
 rho[:half, :, :] = rho_water
@@ -52,7 +54,7 @@ a[half:, :, :] = a_water
 # =====================================================================
 # Point source on the pressure component (index 3 in the
 # 4-component state vector [vx, vy, vz, p]).
-source_data = np.zeros((1, 1, 1, 1), dtype=np.complex128)
+source_data = np.zeros((1, 1, 1, 1), dtype=np.complex64)
 source_data[0, 0, 0, 0] = 1.0  
 
 # Position
@@ -74,16 +76,10 @@ u, iterations, residual_norm = simulate_acoustic(
     pixel_size=pixel_size,
     periodic=(False, True, True), 
     use_gpu=True,
-    alpha=0.75,
-    max_iterations=10000000,
-    boundary_width=100*10,
-    threshold=1.0e-5,
-    crop_boundaries=True,
-    sponge = True,
+    boundary_width=boundary_width,
+    threshold=threshold,
     display = True,
-    display_component = 3,
     display_update_interval = 100,
-    display_show_convergence = True
 )
 elapsed = time() - start
 print(f"  Converged in {iterations} iterations ({elapsed:.2f} s)")

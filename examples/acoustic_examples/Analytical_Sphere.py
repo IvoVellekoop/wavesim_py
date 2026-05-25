@@ -62,7 +62,6 @@ def sph_hankel1_deriv(n, x):
 # =========================================================================
 #  PART 1: NUMERICAL SIMULATION
 # =========================================================================
-print('--- Step 1: Running Numerical Simulation ---')
 
 # -------------------- Simulation options -----------------
 PPW = 24
@@ -72,8 +71,7 @@ if N % 2 == 0:      # Force N to be odd so a pixel sits exactly at (0,0,0)
     N += 1
 frequency = 5000    # Hz
 boundary_width = PPW * 5
-alpha_solver = 0.75
-threshold = 1e-7
+threshold = 1e-8
 
 # -------------------- Domain & Medium --------------------
 Nx, Ny, Nz = N, N, N
@@ -112,6 +110,7 @@ source_position = (3,
 sources = [(source_data, source_position)]
 
 # -------------------- Build & Run -------------------------
+print(' Running Simulation ')
 start = time()
 u, iterations, residual_norm = simulate_acoustic(
     rho=rho,
@@ -123,16 +122,9 @@ u, iterations, residual_norm = simulate_acoustic(
     boundary_width= boundary_width,
     periodic=(False, False, False),
     use_gpu=True,
-    alpha=alpha_solver,
-    max_iterations=100000,
     threshold=threshold,
-    crop_boundaries=True,
-    sponge = True,
-    staggered = True,
     display = True,
-    display_component = 3,
     display_update_interval = 20,
-    display_show_convergance = True
 )
 elapsed = time() - start
 print(f'Numerical Simulation finished in {elapsed:.2f} s  '
@@ -174,7 +166,7 @@ mask_out = ~mask_in
 p_anal = np.zeros_like(X_grid, dtype=np.complex128)
 p_scat = np.zeros_like(X_grid, dtype=np.complex128)
 p_int  = np.zeros_like(X_grid, dtype=np.complex128)
-N_max = 50
+N_max = 150
 
 ka  = k_out * R_sphere_m
 kpa = k_in  * R_sphere_m

@@ -15,6 +15,7 @@ from wavesim.engine import (
     CupyArray,
     as_complex,
     new_like,
+    empty_like,
     multiply,
     fft,
     copy,
@@ -138,12 +139,18 @@ class Acoustic(Domain):
         V_cs_v = [TT_v * (V_rho[d] - center_v) for d in range(self.ndim)]
         V_cs_p = TT_p * (V_kappa - center_p)
 
-        # B_scat = 1 - V_cs  (per component, per dimension for velocity)
-        B_scat_data = np.empty(vector_shape, dtype=np.complex128)
-        for d in range(self.ndim):
-            B_scat_data[d] = 1.0 - V_cs_v[d]
-        B_scat_data[3] = 1.0 - V_cs_p
-        self.B_scat = factory(B_scat_data)
+        # Allocate pressure scattering potential using factory
+        self.B_p = factory((1.0 - V_cs_p).astype(rho_data.dtype))
+
+        # Allocate imaginary components of velocity scattering potential (real arrays)
+        real_dtype = rho_data.real.dtype
+        if staggered:
+            self.B_v_imag = []
+            for d in range(self.ndim):
+                self.B_v_imag.append(factory((-V_cs_v[d].imag).astype(real_dtype)))
+        else:
+            b_v = factory((-V_cs_v[0].imag).astype(real_dtype))
+            self.B_v_imag = [b_v] * self.ndim
 
         # =====================================================================
         # 5. PROPAGATOR COEFFICIENTS
@@ -189,6 +196,19 @@ class Acoustic(Domain):
                 shifts.append(new_like(rho, S_d))
             self.shifts = tuple(shifts)
 
+        # --- Memory test ---
+        mem_p = self.B_p.d.nbytes
+        mem_v = sum(b.d.nbytes for b in self.B_v_imag)
+        if not staggered:
+            mem_v = self.B_v_imag[0].d.nbytes
+
+        current_mb = (mem_p + mem_v) / 1024**2
+        old_mb = (4 * self.B_p.d.size * 16) / 1024**2
+        
+        print(f"Old Scattering Memory: {old_mb:.2f} MB")
+        print(f"New Scattering Memory: {current_mb:.2f} MB")
+        print(f"Memory Saved: {old_mb - current_mb:.2f} MB")
+
     # =====================================================================
     #  PROPAGATOR / INVERSE PROPAGATOR
     # =====================================================================
@@ -229,7 +249,12 @@ class Acoustic(Domain):
         ifft(out, axes=axes, out=out)
 
     def medium(self, x: Array, /, *, out: Array):
-        multiply(x, self.B_scat, out=out)
+        if not x.is_full:
+            copy(x, out=out)
+            x = out
+        acoustic_medium_kernel(
+            x, self.B_v_imag[0], self.B_v_imag[1], self.B_v_imag[2], self.B_p, out=out
+        )
 
 
 # =========================================================================
@@ -545,3 +570,42 @@ if _CUPY_AVAILABLE:
         out_vy[:] = alpha * vy + 1j * Ky_grad * p
         out_vz[:] = alpha * vz + 1j * Kz_grad * p
         out_p[:] = 1j * K_dot_v + beta * p
+
+
+# =========================================================================
+#  MEDIUM KERNELS
+# =========================================================================
+
+@dispatch
+def acoustic_medium_kernel(
+    x: NumpyArray, b_vx: NumpyArray, b_vy: NumpyArray, b_vz: NumpyArray, b_p: NumpyArray, /, *, out: NumpyArray
+):
+    _numba_medium_kernel(x.d, b_vx.d, b_vy.d, b_vz.d, b_p.d, out.d)
+
+
+if _CUPY_AVAILABLE:
+    @dispatch
+    def acoustic_medium_kernel(
+        x: CupyArray, b_vx: CupyArray, b_vy: CupyArray, b_vz: CupyArray, b_p: CupyArray, /, *, out: CupyArray
+    ):
+        _cupy_medium_kernel(
+            x.d[0], x.d[1], x.d[2], x.d[3], b_vx.d, b_vy.d, b_vz.d, b_p.d,
+            out.d[0], out.d[1], out.d[2], out.d[3]
+        )
+
+
+@numba.njit
+def _numba_medium_kernel(x, b_vx, b_vy, b_vz, b_p, out):
+    out[0] = x[0] * (1.0 + 1j * b_vx)
+    out[1] = x[1] * (1.0 + 1j * b_vy)
+    out[2] = x[2] * (1.0 + 1j * b_vz)
+    out[3] = x[3] * b_p
+
+
+if _CUPY_AVAILABLE:
+    @cupy.fuse
+    def _cupy_medium_kernel(vx, vy, vz, p, b_vx, b_vy, b_vz, b_p, out_vx, out_vy, out_vz, out_p):
+        out_vx[:] = vx * (1.0 + 1j * b_vx)
+        out_vy[:] = vy * (1.0 + 1j * b_vy)
+        out_vz[:] = vz * (1.0 + 1j * b_vz)
+        out_p[:]  = p * b_p

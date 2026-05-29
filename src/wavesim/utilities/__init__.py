@@ -31,5 +31,6 @@ from .utilities import (
     relative_error,
     plot_fields,
     relative_error_check,
-    analytical_solution
+    analytical_solution,
+    get_staggered_coordinates
 )

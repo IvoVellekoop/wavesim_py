@@ -8,6 +8,7 @@ import matplotlib.pyplot as plt
 from time import time
 
 from wavesim import simulate_acoustic
+from wavesim.utilities import get_staggered_coordinates
  
 # =====================================================================
 # 1. SIMULATION PARAMETERS
@@ -15,7 +16,7 @@ from wavesim import simulate_acoustic
 
 frequency = 1000.0          # Hz
 pixel_size = 0.0148    # meters
-domain_length = 1.48*200    # meters  
+domain_length = 1.48*10    # meters  
 boundary_width=100*10
 threshold=1.0e-8
 
@@ -44,8 +45,8 @@ c[:half, :, :]   = c_water
 a[:half, :, :] = a_water
 
 # Second half 
-rho[half:, :, :] = rho_glass
-c[half:, :, :]   = c_glass
+rho[half:, :, :] = rho_water
+c[half:, :, :]   = c_water
 a[half:, :, :] = a_water
 
 
@@ -94,15 +95,24 @@ p_field = u[3, :]
 # Velocity components
 vx_field = u[0, :]
 
-# Spatial coordinate axis
+# Spatial coordinate axis for pressure
 x = np.arange(p_field.shape[0]) * pixel_size
+
+# Spatial coordinate axis for staggered velocity
+# We use the utility function to accurately get the physical x-coordinates (dim=0)
+x_staggered = get_staggered_coordinates(p_field.shape, pixel_size, dim=0).flatten()
 
 # Calculate Acoustic Impedance (Z = rho * c)
 # rho and c were defined with shape (Nx, 1, 1), so squeeze to 1D
 impedance = rho.squeeze() * c.squeeze()
 
-# Calculate numerical field impedance Z = |p| / |v|
-Z_field = np.abs(p_field) / (np.abs(vx_field) )
+# Interpolate the staggered velocity back to pixel centers to align with pressure
+vx_centered = np.zeros_like(vx_field)
+vx_centered[1:] = 0.5 * (vx_field[:-1] + vx_field[1:])
+vx_centered[0] = vx_field[0]
+
+# Calculate numerical field impedance Z = |p| / |v| using the aligned velocity
+Z_field = np.abs(p_field) / np.abs(vx_centered)
 
 # --- Plot pressure ---
 plt.figure(figsize=(10, 4))
@@ -116,7 +126,7 @@ plt.tight_layout()
 
 # --- Plot velocity ---
 plt.figure(figsize=(10, 4))
-plt.plot(x, np.real(vx_field), 'r-', linewidth=1.2, label='real(vx)')
+plt.plot(x_staggered, np.real(vx_field), 'r-', linewidth=1.2, label='real(vx)')
 plt.ylabel('Velocity (m/s)')
 plt.xlabel('Distance (m)')
 plt.title('1D Acoustic Simulation — Velocity')

@@ -33,11 +33,24 @@ class Acoustic(Domain):
     The state vector is x = (vx, vy, vz, p).
 
     Args:
+        rho: Array representing the mass density of the medium.
+        c: Array representing the speed of sound in the medium.
+        a: Array representing the acoustic absorption coefficient.
+        frequency: The temporal frequency of the wave equation.
+        pixel_size: The physical size of a single grid cell (pixel/voxel).
+        periodic: A tuple of booleans indicating whether the domain is periodic
+            along each dimension. Default is (True, True, True).
+        V_max: Maximum allowed scattering potential magnitude, used for scaling.
+            Default is 0.95.
         staggered: If True (default), velocity fields are evaluated on a
-            staggered grid shifted by half a pixel relative to the pressure
-            grid.  This preserves the skew-Hermitian structure of the
-            differential operators and generally gives better convergence.
-            If False, the original collocated grid is used.
+            staggered grid shifted by +1/2 pixel relative to the pressure
+            grid. Specifically, the velocity component v_d is shifted forward
+            by +1/2 pixel along dimension d. This preserves the skew-Hermitian
+            structure of the differential operators and generally gives better
+            convergence. If False, the original collocated grid is used.
+            Use `wavesim.utilities.get_staggered_coordinates(shape, pixel_size, dim)`
+            to retrieve the correct physical coordinates for plotting or 
+            interpolating velocity components.
     """
 
     def __init__(

@@ -74,6 +74,8 @@ def simulate_acoustic(
             returned field. Default is True.
         callback: Optional[Callable], called after each iteration. If provided,
             overrides the built-in display callback.
+        sponge: bool, if True, applies a physical absorption sponge layer to the
+            boundaries. Default is True.
         display: bool, if True, show a live matplotlib display of the field and
             convergence during the simulation. Ignored if callback is provided.
             Default is False.

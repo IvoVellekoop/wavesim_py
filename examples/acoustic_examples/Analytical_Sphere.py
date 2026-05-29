@@ -64,14 +64,14 @@ def sph_hankel1_deriv(n, x):
 # =========================================================================
 
 # -------------------- Simulation options -----------------
-PPW = 24
+PPW = 10
 pixel_size = 0.2/PPW
 N = int(2.1/pixel_size)
 if N % 2 == 0:      # Force N to be odd so a pixel sits exactly at (0,0,0)
     N += 1
 frequency = 5000    # Hz
 boundary_width = PPW * 5
-threshold = 1e-8
+threshold = 1e-6
 
 # -------------------- Domain & Medium --------------------
 Nx, Ny, Nz = N, N, N

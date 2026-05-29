@@ -15,7 +15,7 @@ from wavesim import simulate_acoustic
 
 frequency = 1000.0          # Hz
 pixel_size = 0.0148    # meters
-domain_length = 1.48*100    # meters  
+domain_length = 1.48*200    # meters  
 boundary_width=100*10
 threshold=1.0e-8
 
@@ -44,8 +44,8 @@ c[:half, :, :]   = c_water
 a[:half, :, :] = a_water
 
 # Second half 
-rho[half:, :, :] = rho_water
-c[half:, :, :]   = c_water
+rho[half:, :, :] = rho_glass
+c[half:, :, :]   = c_glass
 a[half:, :, :] = a_water
 
 
@@ -78,7 +78,7 @@ u, iterations, residual_norm = simulate_acoustic(
     use_gpu=True,
     boundary_width=boundary_width,
     threshold=threshold,
-    display = True,
+    display = False,
     display_update_interval = 100,
 )
 elapsed = time() - start

@@ -1,4 +1,5 @@
 import cupy as cp
+import cupyx.scipy.fft as cufft
 from cupy import cuda
 from typing import Sequence
 import numpy as np
@@ -110,6 +111,7 @@ _cupy_lerp = cp.ElementwiseKernel(
     no_return=True,
 )
 
+
 @dispatch
 def divide(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
     cp.divide(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
@@ -216,7 +218,7 @@ def fft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
             f"Output array {x.shape, x.dtype} must have the same shape"
             f" and dtype as the input array {out.shape, out.dtype}, and both dtypes must be complex."
         )
-    out.d = cp.fft.fftn(x.d, axes=axes)
+    out.d = cufft.fftn(x.d, axes=axes, overwrite_x=(x is out))
 
 
 @dispatch
@@ -224,7 +226,15 @@ def ifft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
     """Perform an inverse FFT along the specified axis"""
     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
         raise ValueError("Output array must have the same shape and dtype as the input array")
-    out.d = cp.fft.ifftn(x.d, axes=axes)
+    out.d = cufft.ifftn(x.d, axes=axes, overwrite_x=(x is out))
+
+
+@dispatch
+def ifft_normalization(x: CupyArray, norm: str, /, *, axes: tuple[int, ...], out: CupyArray):
+    """Perform an inverse FFT along the specified axis"""
+    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
+        raise ValueError("Output array must have the same shape and dtype as the input array")
+    out.d = cufft.ifftn(x.d, axes=axes, norm=norm, overwrite_x=(x is out))
 
 
 def _get_value(x: CupyArray | scalar, dtype) -> np.ndarray | scalar:

@@ -12,7 +12,6 @@ from wavesim.engine import (
     scale,
     block_shape,
     block_enumerate,
-    ConstantArray,
     BlockArray,
     as_complex,
     edges,
@@ -27,7 +26,6 @@ from wavesim.engine import (
 )
 from wavesim.utilities import laplace_kernel_1d
 from wavesim.wrapcorrecteddomain import DomainController
-
 
 # array has methods:
 # get: return data as np array
@@ -61,7 +59,7 @@ class Helmholtz(Domain):
         )
         # todo: more efficient to scale permittivity once, now it is scaled with k02 first and then with self.scale
         scale(self.k02, permittivity, out=permittivity)
-        self.shift, v_scat_norm = _center(permittivity)
+        shifts, v_scat_norm = _center(permittivity)
         self.domains = np.zeros(block_shape(permittivity), dtype=object)
         periodic = np.asarray(self.periodic)
         single_block = np.asarray(self.domains.shape) == 1  # dimensions along which there is only one subdomain
@@ -73,7 +71,7 @@ class Helmholtz(Domain):
             self.domains[idx] = _HelmholtzDomainV(
                 block,
                 pixel_size,
-                self.shift.blocks[idx],
+                shifts[idx],
                 v_scat_norm,
                 periodic,
                 single_block,
@@ -104,7 +102,7 @@ class _HelmholtzDomainV:
         self,
         permittivity: Array,
         pixel_size: float,
-        shift: Array,
+        shift: complex,
         v_scat_norm: float,
         periodic: NDArray[bool],
         single_block: np.ndarray,
@@ -153,15 +151,16 @@ class _HelmholtzDomainV:
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm)  # scale factor to reduce ||V|| to 0.95
 
         # scale and shift the kernels and V, and compute B_scat
-        self.shift = shift  # this is the optimal shift needed to reduce ||V||  (also known as k0²)
-        scale(self.scale, self.shift, offset=1.0, out=self.shift)  # shift -> scale * shift + 1
+        # this is the optimal shift needed to reduce ||V||  (also known as k0²)
+        # shift -> scale * shift + 1
+        self.shift = complex(shift * self.scale + 1.0)
         scale(-self.scale, permittivity, offset=self.shift, out=permittivity)
         self.B_scat = permittivity
 
         # Scale the kernel components. The sum of these components equals -scale·(kx²+ky²+kz²)+shift
         # where shift = scale·k0² + 1.0
         for d, k in enumerate(self.kernels):
-            scale(self.scale, k, offset=self.shift.value if d == 0 else 0.0, out=k)
+            scale(self.scale, k, offset=self.shift if d == 0 else 0.0, out=k)
 
         # scale V_wrap and pre-compute the transpose
         self.v_wrap = np.empty((ndim, 2), dtype=object)
@@ -216,7 +215,7 @@ class _HelmholtzDomainV:
         axes = tuple(range(x.ndim))
         fft(x, axes=axes, out=out)
         _helmholtz_kernel(out, *self.kernels, out=out)
-        ifft(out, axes=axes, out=out) 
+        ifft(out, axes=axes, out=out)
         yield False  # done
 
     def inverse_propagator(self, x: Array, out: Array):
@@ -366,25 +365,24 @@ _cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
 )
 
 
-def _center(x: Array) -> tuple[BlockArray, float]:
+def _center(x: Array) -> tuple[np.ndarray, float]:
     """Computes the shift to minimize the norm of x
 
     Returns an Array that represents the shift, and the norm of the shifted
-    potential. When ``x`` is an ordinary Array, the returned shift array is just a ConstantArray.
-    When ``x`` is a block Array, the returned shift array is a block Array with the same structure as ``x``,
-    holding a ConstantArray that represents the shift for each block.
-    For block arrays, computes a shift for each block independently.
+    potential. When ``x`` is an ordinary Array, the returned shift array is just a float.
+    When ``x`` is a block Array, the returned shift array is a numpy array with the same structure as ``x``,
+    holding a (possibly different) shift for each block.
     """
     if x.gather().imag.min() < 0:  # todo: change to something more efficient
         raise ValueError("Permittivity cannot contain gain")
 
     r_max = 0.0
-    shifted_blocks = np.empty(block_shape(x), dtype=object)
+    shifts = np.zeros(block_shape(x), dtype=complex)
     for idx, block in block_enumerate(x):
         c, r = block.enclosing_circle()
-        shifted_blocks[idx] = ConstantArray(c, dtype=block.dtype, shape=block.shape)
+        shifts[idx] = c
         r_max = max(r_max, r)
-    return BlockArray(shifted_blocks), r_max
+    return shifts, r_max
 
 
 def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:

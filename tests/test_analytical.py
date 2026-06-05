@@ -4,6 +4,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 from wavesim.engine import Array, scale, norm_squared, copy, add, SparseArray
+from wavesim.engine.numpyarray import NumpyArray
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import add_absorbing_boundaries, all_close, analytical_solution, relative_error
 from wavesim.utilities.create_source import point_source
@@ -34,7 +35,7 @@ def test_no_propagation():
         boundary_width=0,
     )
     # manually disable the propagator
-    L1 = domain.domains[0, 0, 0].shift.value
+    L1 = domain.domains[0, 0, 0].shift
 
     def propagator_replacement(data: Array, *, out: Array):
         """Applies the operator (L+1)^-1 x, with L only containing shift."""
@@ -50,7 +51,7 @@ def test_no_propagation():
     # When running the algorithm, we are now solving the system (2 π n / λ)² x = y
 
     # first check if all operators are correct
-    B = domain.shift.blocks[0, 0, 0].value - k2 * domain.scale
+    B = domain.domains[0, 0, 0].shift - k2 * domain.scale
     alpha = 0.75
     assert all_close(domain_operator(domain, "inverse_propagator")(x), xg * L1)
     assert all_close(domain_operator(domain, "propagator")(x), xg / L1)
@@ -126,7 +127,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     )
 
     # construct a source term
-    source = SparseArray.point(at=np.array(shape) // 2, shape=shape)
+    source = SparseArray.point(at=np.array(shape) // 2, shape=shape, backend=NumpyArray)
 
     # Reset the field u to zero
     x = domain.allocate(0)

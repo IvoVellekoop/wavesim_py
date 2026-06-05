@@ -27,7 +27,6 @@ from wavesim.engine import (
     convolve,
     deconvolve,
     clone,
-    ConstantArray,
     matmul,
     CupyArray,
 )
@@ -39,7 +38,7 @@ def vector_generator(
     backend,
     for_output=False,
     shape: tuple[int, ...] = (3, 4, 5),
-) -> tuple[Array, ...]:
+) -> tuple[Array | float, ...]:
     """Helper function to generate different types vectors for testing the basic operations.
 
     Returns:
@@ -57,8 +56,8 @@ def vector_generator(
     if for_output:  # don't return the sparse array since it cannot be used for output operations
         return a1, a2  # , a3
 
-    s1 = SparseArray.point(value=1.0, at=(0,) * len(shape), shape=shape)
-    c1 = ConstantArray(2.0, shape=shape)
+    s1 = SparseArray.point(value=1.0, at=(0,) * len(shape), shape=shape, backend=backend)
+    c1 = 2.0
     return a1, a2, s1, c1
 
 
@@ -337,8 +336,6 @@ def test_matmul(input):
             o_shape[d] = 7
             az = empty_like(az_template, shape=o_shape)
             m = np.random.uniform(size=(7, x.shape[d]))
-            if isinstance(ax, ConstantArray):
-                m = 1.0
             matrix = new_like(ax, m)
             matmul(matrix, ax, axis=d, out=az)
             if d == 0:

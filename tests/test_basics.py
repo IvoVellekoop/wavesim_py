@@ -150,7 +150,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
                 -(k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size**2
             )  # -∇² [negative of laplace kernel]
             correct_result = (
-                domain.scale * laplace_kernel + domain.shift.blocks[0, 0, 0].value
+                domain.scale * laplace_kernel + domain.domains[0, 0, 0].shift
             ) * plane_wave  # L+1 =  scale·(-∇²) + 1.
             # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
             # the Fourier-space kernel
@@ -168,7 +168,7 @@ def test_basic_wrapping():
     shape = (10, 1, 1)
     n_domains = (2, 1, 1)
     n_boundary = 2
-    source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape)
+    source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape, backend=NumpyArray)
     permittivity = BlockArray(1.0, shape=shape, n_domains=n_domains, factories=NumpyArray)
     domain = Helmholtz(
         permittivity=permittivity,
@@ -253,7 +253,7 @@ def test_wrapped_propagator():
     domain_multi = construct_domain(
         clone(permittivity), n_domains=(3, 1, 1), periodic=(True, True, True), boundary_width=boundary_width
     )
-    y = SparseArray.point(at=(0, 0, 0), shape=shape, dtype=np.float32)
+    y = SparseArray.point(at=(0, 0, 0), shape=shape, backend=NumpyArray)
 
     x = [None, None]
     for i, domain in enumerate([domain_single, domain_multi]):

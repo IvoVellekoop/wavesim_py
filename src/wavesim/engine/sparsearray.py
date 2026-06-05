@@ -2,7 +2,6 @@ from typing import Sequence
 import numpy as np
 
 from .array import Array, copy, scalar, scale, Factory
-from .constantarray import ConstantArray
 from .dispatcher import dispatch
 from .index_utils import shape_like
 from .numpyarray import NumpyArray
@@ -34,12 +33,14 @@ class SparseArray(Array):
         self.positions = np.asarray(at).reshape(-1, len(shape))
         if len(self.data) != len(self.positions):
             raise ValueError("The number of arrays and positions must match")
-        if self.positions.dtype.kind != "i":
-            raise TypeError("Positions must be integers")
-        if len(self.data) > 0:
-            dtype = self.data[0].dtype
-        elif dtype is None:
-            raise ValueError("dtype must be specified when no arrays are provided")
+        if len(self.data) == 0:
+            if dtype is None:
+                raise ValueError("dtype must be specified when no arrays are provided")
+            self.positions = np.zeros((0, len(shape)), dtype=int)
+        else:
+            dtype = self.data[0].dtype if dtype is None else dtype
+            if self.positions.dtype.kind != "i":
+                raise TypeError("Positions must be integers")
 
         # all arrays must have the same number of dimensions and data type
         # they should also fit within the specified shape
@@ -60,7 +61,7 @@ class SparseArray(Array):
         copy(self, out=result)
         return result.gather()
 
-    def _slice(self, start: np.array, stop: np.array) -> Array:
+    def _slice(self, start: np.ndarray, stop: np.ndarray) -> Array:
         data = []
         at = []
         for a, pos in zip(self.data, self.positions):
@@ -72,9 +73,7 @@ class SparseArray(Array):
                 at.append(tuple(np.maximum(pos - start, 0)))
 
         shape = stop - start
-        if len(data) == 0:
-            return ConstantArray(0.0, shape=shape)
-        return SparseArray(data, at=at, shape=shape)
+        return SparseArray(data, at=at, shape=shape, dtype=self.dtype)
 
     def transpose(
         self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
@@ -114,9 +113,9 @@ class SparseArray(Array):
         raise NotImplementedError("SparseArray does not support cloning")
 
     @staticmethod
-    def point(*, value: scalar = 1.0, at: shape_like, shape: shape_like, dtype=None):
+    def point(*, value: scalar = 1.0, at: shape_like, shape: shape_like, backend):
         """Creates a sparse array containing a single point."""
-        return SparseArray(ConstantArray(value, shape=(1,) * len(shape), dtype=dtype), at=at, shape=shape)
+        return SparseArray(backend(value, shape=(1,) * len(shape)), at=at, shape=shape)
 
 
 @dispatch

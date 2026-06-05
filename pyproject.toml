@@ -44,3 +44,7 @@ docs = [
     "sphinx-markdown-builder>=0.6.6",
     "sphinx-gallery>=0.15.0"
 ]
+
+# prevent 'egg-info' folder from being created in the src folder
+[egg_info]
+egg_base = "build"

@@ -64,6 +64,16 @@ class CupyArray(Array):
     def gather(self):
         return self.d.get()
 
+    def copy_from(self, source):
+        if isinstance(source, CupyArray):
+            cp.copyto(self.d, source.d)
+        elif np.isscalar(source):
+            self.d.fill(source)
+        elif isinstance(source, cp.ndarray):
+            cp.copyto(self.d, source)
+        else:
+            raise ValueError(f"Cannot copy from source of type {type(source)}")
+
     @property
     def is_full(self):
         return True
@@ -188,26 +198,6 @@ def inner_product(a: CupyArray, b: CupyArray, /) -> complex:
 def norm_squared(a: CupyArray, /) -> complex:
     retval = cp.vdot(a.d, a.d)
     return retval.real  # remove small imaginary part if present
-
-
-@dispatch
-def copy(value: np.ndarray | cp.ndarray, /, *, out: CupyArray):
-    """Copies data from a numpy array into this Array."""
-    with out.d.device:
-        out.d = None  # should release memory
-        out.d = cp.array(value, dtype=out.dtype)
-
-
-@dispatch
-def copy(value: CupyArray, /, *, out: CupyArray):
-    """Copies data from a numpy array into this Array."""
-    cp.copyto(out.d, value.d)
-
-
-@dispatch
-def copy(value: scalar, /, *, out: CupyArray):
-    """Sets all elements in the array to the specified scalar value."""
-    out.d.fill(value)
 
 
 @dispatch

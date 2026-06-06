@@ -143,8 +143,21 @@ class BlockArray(Array):
         """
         total = NumpyArray(None, shape=self.shape, dtype=self.dtype)
         for out, block in blocked((total, self)):
-            copy(block, out=out)
+            out.copy_from(block.gather())
         return total.gather()
+
+    def copy_from(self, source):
+        """Copies data from another Array, numpy array or scalar into this BlockArray."""
+        if isinstance(source, np.ndarray):
+            source = NumpyArray(source, copy=False)
+
+        for value_, out_ in blocked((source, self)):
+            out_.copy_from(value_)
+
+    def copy_to(self, out: Array):
+        """Copies data from this BlockArray into another Array."""
+        for block, out_ in blocked((self, out)):
+            out_.copy_from(block)
 
     def __iter__(self) -> Iterable[Array]:
         return self.blocks.flat
@@ -334,28 +347,6 @@ def norm_squared(a: BlockArray, /) -> complex:
         norm2 += norm_squared(a_)
 
     return norm2
-
-
-@dispatch
-def copy(value: Array, /, *, out: BlockArray):
-    """Copies data from another array into this BlockArray."""
-    for value_, out_ in blocked((value, out)):
-        copy(value_, out=out_)
-
-
-@dispatch
-def copy(value: np.ndarray, /, *, out: BlockArray):
-    """Copies data from a numpy array into this Array."""
-    value = NumpyArray(value)
-    for value_, out_ in blocked((value, out)):
-        copy(value_, out=out_)
-
-
-@dispatch
-def copy(value: scalar, /, *, out: BlockArray):
-    """Copies data from a numpy array into this Array."""
-    for (out_,) in blocked((out,)):
-        copy(value, out=out_)
 
 
 @dispatch

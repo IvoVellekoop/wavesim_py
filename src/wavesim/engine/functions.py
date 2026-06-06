@@ -2,11 +2,11 @@ from typing import Sequence, SupportsIndex
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import Array, multiply, divide, copy, empty_like, zeros_like, fft, ifft, new_like
+from .array import Array, multiply, divide, empty_like, zeros_like, fft, ifft, new_like
 from .index_utils import ax_
 from .blockarray import BlockArray, block_shape, block_iter
 
-boundary_spec = SupportsIndex, Sequence[tuple[SupportsIndex | SupportsIndex]]
+boundary_spec = SupportsIndex | Sequence[tuple[SupportsIndex, SupportsIndex]]
 
 
 def reshape_axis(array: np.ndarray, *, ndim: int, axis: int):
@@ -32,7 +32,7 @@ def convolve(x: Array, kernel: Array, *, out: Array):
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
     if not x.is_full:
-        copy(x, out=out)
+        x.copy_to(out)
         x = out
     axes = tuple(range(x.ndim))
     fft(x, axes=axes, out=out)
@@ -44,7 +44,7 @@ def deconvolve(x: Array, kernel: Array, *, out: Array):
     if kernel is out:
         raise ValueError("The output array must be different from the kernel")
     if not x.is_full:
-        copy(x, out=out)
+        x.copy_to(out)
         x = out
     axes = tuple(range(x.ndim))
     fft(x, axes=axes, out=out)
@@ -60,7 +60,9 @@ def combine(x: BlockArray) -> Array:
     template = x
     while isinstance(template, BlockArray):
         template = x.blocks.flat[0]
-    return new_like(template, x.gather())
+    retval = empty_like(template, shape=x.shape)
+    x.copy_to(retval)
+    return retval
 
 
 def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool = False) -> Array:
@@ -114,9 +116,9 @@ def _pad_1d(blocks: NDArray[Array], width: int, axis: int, left: bool, mode: str
         else:
             p = empty_like(block, shape=shape)
             if left:
-                copy(block[ax_(axis)[0]], out=p)
+                p.copy_from(block[ax_(axis)[0]])
             else:
-                copy(block[ax_(axis)[-1]], out=p)
+                p.copy_from(block[ax_(axis)[-1]])
         padding[block_index] = p
     return padding
 

@@ -16,7 +16,6 @@ from wavesim.engine import (
     as_complex,
     edges,
     matmul,
-    copy,
     multiply,
     subtract,
     add,
@@ -188,7 +187,7 @@ class _HelmholtzDomainV:
             if x_ is not None:
                 matmul(v_wrap_, x_, axis=idx[-2], out=out_)
                 if t_out_ is not None:
-                    copy(out_, out=t_out_)
+                    t_out_.copy_from(out_)
 
         # apply the scattering operator
         multiply(x, self.B_scat, out=out)
@@ -209,7 +208,7 @@ class _HelmholtzDomainV:
     def propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x."""
         if not x.is_full:
-            copy(x, out=out)
+            x.copy_to(out)
             x = out
 
         axes = tuple(range(x.ndim))
@@ -225,7 +224,7 @@ class _HelmholtzDomainV:
         and can be used to evaluate the residue of the solution.
         """
         if not x.is_full:
-            copy(x, out=out)
+            x.copy_to(out)
             x = out
 
         axes = tuple(range(x.ndim))

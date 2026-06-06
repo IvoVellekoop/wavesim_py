@@ -41,7 +41,7 @@ factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
 permittivity = factory(permittivity)
 
 # Create a point source at the center of the domain
-source = SparseArray.point(at=np.asarray(permittivity.shape) // 2, shape=permittivity.shape, dtype=np.complex64)
+source = SparseArray.point(at=np.asarray(permittivity.shape) // 2, shape=permittivity.shape, backend=factory)
 source = factory(source)
 
 n_domains = None  # number of domains in each direction

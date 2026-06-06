@@ -16,7 +16,6 @@ from wavesim.engine import (
     ax_,
     mix,
     multiply,
-    copy,
     add,
     subtract,
     lerp,
@@ -38,7 +37,7 @@ def vector_generator(
     backend,
     for_output=False,
     shape: tuple[int, ...] = (3, 4, 5),
-) -> tuple[Array | float, ...]:
+) -> tuple[Array, ...]:
     """Helper function to generate different types vectors for testing the basic operations.
 
     Returns:
@@ -57,8 +56,7 @@ def vector_generator(
         return a1, a2  # , a3
 
     s1 = SparseArray.point(value=1.0, at=(0,) * len(shape), shape=shape, backend=backend)
-    c1 = 2.0
-    return a1, a2, s1, c1
+    return a1, a2, s1
 
 
 def unpack(input: Iterable[Array]):
@@ -117,7 +115,7 @@ def test_clone(output):
     assert all_close(x, ax)
     cax = clone(ax)
     # modify cax
-    copy(-1.0, out=cax)
+    cax.copy_from(-1.0)
     assert not all_close(x, cax, plot=False)
     assert all_close(x, ax)
 
@@ -141,7 +139,7 @@ def test_set_with_array(output, case):
         # in this case, the copy should convert from float32 to complex64
         new_data = new_like(original, y)
 
-    copy(new_data, out=original)
+    original.copy_from(new_data)
     odata = original.gather()
     assert all_close(odata, new_data)
     assert original.dtype == original_dtype == odata.dtype
@@ -244,7 +242,7 @@ def test_like(engine):
 def test_mutable(output):
     """Tests if the array is mutable"""
     ax = output[0]
-    copy(-1.0, out=ax[0, 0, 0])
+    ax[0, 0, 0].copy_from(-1.0)
     assert all_close(ax.gather()[0, 0, 0], -1)
 
 

@@ -116,7 +116,7 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
     x_orig = domain.allocate(random_vector(n_size))
     x = empty_like(x_orig)
     ulptol = 3 * np.sqrt(np.log2(x.size))  # tolerance for fft
-    copy(x_orig, out=x)
+    x.copy_from(x_orig)
     domain.propagator(x, out=x)
     domain.inverse_propagator(x, out=x)
     assert all_close(x, x_orig, ulptol=ulptol)

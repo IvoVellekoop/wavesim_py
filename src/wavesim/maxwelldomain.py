@@ -12,7 +12,6 @@ from wavesim.engine import (
     new_like,
     multiply,
     fft,
-    copy,
     ifft,
     ifft_normalization,
 )
@@ -84,7 +83,7 @@ class Maxwell(Domain):
         """
         """Applies the operator (L+1)^-1 x."""
         if not x.is_full:
-            copy(x, out=out)
+            x.copy_to(out)
             x = out
 
         axes = tuple(range(1, self.ndim + 1))
@@ -94,7 +93,7 @@ class Maxwell(Domain):
 
     def inverse_propagator(self, x: Array, /, *, out: Array):
         if not x.is_full:
-            copy(x, out=out)
+            x.copy_to(out)
             x = out
 
         axes = tuple(range(1, self.ndim + 1))

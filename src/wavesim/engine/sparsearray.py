@@ -1,7 +1,7 @@
 from typing import Sequence
 import numpy as np
 
-from .array import Array, copy, scalar, scale, Factory
+from .array import Array, scalar, scale, Factory
 from .dispatcher import dispatch
 from .index_utils import shape_like
 from .numpyarray import NumpyArray
@@ -58,7 +58,9 @@ class SparseArray(Array):
 
     def gather(self) -> np.ndarray:
         result = NumpyArray(None, shape=self.shape, dtype=self.dtype)
-        copy(self, out=result)
+        result.copy_from(0.0)  # first set the output to zero, then add the sparse parts
+        for a_, out_ in blocked(self, result):
+            out_.copy_from(a_.gather())
         return result.gather()
 
     def _slice(self, start: np.ndarray, stop: np.ndarray) -> Array:
@@ -109,6 +111,15 @@ class SparseArray(Array):
     def is_full(self):
         return False
 
+    def copy_from(self, source):
+        raise NotImplementedError("SparseArray does not support copying from another array")
+
+    def copy_to(self, out: Array):
+        """Copies the sparse array to a full array."""
+        out.copy_from(0.0)  # first set the output to zero, then add the sparse parts
+        for a_, out_ in blocked(self, out):
+            out_.copy_from(a_)
+
     def factory(self) -> Factory:
         raise NotImplementedError("SparseArray does not support cloning")
 
@@ -130,7 +141,7 @@ def mix(
     elif not isinstance(a, SparseArray):
         scale(alpha, a, out=out)
     else:
-        copy(0.0, out=out)
+        out.copy_from(0.0)
 
     # then add the sparse parts
     if isinstance(a, SparseArray):
@@ -147,7 +158,7 @@ def multiply(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /
     if out is a or out is b:
         raise NotImplementedError("The output array must be different from the input arrays")
 
-    copy(0.0, out=out)
+    out.copy_from(0.0)
     if isinstance(a, SparseArray):
         for a_, b_, out_ in blocked(a, b, out):
             multiply(a_, b_, out=out_)
@@ -160,11 +171,11 @@ def multiply(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /
 def add(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /, *, out: Array):
     """Computes out = a+b"""
     if not isinstance(b, SparseArray):
-        copy(b, out=out)
+        out.copy_from(b)
     elif not isinstance(a, SparseArray):
-        copy(a, out=out)
+        out.copy_from(a)
     else:
-        copy(0.0, out=out)
+        out.copy_from(0.0)
 
     # then add the sparse parts
     if isinstance(a, SparseArray):
@@ -201,14 +212,6 @@ def norm_squared(a: SparseArray | Array, /) -> complex:
         inner += inner_product(a_, a_)
 
     return inner.real if a is b else inner  # remove small imaginary part if present
-
-
-@dispatch
-def copy(value: SparseArray, /, *, out: Array):
-    """Copies data from a SparseArray into another Array."""
-    copy(0.0, out=out)
-    for value_, out_ in blocked(value, out):
-        copy(value_, out=out_)
 
 
 def blocked(*args):

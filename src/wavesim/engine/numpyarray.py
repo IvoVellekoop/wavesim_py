@@ -52,6 +52,16 @@ class NumpyArray(Array):
     def gather(self):
         return self.d
 
+    def copy_from(self, source):
+        if isinstance(source, NumpyArray):
+            np.copyto(self.d, source.d)
+        elif np.isscalar(source):
+            self.d.fill(source)
+        elif isinstance(source, np.ndarray):
+            np.copyto(self.d, source)
+        else:
+            raise ValueError(f"Cannot copy from source of type {type(source)}")
+
     @property
     def is_full(self):
         return True
@@ -148,18 +158,6 @@ def inner_product(a: NumpyArray, b: NumpyArray, /) -> complex:
 def norm_squared(a: NumpyArray, /) -> complex:
     retval = np.vdot(a.d, a.d)
     return retval.real  # remove small imaginary part if present
-
-
-@dispatch
-def copy(value: np.ndarray, /, *, out: NumpyArray):
-    """Copies data from a numpy array into this Array."""
-    out.d[:] = value
-
-
-@dispatch
-def copy(value: scalar, /, *, out: NumpyArray):
-    """Sets all elements in the array to the specified scalar value."""
-    out.d.fill(value)
 
 
 @dispatch

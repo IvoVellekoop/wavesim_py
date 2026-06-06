@@ -16,17 +16,6 @@ array_like = np.ndarray | scalar
 class Array(ABC):
     """Array interface, common for all backends
 
-    A backend should register the following functions using the @dispatch decorator:
-    - mix(alpha: scalar, a: Array, beta: scalar, b: Array, out: Array)
-    - multiply(a: Array, b: Array, out: Array)
-    - divide(a: Array, b: Array, out: Array)
-    - matmul(matrix: Array, a: Array, axis: int, out: Array)
-    - inner_product(a: Array, b: Array) -> complex
-    - norm_squared(a: Array) -> complex
-    - lerp(a: Array, b: Array, weight: scalar, out: Array)
-    - copy(value: array_like, a: Array)
-    - copy(value: scalar, a: Array)
-
     Where one or more of the Array classes is replaced by the specific backend class.
     """
 
@@ -77,7 +66,7 @@ class Array(ABC):
         The value can be a scalar, a numpy array, or another Array object, or anything else that the backend supports.
         """
         s = self[slices]
-        copy(value, out=s)
+        s.copy_from(value)
 
     @property
     def ndim(self):
@@ -102,7 +91,17 @@ class Array(ABC):
         ...
 
     @abstractmethod
-    def gather(self):
+    def copy_from(self, source):
+        """Copy the data from another source
+
+        It is up to the implementation to decide if the type and format of the source are acceptable, and to perform any necessary conversions.
+        Args:
+            source: the data to copy from. This may be a scalar, a numpy array, or another Array object, or anything else that the backend supports.
+        """
+        ...
+
+    @abstractmethod
+    def gather(self) -> np.ndarray:
         """Return the data as a numpy array"""
         ...
 
@@ -241,63 +240,6 @@ class Factory:
         return f
 
 
-# region scalar implementations (should be the first in the list)
-@dispatch
-def mix(alpha: scalar, a: scalar, beta: scalar, b: scalar, /, *, out: Array):
-    """Computes out = α·a + β·b"""
-    copy(alpha * a + beta * b, out=out)
-
-
-@dispatch
-def multiply(a: scalar, b: scalar, /, *, out: Array):
-    """Computes out = a*b"""
-    copy(a * b, out=out)
-
-
-@dispatch
-def divide(a: scalar, b: scalar, /, *, out: Array):
-    """Computes out = a/b"""
-    copy(a / b, out=out)
-
-
-@dispatch
-def add(a: scalar, b: scalar, /, *, out: Array):
-    """Computes out = a+b"""
-    copy(a + b, out=out)
-
-
-@dispatch
-def subtract(a: scalar, b: scalar, /, *, out: Array):
-    """Computes out = a-b"""
-    copy(a - b, out=out)
-
-
-@dispatch
-def inner_product(a: scalar, b: scalar, /) -> complex:
-    return np.conj(a) * b
-
-
-@dispatch
-def norm_squared(a: scalar, /) -> complex:
-    return np.conj(a) * a
-
-
-@dispatch
-def lerp(
-    a: scalar,
-    b: scalar,
-    weight: scalar,
-    /,
-    *,
-    out: Array,
-):
-    """Computes out = (1-weight)·a + weight·b = a + weight · (b-a)"""
-    copy(a + weight * (b - a), out=out)
-
-
-# endregion
-
-
 # region Functions that have a default implementation in terms of other functions
 @dispatch
 def lerp(a: Array | scalar, b: Array | scalar, weight: scalar, /, *, out: Array):
@@ -336,35 +278,7 @@ def scale(alpha: scalar, a: Array | scalar, /, *, offset: Array | scalar = 0.0, 
     mix(alpha, a, 1.0, offset, out=out)
 
 
-@dispatch
-def copy(value: Array, /, *, out: Array):
-    """Copies data from one array to the other
-
-    This default implementation uses numpy arrays an intermediate,
-    and relies on the copy(a: np.ndarray, out: SomeArrayType) to be defined for each array type."""
-    np.broadcast_shapes(value.shape, out.shape)
-    copy(value.gather(), out=out)
-
-
-@dispatch
-def copy(value: int, /, *, out: Array):
-    """Implementation for setting a value to an integer.
-
-    This typically happens when setting an array to 0 or 1 (instead of 0.0 or 1.0)
-    """
-    copy(float(value), out=out)
-
-
-# endregion
-
-
 # region Functions that should be implemented by the backend
-
-
-@dispatch
-def copy(value: np.ndarray | scalar, /, *, out: Array):
-    """Stores a numpy array or scalar in the array"""
-    raise NotImplementedError(f"copy not implemented for {type(value)}->{type(out)}")
 
 
 @dispatch
@@ -480,7 +394,7 @@ def as_complex(x: Array) -> Array:
     else:
         raise ValueError(f"Cannot convert array of dtype {x.dtype} to complex")
     retval = empty_like(x, dtype=dtype)
-    copy(x, out=retval)
+    retval.copy_from(x)
     return retval
 
 
@@ -489,14 +403,14 @@ def as_type(x: Array, dtype: np.dtype) -> Array:
     if x.dtype == dtype:
         return x
     retval = empty_like(x, dtype=dtype)
-    copy(x, out=retval)
+    retval.copy_from(x)
     return retval
 
 
 def clone(x: Array) -> Array:
     """Clone the array"""
     out = empty_like(x)
-    copy(x, out=out)
+    out.copy_from(x)
     return out
 
 

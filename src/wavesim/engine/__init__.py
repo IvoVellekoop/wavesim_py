@@ -11,7 +11,6 @@ from .array import (
     scale,
     inner_product,
     norm_squared,
-    copy,
     matmul,
     fft,
     ifft,

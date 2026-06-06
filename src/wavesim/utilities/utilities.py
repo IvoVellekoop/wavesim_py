@@ -8,7 +8,9 @@ from wavesim.engine.functions import boundary_spec, edges, pad
 from wavesim.engine.numpyarray import NumpyArray
 
 
-def normalize(x: np.ndarray, min_val: float = None, max_val: float = None, a: float = 0, b: float = 1) -> float:
+def normalize(
+    x: np.ndarray, min_val: float | None = None, max_val: float | None = None, a: float = 0, b: float = 1
+) -> np.ndarray:
     """Normalize x to the range [a, b]
 
     :param x: Input array
@@ -22,7 +24,7 @@ def normalize(x: np.ndarray, min_val: float = None, max_val: float = None, a: fl
         min_val = x.min()
     if max_val is None:
         max_val = x.max()
-    normalized_x = (x - min_val) / (max_val - min_val) * (b - a) + a
+    normalized_x = (x - min_val) / (max_val - min_val) * (b - a) + a  # type: ignore
     return normalized_x
 
 
@@ -58,23 +60,24 @@ def add_absorbing_boundaries(
                 "The number of boundary widths must match the number of dimensions of the permittivity array"
             )
         if boundary_widths.shape == (ndim,):
-            boundary_widths = np.repeat(boundary_widths[...,None], 2, axis=1)
+            boundary_widths = np.repeat(boundary_widths[..., None], 2, axis=1)
     if periodic is not None:
         boundary_widths[np.asarray(periodic), :] = 0  # set periodic boundaries to zero width
 
     # pad the permittivity array (repeating the values at the edges)
     # then add a linear-ramp absorption profile to each of the boundaries
+    factory = permittivity.factory()
     permittivity = pad(permittivity, boundary_widths, mode="edge", block_array=False)
     boundaries = edges(permittivity, boundary_widths)
 
     for (d, side), edge in np.ndenumerate(boundaries):
         # linear ramp absorption profile
         # this interpolates between the original permittivity and 1.0j * strength
-        width = boundary_widths[d, side]
+        width = int(boundary_widths[d, side])
         if width == 0:
             continue
         profile = (np.arange(1, width + 1) - 0.21) / (width + 0.66)  # this gives 1 - weight
-        profile = new_like(permittivity, profile if side == 1 else np.flip(profile))
+        profile = factory(profile if side == 1 else np.flip(profile))
         profile = profile.transpose(0, to=d, ndim=ndim)  # align array along d axis, broadcast along other axes
         lerp(edge, 1.0j * strength, profile, out=edge)
 
@@ -145,14 +148,17 @@ def _ulp(a: np.ndarray) -> float:
         return 0.0
 
 
-def plot_difference(a: np.ndarray, b: np.ndarray, tolerance: float):
+def plot_difference(a: np.ndarray, b: np.ndarray, tolerance: float | np.ndarray):
     """Plot the difference between two arrays and the tolerance"""
     section = list(s // 2 for s in a.shape)
     if len(section) > 0:
         section[0] = slice(None)
     a = a[*section]
     b = b[*section]
-    tolerance = tolerance[*section]
+    if isinstance(tolerance, np.ndarray):
+        tolerance = tolerance[*section]
+    else:
+        tolerance = np.full_like(a, tolerance)
 
     plt.subplot(2, 1, 1)
     plt.plot(a.real, label="a.real")
@@ -275,7 +281,7 @@ def plot_fields(u, u_ref, re=None, normalize_u=True):
         plt.subplot(211)
         plt.plot(u_ref.real, label="Reference")
         plt.plot(u.real, label="Computed")
-        plt.plot((u_ref.real - u.real)*10, label="Difference x 10")
+        plt.plot((u_ref.real - u.real) * 10, label="Difference x 10")
         plt.legend()
         plt.title(f"Real part (RE = {relative_error(u.real, u_ref.real):.2e})")
         plt.grid()
@@ -283,7 +289,7 @@ def plot_fields(u, u_ref, re=None, normalize_u=True):
         plt.subplot(212)
         plt.plot(u_ref.imag, label="Reference")
         plt.plot(u.imag, label="Computed")
-        plt.plot((u_ref.imag - u.imag)*10, label="Difference x 10")
+        plt.plot((u_ref.imag - u.imag) * 10, label="Difference x 10")
         plt.legend()
         plt.title(f"Imaginary part (RE = {relative_error(u.imag, u_ref.imag):.2e})")
         plt.grid()
@@ -348,7 +354,7 @@ def relative_error_check(e, e_true, threshold=1.0e-3, plot=True):
         return True
 
 
-def analytical_solution(x: Sequence[float], wavelength: float):
+def analytical_solution(x: np.ndarray, wavelength: float):
     """Compute analytic solution for 1D propagation in a homogeneous medium with refractive index 1
 
     The source is a sinc function centered at x=0

@@ -4,7 +4,7 @@ from typing import Sequence, Iterable, Generator
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import scalar, Array, dispatch, add, Factory
+from .array import Backend, scalar, Array, dispatch, add
 from .index_utils import shape_like, ax_
 from .numpyarray import NumpyArray
 
@@ -28,7 +28,7 @@ class BlockArray(Array):
         dtype=None,
         n_domains: shape_like | None = None,
         boundaries: Sequence[Sequence[int]] | None = None,
-        factories: NDArray[object] | Sequence[Factory] | Factory | None = None,
+        backend: Backend,
         copy: bool = False,  # noqa shadows name copy
     ):
         """Construct a new BlockArray (a partitioned array).
@@ -59,7 +59,7 @@ class BlockArray(Array):
                 each dimension. Ignored for pre-split data or when ``n_domains`` is specified.
             shape: The shape of the new array. Only used when x is a scalar or None, ignored otherwise.
             dtype: The dtype of the new array. If None, the dtype of the input data is used.
-            factories: The factories to use for the new array. If None, the factories of the input array are used.
+            backend: The backend to use for the blocks of the array. May be None of pre-splitted data is provided.
             copy: If True, the data is copied into the new array. If False, the data is stored directly.
         """
         blocks = None
@@ -72,11 +72,9 @@ class BlockArray(Array):
         elif isinstance(x, Array):
             # existing array (case 4)
             shape = x.shape
-            factories = x.factory() if factories is None else factories
             dtype = x.dtype if dtype is None else dtype
         elif isinstance(x, np.ndarray) and x.dtype == object:
             # pre-split data (case 5)
-            factories = block_map(x, lambda b: b.factory()) if factories is None else factories
             boundaries, shape, dtype = BlockArray._verify_pre_split_data(x)
             n_domains = None
             blocks = x
@@ -88,8 +86,6 @@ class BlockArray(Array):
 
         # at this point, shape, dtype, and factories should be defined, as well as boundaries and/or n_domains
         # x is an Array, a scalar, or None
-        if factories is None:
-            raise ValueError("Factories must be specified")
         if shape is None:
             raise ValueError("Shape must be specified")
         if dtype is None:
@@ -119,22 +115,18 @@ class BlockArray(Array):
                 if (s > 0 and any(b[i + 1] <= b[i] for i in range(len(b) - 1))) or (s == 0 and len(b) > 2):
                     raise ValueError(f"Invalid block boundaries {boundaries} for shape {shape}")
 
-        # process the factory input (if present). Turn into one long repeating sequence of factories
-        factories = np.ravel(np.asarray(factories, dtype=object))
-
         # Partition the data into blocks according to the boundaries.
         if blocks is None:
             blocks = np.empty([len(b) - 1 for b in boundaries_ex], dtype=object)
-            for idx, factory in zip(np.ndindex(blocks.shape), cycle(factories)):
+            for idx in np.ndindex(blocks.shape):
                 start = np.array([b[i] for b, i in zip(boundaries_ex, idx)])
                 stop = np.array([b[i + 1] for b, i in zip(boundaries_ex, idx)])
                 value = x.slice(start, stop) if isinstance(x, Array) else x
-                blocks[idx] = factory(value, copy=copy, dtype=dtype, shape=stop - start)
+                blocks[idx] = backend.allocate(value, copy=copy, dtype=dtype, shape=stop - start)
 
         self.boundaries = boundaries
         self.blocks = blocks
-        self.factories = factories
-        super().__init__(shape=shape, dtype=dtype, factories=factories, boundaries=self.boundaries)
+        super().__init__(shape=shape, dtype=dtype, boundaries=self.boundaries)
 
     def gather(self) -> np.ndarray:
         """Combine the subarrays into a single array
@@ -347,7 +339,7 @@ def matmul(matrix: Array, x: BlockArray, /, *, axis: int, out: BlockArray):
         matmul(matrix, x_, axis=axis, out=out_)
 
 
-def blocked(args: tuple[Array, ...]) -> Generator[tuple[Array | scalar, ...], None, None]:
+def blocked(args: tuple[Array | scalar, ...]) -> Generator[tuple[Array | scalar, ...], None, None]:
     """An iterator for block-wise iteration over a set of BlockArrays.
 
     The blocks are defined such that they are all within one subblock for all arrays,

@@ -4,7 +4,7 @@ import numpy as np
 
 shape_like = Sequence[int]
 slice_entry = slice | SupportsIndex
-indexing_type = "ax_", slice_entry | Iterable[slice_entry]
+indexing_type = slice_entry | Iterable[slice_entry]
 
 
 class ax_:  # noqa. A special class name is ok for this special class
@@ -56,7 +56,7 @@ def roi_start(slices: tuple[slice, ...]) -> tuple[int, ...]:
     return tuple(s.start for s in slices)
 
 
-def slices_to_pos(slices: indexing_type, shape: shape_like) -> tuple[np.array, np.array]:
+def slices_to_pos(slices: indexing_type, shape: shape_like) -> tuple[np.ndarray, np.ndarray]:
     """Convert a tuple of slices to start and end position
 
     This function processes integer indices, slices with positive, negative and None entries, and ax_ objects.

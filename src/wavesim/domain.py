@@ -3,7 +3,7 @@ from typing import Iterable
 
 import numpy as np
 
-from wavesim.engine.array import Array, Factory, array_like
+from wavesim.engine.array import Array, Backend, array_like
 from wavesim.engine.index_utils import shape_like
 
 
@@ -22,13 +22,13 @@ class Domain(metaclass=ABCMeta):
         *,
         pixel_size: float,
         shape: shape_like,
-        allocator: Factory,
+        backend: Backend,
         periodic: Iterable[bool],
         wavelength: float,
     ):
         self.pixel_size = float(pixel_size)
         self.shape = tuple(shape)
-        self.allocator = allocator
+        self.backend = backend
         self.periodic = tuple(periodic)
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
@@ -39,7 +39,7 @@ class Domain(metaclass=ABCMeta):
         return len(self.shape)
 
     def allocate(self, data: array_like | None = None, **kwargs) -> Array:
-        return self.allocator.__call__(data, copy=True, **kwargs)
+        return self.backend.allocate(data, **kwargs)
 
     @abstractmethod
     def medium(self, x: Array, /, *, out: Array):

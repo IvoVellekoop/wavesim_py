@@ -46,7 +46,7 @@ source = factory(source)
 
 n_domains = None  # number of domains in each direction
 if n_domains is not None:
-    permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
+    permittivity = BlockArray(permittivity, n_domains=n_domains, backends=factory)
 else:
     n_domains = (1, 1, 1)  # Only used for the file name
 

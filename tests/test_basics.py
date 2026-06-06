@@ -3,15 +3,11 @@ import pytest
 
 from wavesim.engine import (
     NumpyArray,
-    copy,
-    empty_like,
     fft,
-    as_complex,
     SparseArray,
     BlockArray,
     add,
     subtract,
-    clone,
 )
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import all_close, diff_kernel_1d, laplace_kernel_1d
@@ -169,7 +165,7 @@ def test_basic_wrapping():
     n_domains = (2, 1, 1)
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape, backend=NumpyArray)
-    permittivity = BlockArray(1.0, shape=shape, n_domains=n_domains, factories=NumpyArray)
+    permittivity = BlockArray(1.0, shape=shape, n_domains=n_domains, backends=NumpyArray)
     domain = Helmholtz(
         permittivity=permittivity,
         pixel_size=0.25,
@@ -270,7 +266,7 @@ def test_wrapped_propagator():
         subtract(L1, B, out=L1)  # (L+V) y
         x[i] = L1.gather() / domain.scale
 
-    boundaries = np.asarray(domain_multi.allocator.arguments["boundaries"][0])
+    boundaries = np.asarray(domain_multi.backend.arguments["boundaries"][0])
     # plt.plot(x[0].real.squeeze(), label="single")
     # plt.plot(x[1].real.squeeze(), label="multi")
     # plt.plot(x[0].imag.squeeze(), label="single (imag)")

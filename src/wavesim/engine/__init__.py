@@ -1,7 +1,7 @@
 from .array import (
     Array,
     scalar,
-    Factory,
+    Backend,
     add,
     subtract,
     mix,
@@ -13,13 +13,7 @@ from .array import (
     fft,
     ifft,
     ifft_normalization,
-    new_like,
-    empty_like,
-    zeros_like,
-    as_complex,
-    as_type,
     dispatch,
-    clone,
 )
 from .functions import convolve, deconvolve, pad, combine, edges, block_edges
 from .blockarray import BlockArray, block_map, block_shape, block_iter, block_enumerate

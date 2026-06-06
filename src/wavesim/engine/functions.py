@@ -1,10 +1,11 @@
+from turtle import back
 from typing import Sequence, SupportsIndex
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import Array, multiply, divide, empty_like, zeros_like, fft, ifft, new_like
-from .index_utils import ax_
-from .blockarray import BlockArray, block_shape, block_iter
+from wavesim.engine.array import Array, Backend, multiply, divide, fft, ifft
+from wavesim.engine.index_utils import ax_
+from wavesim.engine.blockarray import BlockArray, block_shape, block_iter
 
 boundary_spec = SupportsIndex | Sequence[tuple[SupportsIndex, SupportsIndex]]
 
@@ -52,20 +53,29 @@ def deconvolve(x: Array, kernel: Array, *, out: Array):
     ifft(out, axes=axes, out=out)
 
 
-def combine(x: BlockArray) -> Array:
+def combine(x: BlockArray, backend: Backend | None = None) -> Array:
     """Concatenates a BlockArray into a single array
 
     The returned array has the same dtype and Array class as the first block in the original BlockArray.
+
+    Args:
+        x: The BlockArray to combine. The blocks must be compatible for concatenation.
+        backend: The backend to use for allocating the combined array. If None, the backend of the first block is used.
     """
-    template = x
-    while isinstance(template, BlockArray):
-        template = x.blocks.flat[0]
-    retval = empty_like(template, shape=x.shape)
+    if backend is not None:
+        template = x
+        while isinstance(template, BlockArray):
+            template = x.blocks.flat[0]
+        backend = template.backend
+
+    retval = backend.allocate(shape=x.shape, complex=x.is_complex)
     x.copy_to(retval)
     return retval
 
 
-def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool = False) -> Array:
+def pad(
+    x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool = False, backend: Backend | None = None
+) -> Array:
     """Pad the array with the specified widths along each dimension
 
     Args:
@@ -81,6 +91,7 @@ def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool =
     Returns:
         A new Array with the padded data
     """
+    backend = backend or x.backend
     if len(widths) != x.ndim:
         raise ValueError("Number of widths must match the number of dimensions of the data array")
 
@@ -89,10 +100,10 @@ def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool =
     for d, w in enumerate(widths):
         original_blocks = blocks
         if w[0] > 0:
-            padding = _pad_1d(original_blocks, width=w[0], axis=d, left=True, mode=mode)
+            padding = _pad_1d(original_blocks, width=w[0], axis=d, left=True, mode=mode, backend=backend)
             blocks = np.append(padding, blocks, axis=d)
         if w[1] > 0:
-            padding = _pad_1d(original_blocks, width=w[1], axis=d, left=False, mode=mode)
+            padding = _pad_1d(original_blocks, width=w[1], axis=d, left=False, mode=mode, backend=backend)
             blocks = np.append(blocks, padding, axis=d)
 
     if blocks.size == 1:
@@ -106,7 +117,7 @@ def pad(x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool =
         return combine(padded)
 
 
-def _pad_1d(blocks: NDArray[Array], width: int, axis: int, left: bool, mode: str) -> NDArray[Array]:
+def _pad_1d(blocks: NDArray[Array], width: int, axis: int, left: bool, mode: str, backend: Backend) -> NDArray[Array]:
     padding = np.empty_like(blocks)
     for block_index, block in np.ndenumerate(blocks):
         shape = list(block.shape)

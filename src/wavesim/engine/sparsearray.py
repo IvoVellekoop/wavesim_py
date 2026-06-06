@@ -1,7 +1,7 @@
 from typing import Sequence
 import numpy as np
 
-from .array import Array, scalar, scale, Factory
+from .array import Array, scalar, scale, Backend
 from .dispatcher import dispatch
 from .index_utils import shape_like
 from .numpyarray import NumpyArray
@@ -130,7 +130,7 @@ class SparseArray(Array):
         for a_, out_ in blocked(self, out):
             out_.copy_from(a_)
 
-    def factory(self) -> Factory:
+    def factory(self) -> Backend:
         raise NotImplementedError("SparseArray does not support cloning")
 
     @staticmethod

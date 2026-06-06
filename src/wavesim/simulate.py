@@ -13,7 +13,7 @@ def simulate(
     sources: Sequence[tuple[np.ndarray, Sequence[int]]],
     wavelength: float,
     pixel_size: float,
-    boundary_width: float = 1.,
+    boundary_width: float = 1.0,
     periodic: tuple[bool, bool, bool] = (False, False, False),
     use_gpu: bool = True,
     n_domains: tuple[int, int, int] = None,
@@ -25,13 +25,13 @@ def simulate(
     callback: Optional[Callable] = None,
     **kwargs,
 ):
-    """Simulate the Helmholtz equation or time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials in 3D 
+    """Simulate the Helmholtz equation or time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials in 3D
     with a given permittivity grid and source(s). This is an advanced version of the simulate function for defining custom sources.
     Args:
         permittivity: np.ndarray, the permittivity grid. Must be a 3D array of complex numbers.
         sources: list of sources. Each source is a tuple of (array of complex numbers containing source values, position).
             array of complex numbers: the source data. Must be a 3D array of complex numbers, and smaller than or equal to permittivity.shape.
-            position: a tuple of 3 or 4 integers, the position of the source in pixels. 
+            position: a tuple of 3 or 4 integers, the position of the source in pixels.
                 3 integers for solving the Helmholtz equation (scalar).
                 4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector).
         wavelength: float, wavelength in micrometer (μm).
@@ -72,9 +72,11 @@ def simulate(
     shape = permittivity.shape
 
     # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
-    if any(len(s[1])==4 for s in sources):  # sources[i][0] is the source data and sources[i][1] is the source position
+    if any(
+        len(s[1]) == 4 for s in sources
+    ):  # sources[i][0] is the source data and sources[i][1] is the source position
         vectorial = True  # Solve time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials
-        # Add polarization dimension to the following variables 
+        # Add polarization dimension to the following variables
         roi = (slice(None),) + roi
         top_left = [0] + top_left
         shape = (3,) + shape
@@ -85,18 +87,13 @@ def simulate(
     source = SparseArray(data, at=positions, shape=shape)
 
     if n_domains is not None:
-        permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
+        permittivity = BlockArray(permittivity, n_domains=n_domains, backends=factory)
 
     if vectorial:
         domain = Maxwell
     else:
         domain = Helmholtz
-    domain = domain(
-        permittivity=permittivity, 
-        pixel_size=pixel_size, 
-        wavelength=wavelength, 
-        periodic=periodic
-    )
+    domain = domain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
 
     u, iterations, residual_norm = preconditioned_richardson(
         domain,

@@ -7,9 +7,7 @@ from wavesim.engine import (
     NumpyArray,
     Array,
     CupyArray,
-    as_complex,
     scale,
-    new_like,
     multiply,
     fft,
     ifft,
@@ -49,7 +47,7 @@ class Maxwell(Domain):
             shape=permittivity.shape,
             pixel_size=pixel_size,
             wavelength=wavelength,
-            allocator=allocator,
+            backend=allocator,
             periodic=periodic,
         )
 

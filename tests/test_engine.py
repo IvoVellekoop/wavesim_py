@@ -20,12 +20,8 @@ from wavesim.engine import (
     subtract,
     lerp,
     Array,
-    new_like,
-    empty_like,
-    zeros_like,
     convolve,
     deconvolve,
-    clone,
     matmul,
     CupyArray,
 )
@@ -149,7 +145,7 @@ def test_set_with_array(output, case):
 def block_engine(data, shape: shape_like = None, **kwargs):
     shape = data.shape if shape is None else shape
     return BlockArray(
-        data, boundaries=[(s // 2,) for s in shape], copy=True, shape=shape, factories=NumpyArray, **kwargs
+        data, boundaries=[(s // 2,) for s in shape], copy=True, shape=shape, backends=NumpyArray, **kwargs
     )
 
 

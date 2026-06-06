@@ -4,7 +4,6 @@ import numpy as np
 
 from wavesim.engine import (
     Array,
-    empty_like,
     block_enumerate,
     edges,
     BlockArray,
@@ -73,7 +72,7 @@ class DomainController:
     def _apply_all_domains(self, coroutine_name, x: Array, out: BlockArray):
         # handle data that is not split yet (or sparse)
         if self.domains.size > 1 and not isinstance(x, BlockArray):
-            x = BlockArray(x, boundaries=self.block_boundaries, factories=out.factories)
+            x = BlockArray(x, boundaries=self.block_boundaries, backends=out.factories)
 
         # start the coroutines for each domain
         coroutines = np.empty_like(self.domains)

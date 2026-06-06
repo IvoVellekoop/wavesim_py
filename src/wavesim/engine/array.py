@@ -198,55 +198,26 @@ class Array(ABC):
         shape = tuple(self.shape[a] if a is not None else 1 for a in full_from)
         return tuple(from_axes), tuple(new_axes), shape
 
-    def factory(self) -> "Factory":
-        """Returns a factory object that can be used to create new arrays with properties equal to the current array."""
-        return Factory(self)
 
+class Backend(ABC):
+    """Backend for computations.
+    Available backends:
+    - numpy: single and double precision.
+    - cupy: single and double precision. Each Backend is associated with a specific GPU device.
+    """
 
-class Factory:
-    def __init__(self, template):
-        self.constructor = template.__class__
-        self.arguments = template._kwargs.copy()
-        self.arguments["shape"] = template.shape
-        self.arguments["dtype"] = template.dtype
+    @abstractmethod
+    def allocate(self, data: array_like | None = None, complex: bool = False, **kwargs) -> Array:
+        """Allocate a new data array and initialize it with 'data'
 
-    def __call__(self, data: array_like | None = None, **kwargs):
-        """Return an empty array with the same shape, position, and data type as this array, unless overridden."""
-        # use defaults for missing arguments
-        arguments = {**self.arguments, **kwargs}
-        return self.constructor(data, **arguments)
-
-    def to_complex(self):
-        """Return a factory object that creates complex arrays"""
-        f = object_copy(self)
-        f.arguments = object_copy(f.arguments)
-        dtype = self.arguments["dtype"]
-        if dtype == np.complex64 or dtype == np.complex128:
-            return self
-        if dtype == np.float32:
-            dtype = np.complex64
-        elif dtype == np.float64:
-            dtype = np.complex128
-        else:
-            raise ValueError(f"Cannot convert array of dtype {dtype} to complex")
-        f.arguments["dtype"] = dtype
-        return f
-
-    def to_real(self):
-        """Return a factory object that creates real arrays"""
-        f = object_copy(self)
-        f.arguments = object_copy(f.arguments)
-        dtype = self.arguments["dtype"]
-        if dtype == np.float32 or dtype == np.float64:
-            return self
-        if dtype == np.complex64:
-            dtype = np.float32
-        elif dtype == np.complex128:
-            dtype = np.float64
-        else:
-            raise ValueError(f"Cannot convert array of dtype {dtype} to real")
-        f.arguments["dtype"] = dtype
-        return f
+        Args:
+            data: data to initialize the array with.
+                This may be a scalar, a numpy array, or another Array object, or anything else that the backend supports.
+                When 'None' is passed, the array is not initialized.
+            complex: whether to create a complex array.
+            kwargs: optional parameters to change in the new array, such as shape (todo: or labels)
+        """
+        ...
 
 
 # region Functions that have a default implementation in terms of other functions
@@ -344,73 +315,6 @@ def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):  # noqa unused argu
 def ifft_normalization(x: Array, norm: str, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments
     """Perform an in-place inverse FFT along the specified axis"""
     raise NotImplementedError(f"ifft_normalization not implemented for {type(x)}->{type(out)}")
-
-
-# endregion
-
-
-# region Factory functions
-def new_like(x: Array, data, *, copy: bool = True, **kwargs) -> Array:  # noqa shadows name copy
-    """Create a new array with the same parameters as the input, and initialize it with 'data'
-
-    Args:
-        x: Array to copy the parameters from
-        data: data to initialize the array with
-        copy: when True, always copies the input data to a newly allocated array. When False, just wraps the data
-        kwargs: optional parameters to change in the new array, such as shape or pos
-    """
-    return x.factory().__call__(data, copy=copy, **kwargs)
-
-
-def empty_like(x: Array, **kwargs) -> Array:
-    """Create an empty (non-initialized) array with the same parameters as the input.
-
-    Args:
-        x: Array to copy the parameters from
-        kwargs: optional parameters to change in the new array, such as shape or pos
-    """
-    return new_like(x, None, **kwargs)
-
-
-def zeros_like(x: Array, **kwargs) -> Array:
-    """Create a zero-filled array with the same shape and dtype as the input.
-
-    Args:
-        x: Array to copy the parameters from
-        kwargs: optional parameters to change in the new array, such as shape or pos
-    """
-    return new_like(x, 0, **kwargs)
-
-
-def as_complex(x: Array) -> Array:
-    """Converts the array to a complex array, by adding a zero imaginary part"""
-    if x.dtype.kind == "c":
-        return x
-    if x.dtype == np.float32:
-        dtype = np.complex64
-    elif x.dtype == np.float64:
-        dtype = np.complex128
-    else:
-        raise ValueError(f"Cannot convert array of dtype {x.dtype} to complex")
-    retval = empty_like(x, dtype=dtype)
-    retval.copy_from(x)
-    return retval
-
-
-def as_type(x: Array, dtype: np.dtype) -> Array:
-    """Converts the array to the specified datatype"""
-    if x.dtype == dtype:
-        return x
-    retval = empty_like(x, dtype=dtype)
-    retval.copy_from(x)
-    return retval
-
-
-def clone(x: Array) -> Array:
-    """Clone the array"""
-    out = empty_like(x)
-    out.copy_from(x)
-    return out
 
 
 # endregion

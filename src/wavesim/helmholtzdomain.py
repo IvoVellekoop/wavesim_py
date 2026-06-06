@@ -1,3 +1,5 @@
+from typing import Sequence
+
 import numpy as np
 import numba
 import cupy
@@ -13,7 +15,6 @@ from wavesim.engine import (
     block_shape,
     block_enumerate,
     BlockArray,
-    as_complex,
     edges,
     matmul,
     multiply,
@@ -22,6 +23,7 @@ from wavesim.engine import (
     fft,
     ifft,
     block_iter,
+    Backend,
 )
 from wavesim.utilities import laplace_kernel_1d
 from wavesim.wrapcorrecteddomain import DomainController
@@ -43,17 +45,19 @@ class Helmholtz(Domain):
     def __init__(
         self,
         *,
-        permittivity: Array,
+        permittivity: Array | np.ndarray,
         pixel_size: float,
         wavelength: float,
         periodic: tuple[bool, bool, bool] = (False, False, False),
         boundary_width: int = 8,
+        backend: Backend | None,
     ):
+        backend = backend or permittivity.backend
         super().__init__(
             shape=permittivity.shape,
             pixel_size=pixel_size,
             wavelength=wavelength,
-            allocator=permittivity.factory().to_complex(),
+            backend=backend,
             periodic=periodic,
         )
         # todo: more efficient to scale permittivity once, now it is scaled with k02 first and then with self.scale
@@ -103,7 +107,7 @@ class _HelmholtzDomainV:
         pixel_size: float,
         shift: complex,
         v_scat_norm: float,
-        periodic: NDArray[bool],
+        periodic: Sequence[bool],
         single_block: np.ndarray,
         boundary_widths,
     ):

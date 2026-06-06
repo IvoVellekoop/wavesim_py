@@ -11,6 +11,9 @@ class SparseArray(Array):
     """A sparse array that can be used to represent a sum of arrays at different positions.
 
     Note: for the included arrays, a size of 1 is not broadcast to the full shape.
+    Note: if multiple of the arrays overlap, the behavior is undefined.
+        The user should remove any overlap before creating the SparseArray.
+        todo: add input check, or add support for overlapping arrays (by summing them up in the constructor)
     """
 
     def __init__(
@@ -107,6 +110,13 @@ class SparseArray(Array):
             return self
         return other.__add__(self)
 
+    def inner_product(self, other: Array) -> complex:
+        inner = 0.0
+        for a_, b_ in blocked(self, other):
+            inner += inner_product(a_, b_)
+
+        return inner.real if self is other else inner  # remove small imaginary part if present
+
     @property
     def is_full(self):
         return False
@@ -201,15 +211,6 @@ def inner_product(a: SparseArray | Array, b: SparseArray | Array, /) -> complex:
     else:  # isinstance(b, SparseArray):
         for b_, a_, _ in blocked(b, a):
             inner += inner_product(a_, b_)
-
-    return inner.real if a is b else inner  # remove small imaginary part if present
-
-
-@dispatch
-def norm_squared(a: SparseArray | Array, /) -> complex:
-    inner = 0.0
-    for a_, _ in blocked(a):
-        inner += inner_product(a_, a_)
 
     return inner.real if a is b else inner  # remove small imaginary part if present
 

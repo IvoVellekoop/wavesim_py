@@ -62,6 +62,9 @@ class NumpyArray(Array):
         else:
             raise ValueError(f"Cannot copy from source of type {type(source)}")
 
+    def inner_product(self, other) -> complex:
+        return complex(np.vdot(self.d, other.d))
+
     @property
     def is_full(self):
         return True
@@ -146,18 +149,6 @@ def matmul(matrix: NumpyArray, x: NumpyArray, /, *, axis: int, out: NumpyArray):
     d_in = np.moveaxis(x.d, axis, x.d.ndim - 2)
     d_out = np.moveaxis(out.d, axis, x.d.ndim - 2)
     np.matmul(matrix.d, d_in, out=d_out)
-
-
-@dispatch
-def inner_product(a: NumpyArray, b: NumpyArray, /) -> complex:
-    retval = np.vdot(a.d, b.d)
-    return retval.real if a is b else retval  # remove small imaginary part if present
-
-
-@dispatch
-def norm_squared(a: NumpyArray, /) -> complex:
-    retval = np.vdot(a.d, a.d)
-    return retval.real  # remove small imaginary part if present
 
 
 @dispatch

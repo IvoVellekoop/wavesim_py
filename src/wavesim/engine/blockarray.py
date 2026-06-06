@@ -159,6 +159,14 @@ class BlockArray(Array):
         for block, out_ in blocked((self, out)):
             out_.copy_from(block)
 
+    def inner_product(self, other: Array) -> complex:
+        inner = 0.0
+        for a_, b_ in blocked((self, other)):
+            inner += a_.inner_product(b_)
+
+        # remove small imaginary part if present
+        return complex(inner.real if other is self else inner)
+
     def __iter__(self) -> Iterable[Array]:
         return self.blocks.flat
 
@@ -329,24 +337,6 @@ def multiply(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar, /, 
 def divide(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar, /, *, out: BlockArray | Array):
     for a_, b_, out_ in blocked((a, b, out)):
         divide(a_, b_, out=out_)
-
-
-@dispatch
-def inner_product(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar, /) -> complex:
-    inner = 0.0
-    for a_, b_ in blocked((a, b)):
-        inner += inner_product(a_, b_)
-
-    return inner.real if a is b else inner  # remove small imaginary part if present
-
-
-@dispatch
-def norm_squared(a: BlockArray, /) -> complex:
-    norm2 = 0.0
-    for a_ in a.blocks.flat:
-        norm2 += norm_squared(a_)
-
-    return norm2
 
 
 @dispatch

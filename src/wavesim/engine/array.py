@@ -78,6 +78,15 @@ class Array(ABC):
         """Total number of elements"""
         return math.prod(self.shape)
 
+    def norm_squared(self) -> float:
+        """Returns the squared norm of the array, defined as the sum of the squared absolute values of the elements."""
+        return float(self.inner_product(self).real)  # remove small imaginary part if present
+
+    @abstractmethod
+    def inner_product(self, other: Array) -> complex:
+        """Returns the inner product of this array with another array, defined as the sum of the products of the elements."""
+        ...
+
     @abstractmethod
     def _slice(self, start: np.array, stop: np.array) -> "Array":
         """Returns a slice of the array.
@@ -312,16 +321,6 @@ def multiply(a: Array | scalar, b: Array | scalar, /, *, out: Array):
 def divide(a: Array | scalar, b: Array | scalar, /, *, out: Array):
     """Computes out = a/b"""
     raise NotImplementedError(f"divide not implemented for arrays of type ({type(a)}, {type(b)}), {type(out)}")
-
-
-@dispatch
-def inner_product(a: Array | scalar, b: Array | scalar, /) -> complex:
-    raise NotImplementedError(f"inner_product not implemented for arrays of type ({type(a)}, {type(b)})")
-
-
-@dispatch
-def norm_squared(a: Array | scalar, /) -> complex:
-    raise NotImplementedError(f"norm_squared not implemented for arrays of type ({type(a)})")
 
 
 @dispatch

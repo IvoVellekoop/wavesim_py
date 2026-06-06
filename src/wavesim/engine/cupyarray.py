@@ -74,6 +74,10 @@ class CupyArray(Array):
         else:
             raise ValueError(f"Cannot copy from source of type {type(source)}")
 
+    def inner_product(self, other: "CupyArray", /) -> complex:
+        retval = cp.vdot(self.d, other.d)
+        return retval.real if self is other else retval  # remove small imaginary part if present
+
     @property
     def is_full(self):
         return True
@@ -186,18 +190,6 @@ def matmul(matrix: CupyArray, x: CupyArray, /, *, axis: int, out: CupyArray):
     d_in = cp.moveaxis(x.d, axis, x.d.ndim - 2)
     d_out = cp.moveaxis(out.d, axis, x.d.ndim - 2)
     cp.matmul(matrix.d, d_in, out=d_out)
-
-
-@dispatch
-def inner_product(a: CupyArray, b: CupyArray, /) -> complex:
-    retval = cp.vdot(a.d, b.d)
-    return retval.real if a is b else retval  # remove small imaginary part if present
-
-
-@dispatch
-def norm_squared(a: CupyArray, /) -> complex:
-    retval = cp.vdot(a.d, a.d)
-    return retval.real  # remove small imaginary part if present
 
 
 @dispatch

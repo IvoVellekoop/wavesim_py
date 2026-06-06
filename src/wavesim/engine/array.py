@@ -83,12 +83,12 @@ class Array(ABC):
         return float(self.inner_product(self).real)  # remove small imaginary part if present
 
     @abstractmethod
-    def inner_product(self, other: Array) -> complex:
+    def inner_product(self, other: "Array") -> complex:
         """Returns the inner product of this array with another array, defined as the sum of the products of the elements."""
         ...
 
     @abstractmethod
-    def _slice(self, start: np.array, stop: np.array) -> "Array":
+    def _slice(self, start: np.ndarray, stop: np.ndarray) -> "Array":
         """Returns a slice of the array.
 
         Args:

@@ -1,4 +1,6 @@
 import cupy as cp
+import cupy
+import cupy
 import cupyx.scipy.fft as cufft
 from cupy import cuda
 from typing import Sequence
@@ -71,6 +73,15 @@ class CupyArray(Array):
             self.d.fill(source)
         elif isinstance(source, cp.ndarray):
             cp.copyto(self.d, source)
+        elif isinstance(source, NumpyArray):
+            return self.copy_from(source.d)
+        elif isinstance(source, np.ndarray):
+            if not self.d.flags.c_contiguous:
+                raise ValueError("Output array must be C-contiguous")
+            source = np.ascontiguousarray(source)
+            cupy.cuda.runtime.memcpy(
+                self.d.data.ptr, source.ctypes.data, source.nbytes, cupy.cuda.runtime.memcpyHostToDevice
+            )
         else:
             raise ValueError(f"Cannot copy from source of type {type(source)}")
 
@@ -110,8 +121,8 @@ class CupyArray(Array):
 
 # Kernels for the cupy engine.
 _cupy_mix = cp.ElementwiseKernel(
-    "T alpha, T a, T beta, T b",
-    "T out",
+    "A alpha, B a, C beta, D b",
+    "E out",
     "out = alpha * a + beta * b",
     "mix",
     no_return=True,
@@ -222,12 +233,10 @@ def ifft_normalization(x: CupyArray, norm: str, /, *, axes: tuple[int, ...], out
 def _get_value(x: CupyArray | scalar, dtype) -> np.ndarray | scalar:
     if isinstance(x, CupyArray):
         if x.dtype != dtype:
-            raise ValueError(f"Expected dtype {dtype}, got {x.dtype}")
+            # allow upcasting from real to complex, needs to have same precision (float32 to complex64, float64 to complex128)
+            if not (x.dtype, dtype) in [(np.float32, np.complex64), (np.float64, np.complex128)]:
+                raise ValueError(f"Array dtype {x.dtype} does not match expected dtype {dtype}")
         return x.d
-
-    if dtype.kind == "c":
-        return complex(x)
     else:
-        if cp.dtype(x).kind == "c":
-            raise ValueError(f"Expected real value, got complex value {x}")
-        return x
+        # converts scalar and float to cupy scalars, and checks that the dtype is compatible with the output array
+        return cp.asarray(x, dtype=dtype)

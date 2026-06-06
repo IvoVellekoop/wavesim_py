@@ -202,19 +202,6 @@ def subtract(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /
     mix(1.0, a, -1.0, b, out=out)
 
 
-@dispatch
-def inner_product(a: SparseArray | Array, b: SparseArray | Array, /) -> complex:
-    inner = 0.0
-    if isinstance(a, SparseArray):
-        for a_, b_, _ in blocked(a, b):
-            inner += inner_product(a_, b_)
-    else:  # isinstance(b, SparseArray):
-        for b_, a_, _ in blocked(b, a):
-            inner += inner_product(a_, b_)
-
-    return inner.real if a is b else inner  # remove small imaginary part if present
-
-
 def blocked(*args):
     """Generator that iterates over all blocks, returning slice, block for each block
     Args:

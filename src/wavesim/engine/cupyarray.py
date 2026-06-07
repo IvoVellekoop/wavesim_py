@@ -6,15 +6,40 @@ from cupy import cuda
 from typing import Sequence
 import numpy as np
 
-from .array import array_like, scalar, Array, dispatch
-from .index_utils import shape_like, pos_to_slices
+from wavesim.engine.array import Backend, array_like, scalar, Array, dispatch
+from wavesim.engine.numpyarray import NumpyArray
+from wavesim.engine.index_utils import shape_like, pos_to_slices
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+class CupyBackend(Backend):
+    """The cupy backend for allocating new arrays"""
+
+    def __init__(self, dtype):
+        self.dtype = dtype
+        self.cdtype = cp.complex128 if dtype == cp.float64 else cp.complex64
+
+    def allocate(
+        self,
+        data: array_like | None,
+        shape: shape_like | None = None,
+        is_complex: bool | None = None,
+        copy: bool = True,
+    ) -> Array:
+        if is_complex is None:
+            is_complex = False if data is None else bool(cp.iscomplexobj(data))
+        return CupyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
 
 
 class CupyArray(Array):
-    """Numpy-implementation of the array interface.
+    """Cupy-implementation of the array interface.
 
-    This implementation is not shared, it is only used internally by the numpy engine.
+    This implementation is not shared, it is only used internally by the cupy engine.
     """
+
+    d: cp.ndarray
 
     def __init__(
         self,
@@ -41,6 +66,8 @@ class CupyArray(Array):
             if data is None:
                 if shape is None:
                     raise ValueError("Shape must be specified when data is a scalar")
+                if dtype is None:
+                    raise ValueError("dtype must be specified when data is None")
                 self.d = cp.empty(shape, dtype=dtype)
             elif np.isscalar(data):
                 if shape is None:
@@ -76,12 +103,10 @@ class CupyArray(Array):
         elif isinstance(source, NumpyArray):
             return self.copy_from(source.d)
         elif isinstance(source, np.ndarray):
-            if not self.d.flags.c_contiguous:
-                raise ValueError("Output array must be C-contiguous")
-            source = np.ascontiguousarray(source)
-            cupy.cuda.runtime.memcpy(
-                self.d.data.ptr, source.ctypes.data, source.nbytes, cupy.cuda.runtime.memcpyHostToDevice
+            logger.warning(
+                "Allocating temporary array on GPU to copy from numpy array. This may cause a significant slowdown."
             )
+            cp.copyto(self.d, cp.asarray(source, dtype=self.d.dtype))
         else:
             raise ValueError(f"Cannot copy from source of type {type(source)}")
 

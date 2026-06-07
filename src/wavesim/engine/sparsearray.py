@@ -10,7 +10,9 @@ from .numpyarray import NumpyArray
 class SparseArray(Array):
     """A sparse array that can be used to represent a sum of arrays at different positions.
 
-    Note: for the included arrays, a size of 1 is not broadcast to the full shape.
+    Note: for the included arrays, a size of 1 is _not_ broadcast to the full shape.
+    Note: if the number of dimensions of the included arrays is less than the number of dimensions of the sparse array,
+        the missing dimensions are automatically added as new axes at the start of the array.
     Note: if multiple of the arrays overlap, the behavior is undefined.
         The user should remove any overlap before creating the SparseArray.
         todo: add input check, or add support for overlapping arrays (by summing them up in the constructor)
@@ -48,12 +50,17 @@ class SparseArray(Array):
         # all arrays must have the same number of dimensions and data type
         # they should also fit within the specified shape
         for a, pos in zip(self.data, self.positions):
+            if a.ndim != len(shape):
+                if a.ndim > len(shape):
+                    raise ValueError(
+                        f"Array of shape {a.shape} at position {pos} has too many dimensions for the specified shape {shape}"
+                    )
+                # add new axes at the start of the array
+                a = a.transpose(axes=[np.newaxis] * (len(shape) - a.ndim) + list(range(a.ndim)))
             if any(pos < 0) or any(pos + a.shape > shape):  # noqa type inference bug
                 raise ValueError(
                     f"Array of shape {a.shape} at position {pos} does not fit within the specified shape {shape}"
                 )
-            if a.ndim != len(shape):
-                raise ValueError(f"Array of shape {a.shape} at position {pos} has the wrong number of dimensions")
             if a.dtype != dtype:
                 raise ValueError("All arrays must have the same data type")
 
@@ -113,7 +120,7 @@ class SparseArray(Array):
     def inner_product(self, other: Array) -> complex:
         inner = 0.0
         for a_, b_ in blocked(self, other):
-            inner += inner_product(a_, b_)
+            inner += a_.inner_product(b_)
 
         return inner.real if self is other else inner  # remove small imaginary part if present
 
@@ -134,9 +141,9 @@ class SparseArray(Array):
         raise NotImplementedError("SparseArray does not support cloning")
 
     @staticmethod
-    def point(*, value: scalar = 1.0, at: shape_like, shape: shape_like, backend):
+    def point(*, value: scalar = 1.0, at: shape_like, shape: shape_like, backend: Backend):
         """Creates a sparse array containing a single point."""
-        return SparseArray(backend(value, shape=(1,) * len(shape)), at=at, shape=shape)
+        return SparseArray(backend.allocate(value, shape=(1,) * len(shape)), at=at, shape=shape)
 
 
 @dispatch

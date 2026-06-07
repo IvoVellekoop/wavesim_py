@@ -4,8 +4,27 @@ from numba import njit
 import numpy as np
 import scipy
 
-from .array import array_like, scalar, Array, dispatch
+from .array import Backend, array_like, scalar, Array, dispatch
 from .index_utils import shape_like, pos_to_slices
+
+
+class NumpyBackend(Backend):
+    """The numpy backend for allocating new arrays"""
+
+    def __init__(self, dtype):
+        self.dtype = dtype
+        self.cdtype = np.complex128 if dtype == np.float64 else np.complex64
+
+    def allocate(
+        self,
+        data: array_like | None,
+        shape: shape_like | None = None,
+        is_complex: bool | None = None,
+        copy: bool = True,
+    ) -> Array:
+        if is_complex is None:
+            is_complex = False if data is None else bool(np.iscomplexobj(data))
+        return NumpyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
 
 
 class NumpyArray(Array):

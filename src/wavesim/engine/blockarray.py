@@ -28,8 +28,8 @@ class BlockArray(Array):
         dtype=None,
         n_domains: shape_like | None = None,
         boundaries: Sequence[Sequence[int]] | None = None,
-        backend: Backend,
-        copy: bool = False,  # noqa shadows name copy
+        backend: Backend | None = None,
+        copy: bool = True,
     ):
         """Construct a new BlockArray (a partitioned array).
 
@@ -48,6 +48,7 @@ class BlockArray(Array):
 
         Returns the subarrays as a BlockArray. If copy=False, the BlockArray contains views of the original data, unless
         for blocks that have different factory or dtype than the original data.
+        todo: simplify/make part of backend.allocate
 
         Args:
             x: The Array to split, None, or a scalar to fill the new array with, or an ndarray of Arrays for
@@ -60,7 +61,6 @@ class BlockArray(Array):
             shape: The shape of the new array. Only used when x is a scalar or None, ignored otherwise.
             dtype: The dtype of the new array. If None, the dtype of the input data is used.
             backend: The backend to use for the blocks of the array. May be None of pre-splitted data is provided.
-            copy: If True, the data is copied into the new array. If False, the data is stored directly.
         """
         blocks = None
         if x is None:
@@ -80,7 +80,7 @@ class BlockArray(Array):
             blocks = x
         else:
             # regular ndarray data, or anything that can converted to it (case 3)
-            x = NumpyArray(x, dtype=dtype, shape=shape, copy=False)
+            x = backend.allocate(x, shape=shape)
             shape = x.shape
             dtype = x.dtype
 
@@ -122,7 +122,7 @@ class BlockArray(Array):
                 start = np.array([b[i] for b, i in zip(boundaries_ex, idx)])
                 stop = np.array([b[i + 1] for b, i in zip(boundaries_ex, idx)])
                 value = x.slice(start, stop) if isinstance(x, Array) else x
-                blocks[idx] = backend.allocate(value, copy=copy, dtype=dtype, shape=stop - start)
+                blocks[idx] = backend.allocate(value, shape=stop - start, copy=copy)
 
         self.boundaries = boundaries
         self.blocks = blocks

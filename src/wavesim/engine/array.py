@@ -152,7 +152,7 @@ class Array(ABC):
                 The axes sequence can include 'np.newaxis' entries to indicate newly added broadcast axes (of size 1).
             to: the new axes of the target array. When absent, this is equivalent to 0, 1, 2, 3, ndim-1
             ndim: the total number of axes in the target array.
-                The 'to' array is extended with broadcast axes if necessary.
+                The 'to' array is extended with _leading_ broadcast axes (size 1) if necessary.
                 When absent, equals the number of elements in ``axes`` or the maximum value in ``to`` + 1,
                 whichever is higher
 
@@ -191,7 +191,7 @@ class Array(ABC):
             to = np.atleast_1d(np.asarray(to))
             full_from[to] = axes
         else:
-            full_from[: len(axes)] = axes
+            full_from[-len(axes) :] = axes
 
         from_axes = tuple(a for a in full_from if a is not None)
         new_axes = tuple(i for i, a in enumerate(full_from) if a is None)
@@ -207,10 +207,13 @@ class Backend(ABC):
     """
 
     @abstractmethod
-    def allocate(self, data: array_like | None = None, complex: bool = False, **kwargs) -> Array:
+    def allocate(
+        self, data: array_like | None, shape: shape_like | None = None, is_complex: bool = False, copy: bool = True
+    ) -> Array:
         """Allocate a new data array and initialize it with 'data'
 
         Args:
+            shape: shape of the array to allocate.
             data: data to initialize the array with.
                 This may be a scalar, a numpy array, or another Array object, or anything else that the backend supports.
                 When 'None' is passed, the array is not initialized.

@@ -7,24 +7,17 @@ from numpy._typing import NDArray
 
 from wavesim.domain import Domain
 from wavesim.engine import (
-    dispatch,
     NumpyArray,
     Array,
     CupyArray,
-    scale,
     block_shape,
     block_enumerate,
     BlockArray,
     edges,
-    matmul,
-    multiply,
-    subtract,
-    add,
-    fft,
-    ifft,
     block_iter,
     Backend,
 )
+from wavesim.engine.dispatcher import dispatch
 from wavesim.utilities import laplace_kernel_1d
 from wavesim.wrapcorrecteddomain import DomainController
 

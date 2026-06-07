@@ -1,8 +1,7 @@
 from typing import Sequence
 import numpy as np
 
-from .array import Array, scalar, scale, Backend
-from .dispatcher import dispatch
+from .array import Array, scalar, Backend
 from .index_utils import shape_like
 from .numpyarray import NumpyArray
 
@@ -124,6 +123,46 @@ class SparseArray(Array):
 
         return inner.real if self is other else inner  # remove small imaginary part if present
 
+    def mix(self, alpha: scalar, beta: Array | scalar, b: Array | scalar, /, *, out: Array):
+        """Computes out->α·a + β·b."""
+
+        # first handle the non-sparse part β·b, then add the sparse parts
+        if not isinstance(b, Array):
+            if isinstance(beta, Array):
+                beta.multiply(b, out=out)
+            else:
+                out.copy_from(beta * b)  # both scalar
+        else:
+            b.scale(beta, out=out)
+
+        # then add the sparse parts
+        for a_, out_ in blocked(self, out):
+            scale(alpha, a_, offset=out_, out=out_)
+
+    def multiply(self, b: "Array | scalar", /, *, out: Array):
+        """Computes out = a*b
+
+        The output should be a full array, or this array itself.
+        """
+        if out is not self:
+            out.copy_from(0.0)
+        for a_, b_, out_ in blocked(self, b, out):
+            a_.multiply(b_, out=out_)
+
+    def add(self, b: "Array | scalar", /, *, out: Array):
+        """Computes out = a+b"""
+        # copy b, then add the sparse parts
+        out.copy_from(b)
+        for a_, out_ in blocked(self, out):
+            a_.add(out_, out=out_)
+
+    def subtract(self, b: "Array | scalar", /, *, out: Array):
+        """Computes out = a-b"""
+        # copy b, then subtract the sparse parts
+        out.copy_from(b)
+        for a_, out_ in blocked(self, out):
+            a_.subtract(out_, out=out_)
+
     @property
     def is_full(self):
         return False
@@ -144,69 +183,6 @@ class SparseArray(Array):
     def point(*, value: scalar = 1.0, at: shape_like, shape: shape_like, backend: Backend):
         """Creates a sparse array containing a single point."""
         return SparseArray(backend.allocate(value, shape=(1,) * len(shape)), at=at, shape=shape)
-
-
-@dispatch
-def mix(
-    alpha: scalar, a: SparseArray | Array | scalar, beta: scalar, b: SparseArray | Array | scalar, /, *, out: Array
-):
-    """Computes out->α·a + β·b."""
-
-    # first scale the non-sparse part and store in out
-    if not isinstance(b, SparseArray):
-        scale(beta, b, out=out)
-    elif not isinstance(a, SparseArray):
-        scale(alpha, a, out=out)
-    else:
-        out.copy_from(0.0)
-
-    # then add the sparse parts
-    if isinstance(a, SparseArray):
-        for a_, out_ in blocked(a, out):
-            scale(alpha, a_, offset=out_, out=out_)
-    if isinstance(b, SparseArray):
-        for b_, out_ in blocked(b, out):
-            scale(beta, b_, offset=out_, out=out_)
-
-
-@dispatch
-def multiply(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /, *, out: Array):
-    """Computes out = a*b"""
-    if out is a or out is b:
-        raise NotImplementedError("The output array must be different from the input arrays")
-
-    out.copy_from(0.0)
-    if isinstance(a, SparseArray):
-        for a_, b_, out_ in blocked(a, b, out):
-            multiply(a_, b_, out=out_)
-    else:  # isinstance(b, SparseArray):
-        for b_, a_, out_ in blocked(b, a, out):
-            multiply(a_, b_, out=out_)
-
-
-@dispatch
-def add(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /, *, out: Array):
-    """Computes out = a+b"""
-    if not isinstance(b, SparseArray):
-        out.copy_from(b)
-    elif not isinstance(a, SparseArray):
-        out.copy_from(a)
-    else:
-        out.copy_from(0.0)
-
-    # then add the sparse parts
-    if isinstance(a, SparseArray):
-        for a_, out_ in blocked(a, out):
-            add(a_, out_, out=out_)
-    if isinstance(b, SparseArray):
-        for b_, out_ in blocked(b, out):
-            add(b_, out_, out=out_)
-
-
-@dispatch
-def subtract(a: SparseArray | Array | scalar, b: SparseArray | Array | scalar, /, *, out: Array):
-    """Computes out = a-b"""
-    mix(1.0, a, -1.0, b, out=out)
 
 
 def blocked(*args):

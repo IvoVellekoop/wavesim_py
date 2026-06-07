@@ -6,7 +6,7 @@ from cupy import cuda
 from typing import Sequence
 import numpy as np
 
-from wavesim.engine.array import Backend, array_like, scalar, Array, dispatch
+from wavesim.engine.array import Backend, array_like, scalar, Array
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.index_utils import shape_like, pos_to_slices
 import logging
@@ -87,7 +87,7 @@ class CupyArray(Array):
 
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
-    def _slice(self, start: np.array, stop: np.array) -> "CupyArray":
+    def _slice(self, start: np.ndarray, stop: np.ndarray) -> "CupyArray":
         return CupyArray(self.d[*pos_to_slices(start, stop)])
 
     def gather(self):
@@ -113,6 +113,49 @@ class CupyArray(Array):
     def inner_product(self, other: "CupyArray", /) -> complex:
         retval = cp.vdot(self.d, other.d)
         return retval.real if self is other else retval  # remove small imaginary part if present
+
+    def divide(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
+        cp.divide(self.d, _get_value(b, out.dtype), out=out.d)
+
+    def add(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
+        cp.add(self.d, _get_value(b, out.dtype), out=out.d)
+
+    def subtract(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
+        cp.subtract(self.d, _get_value(b, out.dtype), out=out.d)
+
+    def mix(
+        self, alpha: "CupyArray | scalar", beta: "CupyArray | scalar", b: "CupyArray | scalar", /, *, out: "CupyArray"
+    ):
+        """Computes out->α·a + β·b."""
+        _cupy_mix(_get_value(alpha, out.dtype), self.d, _get_value(beta, out.dtype), _get_value(b, out.dtype), out.d)
+
+    def lerp(self, b: "CupyArray | scalar", weight: "CupyArray | scalar", /, *, out: "CupyArray"):
+        """Computes out->a + weight·(b-a)."""
+        _cupy_lerp(self.d, _get_value(b, out.dtype), _get_value(weight, out.dtype), out.d)
+
+    def multiply(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
+        cp.multiply(self.d, _get_value(b, out.dtype), out=out.d)
+
+    def matmul(self, matrix: "CupyArray", /, *, axis: int, out: "CupyArray"):
+        """Matrix multiplication along one axis.
+
+        The multiplication is performed along the specified axis, all other axes of the input are untouched.
+        All 1-D slices along the specified axis, are left-multiplied by ``matrix``, and stored in the corresponding
+        slice of the output array. Requires ``input.shape(axis) == matrix.shape(1)`` and ``output.shape(axis) == matrix.shape(0)``
+        """
+        # create a view of both input and output, where the axis over which we multiply are
+        # moved to second last axis
+        d_in = cp.moveaxis(self.d, axis, self.d.ndim - 2)
+        d_out = cp.moveaxis(out.d, axis, self.d.ndim - 2)
+        cp.matmul(matrix.d, d_in, out=d_out)
+
+    def fft(self, /, *, axes: tuple[int, ...], out: "CupyArray"):
+        """Perform an FFT along the specified axes"""
+        out.d = cufft.fftn(self.d, axes=axes, overwrite_x=(self is out))
+
+    def ifft(self, /, *, axes: tuple[int, ...], out: "CupyArray"):
+        """Perform an inverse FFT along the specified axes"""
+        out.d = cufft.ifftn(self.d, axes=axes, overwrite_x=(self is out))
 
     @property
     def is_full(self):
@@ -162,97 +205,12 @@ _cupy_lerp = cp.ElementwiseKernel(
 )
 
 
-@dispatch
-def divide(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
-    cp.divide(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
-
-
-@dispatch
-def add(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
-    cp.add(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
-
-
-@dispatch
-def subtract(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
-    cp.subtract(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
-
-
-@dispatch
-def mix(alpha: scalar, a: CupyArray | scalar, beta: scalar, b: CupyArray | scalar, /, *, out: CupyArray):
-    """Computes out->α·a + β·b."""
-    dtype = out.dtype
-    _cupy_mix(_get_value(alpha, dtype), _get_value(a, dtype), _get_value(beta, dtype), _get_value(b, dtype), out.d)
-
-
-def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
-    """Computes a + b
-
-    This is a convenience function for mix(1.0, a, 1.0, b, out=out)
-    """
-    # mix(1.0, a, 1.0, b, out=out)
-    add(a, b, out=out)
-
-
-def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
-    """Computes a - b
-
-    This is a convenience function for mix(1.0, a, -1.0, b, out=out)
-    """
-    # mix(1.0, a, -1.0, b, out=out)
-    subtract(a, b, out=out)
-
-
-@dispatch
-def lerp(a: CupyArray | scalar, b: CupyArray | scalar, weight: CupyArray | scalar, /, *, out: CupyArray):
-    """Computes out->a + weight·(b-a)."""
-    _cupy_lerp(_get_value(a, out.dtype), _get_value(b, out.dtype), _get_value(weight, out.dtype), out.d)
-
-
-@dispatch
-def multiply(a: CupyArray | scalar, b: CupyArray | scalar, /, *, out: CupyArray):
-    cp.multiply(_get_value(a, out.dtype), _get_value(b, out.dtype), out=out.d)
-
-
-@dispatch
-def matmul(matrix: CupyArray, x: CupyArray, /, *, axis: int, out: CupyArray):
-    """Matrix multiplication along one axis.
-
-    The multiplication is performed along the specified axis, all other axes of the input are untouched.
-    All 1-D slices along the specified axis, are left-multiplied by ``matrix``, and stored in the corresponding
-    slice of the output array. Requires ``input.shape(axis) == matrix.shape(1)`` and ``output.shape(axis) == matrix.shape(0)``
-    """
-    # create a view of both input and output, where the axis over which we multiply are
-    # moved to second last axis
-    d_in = cp.moveaxis(x.d, axis, x.d.ndim - 2)
-    d_out = cp.moveaxis(out.d, axis, x.d.ndim - 2)
-    cp.matmul(matrix.d, d_in, out=d_out)
-
-
-@dispatch
-def fft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
-    """Perform an FFT along the specified axis"""
-    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
-        raise ValueError(
-            f"Output array {x.shape, x.dtype} must have the same shape"
-            f" and dtype as the input array {out.shape, out.dtype}, and both dtypes must be complex."
-        )
-    out.d = cufft.fftn(x.d, axes=axes, overwrite_x=(x is out))
-
-
-@dispatch
-def ifft(x: CupyArray, /, *, axes: tuple[int, ...], out: CupyArray):
-    """Perform an inverse FFT along the specified axis"""
-    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
-        raise ValueError("Output array must have the same shape and dtype as the input array")
-    out.d = cufft.ifftn(x.d, axes=axes, overwrite_x=(x is out))
-
-
-@dispatch
-def ifft_normalization(x: CupyArray, norm: str, /, *, axes: tuple[int, ...], out: CupyArray):
-    """Perform an inverse FFT along the specified axis"""
-    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
-        raise ValueError("Output array must have the same shape and dtype as the input array")
-    out.d = cufft.ifftn(x.d, axes=axes, norm=norm, overwrite_x=(x is out))
+# @dispatch
+# def ifft_normalization(x: CupyArray, norm: str, /, *, axes: tuple[int, ...], out: CupyArray):
+#     """Perform an inverse FFT along the specified axis"""
+#     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
+#         raise ValueError("Output array must have the same shape and dtype as the input array")
+#     out.d = cufft.ifftn(x.d, axes=axes, norm=norm, overwrite_x=(x is out))
 
 
 def _get_value(x: CupyArray | scalar, dtype) -> np.ndarray | scalar:

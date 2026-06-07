@@ -4,7 +4,7 @@ from numba import njit
 import numpy as np
 import scipy
 
-from .array import Backend, array_like, scalar, Array, dispatch
+from .array import Backend, array_like, scalar, Array
 from .index_utils import shape_like, pos_to_slices
 
 
@@ -65,7 +65,7 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
-    def _slice(self, start: np.array, stop: np.array) -> "NumpyArray":
+    def _slice(self, start: np.ndarray, stop: np.ndarray) -> "NumpyArray":
         return NumpyArray(self.d[*pos_to_slices(start, stop)])
 
     def gather(self):
@@ -81,8 +81,51 @@ class NumpyArray(Array):
         else:
             raise ValueError(f"Cannot copy from source of type {type(source)}")
 
-    def inner_product(self, other) -> complex:
+    def inner_product(self, other: "NumpyArray") -> complex:
         return complex(np.vdot(self.d, other.d))
+
+    def divide(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        np.divide(self.d, _get_value(b), out=out.d)
+
+    def add(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        np.add(self.d, _get_value(b), out=out.d)
+
+    def subtract(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        np.subtract(self.d, _get_value(b), out=out.d)
+
+    def mix(self, alpha: scalar, beta: scalar, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        """Computes out->α·a + β·b."""
+        _numba_mix(alpha, _get_value(self), beta, _get_value(b), out.d)
+
+    def lerp(self, b: "NumpyArray | scalar", weight: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        """Computes out->a + weight·(b-a)."""
+        _numba_lerp(_get_value(self), _get_value(b), _get_value(weight), out.d)
+
+    def multiply(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        np.multiply(self.d, _get_value(b), out=out.d)
+
+    def matmul(self, matrix: "NumpyArray", /, *, axis: int, out: "NumpyArray"):
+        """Matrix multiplication along one axis.
+
+        The multiplication is performed along the specified axis, all other axes of the input are untouched.
+        All 1-D slices along the specified axis, are left-multiplied by ``matrix``, and stored in the corresponding
+        slice of the output array. Requires ``input.shape(axis) == matrix.shape(1)`` and ``output.shape(axis) == matrix.shape(0)``
+        """
+        # create a view of both input and output, where the axis over which we multiply are
+        # moved to second last axis
+        d_in = np.moveaxis(self.d, axis, self.d.ndim - 2)
+        d_out = np.moveaxis(out.d, axis, self.d.ndim - 2)
+        np.matmul(matrix.d, d_in, out=d_out)
+
+    def fft(self, /, *, axes: tuple[int, ...], out: "NumpyArray"):
+        """Perform an FFT along the specified axis"""
+        # todo: prevent new memory allocation
+        out.d = scipy.fft.fftn(self.d, axes=axes, overwrite_x=(self is out))
+
+    def ifft(self, /, *, axes: tuple[int, ...], out: "NumpyArray"):
+        """Perform an inverse FFT along the specified axis"""
+        # todo: prevent new memory allocation
+        out.d = scipy.fft.ifftn(self.d, axes=axes, overwrite_x=(self is out))
 
     @property
     def is_full(self):
@@ -123,81 +166,13 @@ def _numba_lerp(a, b, weight, out):
     out[:] = a + weight * (b - a)
 
 
-@dispatch
-def divide(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
-    np.divide(_get_value(a), _get_value(b), out=out.d)
-
-
-@dispatch
-def add(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
-    np.add(_get_value(a), _get_value(b), out=out.d)
-
-
-@dispatch
-def subtract(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
-    np.subtract(_get_value(a), _get_value(b), out=out.d)
-
-
-@dispatch
-def mix(alpha: scalar, a: NumpyArray | scalar, beta: scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
-    """Computes out->α·a + β·b."""
-    _numba_mix(alpha, _get_value(a), beta, _get_value(b), out.d)
-
-
-@dispatch
-def lerp(a: NumpyArray | scalar, b: NumpyArray | scalar, weight: NumpyArray | scalar, /, *, out: NumpyArray):
-    """Computes out->a + weight·(b-a)."""
-    _numba_lerp(_get_value(a), _get_value(b), _get_value(weight), out.d)
-
-
-@dispatch
-def multiply(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
-    np.multiply(_get_value(a), _get_value(b), out=out.d)
-
-
-@dispatch
-def matmul(matrix: NumpyArray, x: NumpyArray, /, *, axis: int, out: NumpyArray):
-    """Matrix multiplication along one axis.
-
-    The multiplication is performed along the specified axis, all other axes of the input are untouched.
-    All 1-D slices along the specified axis, are left-multiplied by ``matrix``, and stored in the corresponding
-    slice of the output array. Requires ``input.shape(axis) == matrix.shape(1)`` and ``output.shape(axis) == matrix.shape(0)``
-    """
-    # create a view of both input and output, where the axis over which we multiply are
-    # moved to second last axis
-    d_in = np.moveaxis(x.d, axis, x.d.ndim - 2)
-    d_out = np.moveaxis(out.d, axis, x.d.ndim - 2)
-    np.matmul(matrix.d, d_in, out=d_out)
-
-
-@dispatch
-def fft(x: NumpyArray, /, *, axes: tuple[int, ...], out: NumpyArray):
-    """Perform an FFT along the specified axis"""
-    # todo: prevent new memory allocation
-    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
-        raise ValueError(
-            f"Output array {x.shape, x.dtype} must have the same shape"
-            f" and dtype as the input array {out.shape, out.dtype}, and both dtypes must be complex."
-        )
-    out.d = scipy.fft.fftn(x.d, axes=axes, overwrite_x=(x is out))
-
-
-@dispatch
-def ifft(x: NumpyArray, /, *, axes: tuple[int, ...], out: NumpyArray):
-    """Perform an inverse FFT along the specified axis"""
-    # todo: prevent new memory allocation
-    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
-        raise ValueError("Output array must have the same shape and dtype as the input array")
-    out.d = scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out))
-
-
-@dispatch
-def ifft_normalization(x: NumpyArray, norm: str, /, *, axes: tuple[int, ...], out: NumpyArray):
-    """Perform an inverse FFT along the specified axis"""
-    # todo: prevent new memory allocation
-    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
-        raise ValueError("Output array must have the same shape and dtype as the input array")
-    out.d = scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out), norm=norm)
+# @dispatch
+# def ifft_normalization(x: NumpyArray, norm: str, /, *, axes: tuple[int, ...], out: NumpyArray):
+#     """Perform an inverse FFT along the specified axis"""
+#     # todo: prevent new memory allocation
+#     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
+#         raise ValueError("Output array must have the same shape and dtype as the input array")
+#     out.d = scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out), norm=norm)
 
 
 if __name__ == "__main__":

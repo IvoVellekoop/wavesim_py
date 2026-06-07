@@ -1,6 +1,6 @@
 import numpy as np
 
-from wavesim.engine.array import Array, subtract
+from wavesim.engine.array import Array
 from wavesim.domain import Domain
 from wavesim.engine.index_utils import shape_like
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration

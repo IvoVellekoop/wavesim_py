@@ -4,7 +4,7 @@ import pytest
 from wavesim.helmholtzdomain import Helmholtz
 from . import domain_operator, random_vector, random_permittivity
 from wavesim.utilities import all_close, full_matrix
-from wavesim.engine import add, subtract, BlockArray, scale
+from wavesim.engine import BlockArray
 
 """ Performs checks on the operators represented as matrices (accretivity, norm)."""
 
@@ -78,10 +78,10 @@ def test_operators(params):
 
     # compute Richardson iteration x + α(Γb - ΓAx)
     residual = domain.allocate()
-    scale(-1.0, Γb, out=residual)  # negative source term in the Helmholtz equation
-    subtract(residual, ΓAx, out=residual)
-    scale(α, residual, out=residual)
-    add(x, residual, out=residual)
+    Γb.scale(-1.0, out=residual)  # negative source term in the Helmholtz equation
+    residual.subtract(ΓAx, out=residual)
+    residual.scale(α, out=residual)
+    residual.add(x, out=residual)
     assert all_close(M(x), residual)  # x.to(residual.device) + α * residual)
 
 

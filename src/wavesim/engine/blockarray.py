@@ -4,7 +4,7 @@ from typing import Sequence, Iterable, Generator
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import Backend, scalar, Array, dispatch, add
+from .array import Backend, scalar, Array
 from .index_utils import shape_like, ax_
 from .numpyarray import NumpyArray
 
@@ -159,6 +159,47 @@ class BlockArray(Array):
         # remove small imaginary part if present
         return complex(inner.real if other is self else inner)
 
+    def mix(
+        alpha: Array | scalar,
+        beta: Array | scalar,
+        b: Array | scalar,
+        /,
+        *,
+        out: Array,
+    ):
+        """Computes out->α·a + β·b."""
+        for a_, b_, out_ in blocked((self, b, out)):
+            a_.mix(alpha, beta, b_, out=out_)
+
+    def add(self, b: Array | scalar, /, *, out: Array):
+        """Computes out->a + b."""
+        for a_, b_, out_ in blocked((self, b, out)):
+            a_.add(b_, out=out_)
+
+    def subtract(self, b: Array | scalar, /, *, out: Array):
+        """Computes out->a - b."""
+        for a_, b_, out_ in blocked((self, b, out)):
+            a_.subtract(b_, out=out_)
+
+    def lerp(self, b: Array, weight: Array | scalar, /, *, out: Array):
+        """Computes out = (1-weight)·self + weight·b = a + weight · (b-a)"""
+        for a_, b_, w_, out_ in blocked((self, b, weight, out)):
+            a_.lerp(b_, w_, out=out_)
+
+    def multiply(self, b: "BlockArray | Array | scalar", /, *, out: "BlockArray | Array"):
+        for a_, b_, out_ in blocked((self, b, out)):
+            a_.multiply(b_, out=out_)
+
+    def divide(self, b: Array | scalar, /, *, out: Array):
+        for a_, b_, out_ in blocked((self, b, out)):
+            a_.divide(b_, out=out_)
+
+    def matmul(self, matrix: Array, /, *, axis: int, out: Array):
+        if isinstance(matrix, BlockArray) or not matrix.is_full:
+            raise NotImplementedError("Matrix must be a full array")
+        for x_, out_ in blocked((self, out)):
+            x_.matmul(matrix, axis=axis, out=out_)
+
     def __iter__(self) -> Iterable[Array]:
         return self.blocks.flat
 
@@ -262,81 +303,6 @@ class BlockArray(Array):
         if blocks.size == 1:
             return blocks.item()
         return BlockArray(blocks)
-
-
-@dispatch
-def mix(
-    alpha: scalar,
-    a: BlockArray | Array | scalar,
-    beta: scalar,
-    b: BlockArray | Array | scalar,
-    /,
-    *,
-    out: BlockArray | Array,
-):
-    """Computes out->α·a + β·b."""
-    for a_, b_, out_ in blocked((a, b, out)):
-        mix(alpha, a_, beta, b_, out=out_)
-
-
-@dispatch
-def add(
-    a: BlockArray | Array | scalar,
-    b: BlockArray | Array | scalar,
-    /,
-    *,
-    out: BlockArray | Array,
-):
-    """Computes out->a + b."""
-    for a_, b_, out_ in blocked((a, b, out)):
-        add(a_, b_, out=out_)
-
-
-@dispatch
-def subtract(
-    a: BlockArray | Array | scalar,
-    b: BlockArray | Array | scalar,
-    /,
-    *,
-    out: BlockArray | Array,
-):
-    """Computes out->a - b."""
-    for a_, b_, out_ in blocked((a, b, out)):
-        subtract(a_, b_, out=out_)
-
-
-@dispatch
-def lerp(
-    a: BlockArray | Array | scalar,
-    b: BlockArray | Array,
-    weight: BlockArray | Array | scalar,
-    /,
-    *,
-    out: BlockArray | Array,
-):
-    """Computes out = (1-weight)·a + weight·b = a + weight · (b-a)"""
-    for a_, b_, w_, out_ in blocked((a, b, weight, out)):
-        lerp(a_, b_, w_, out=out_)
-
-
-@dispatch
-def multiply(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar, /, *, out: BlockArray | Array):
-    for a_, b_, out_ in blocked((a, b, out)):
-        multiply(a_, b_, out=out_)
-
-
-@dispatch
-def divide(a: BlockArray | Array | scalar, b: BlockArray | Array | scalar, /, *, out: BlockArray | Array):
-    for a_, b_, out_ in blocked((a, b, out)):
-        divide(a_, b_, out=out_)
-
-
-@dispatch
-def matmul(matrix: Array, x: BlockArray, /, *, axis: int, out: BlockArray):
-    if isinstance(matrix, BlockArray) or not matrix.is_full:
-        raise NotImplementedError("Matrix must be a full array")
-    for x_, out_ in blocked((x, out)):
-        matmul(matrix, x_, axis=axis, out=out_)
 
 
 def blocked(args: tuple[Array | scalar, ...]) -> Generator[tuple[Array | scalar, ...], None, None]:

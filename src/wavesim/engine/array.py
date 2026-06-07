@@ -4,9 +4,7 @@ from typing import Sequence, Iterable
 
 import numpy as np
 
-from .dispatcher import dispatch
 from .index_utils import slices_to_pos, shape_like, indexing_type
-from copy import copy as object_copy
 
 # Define type aliases for better readability
 scalar = complex | float
@@ -123,23 +121,6 @@ class Array(ABC):
         """
         ...
 
-    def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
-        """Computes a circle enclosing all complex values in the array
-
-        The circle does not need to be the smallest enclosing circle.
-        It just should be large enough to contain all values:
-
-        max ``|x-c|`` ≤ r
-
-        Arguments:
-            enforce_gain_free: When True, this check if the real part of the array elements is non-negative.
-                If not, raises an error.
-
-        Returns:
-            (c:complex, r:float) the center and radius of the circle
-        """
-        raise NotImplementedError(f"enclosing_circle not implemented for {self}")
-
     @abstractmethod
     def transpose(
         self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
@@ -198,6 +179,108 @@ class Array(ABC):
         shape = tuple(self.shape[a] if a is not None else 1 for a in full_from)
         return tuple(from_axes), tuple(new_axes), shape
 
+    # region Functions that have a default implementation in terms of other functions
+    def lerp(self, b: "Array | scalar", weight: "Array | scalar", /, *, out: "Array"):
+        """Computes out = (1-weight)·self + weight·b = self + weight · (b-self)
+
+        Note: this default implementation only works for scalar weights.
+        This function is implemented in terms of the mix function by default,
+        but can be overridden by backends for better performance.
+        """
+        if isinstance(weight, Array):
+            raise NotImplementedError("lerp with array weights is not implemented by the default implementation")
+        self.mix(1.0 - weight, b, weight, out=out)
+
+    def add(self, b: "Array | scalar", /, *, out: "Array"):
+        """Computes self + b
+
+        This function is implemented in terms of the mix function by default,
+        but can be overridden by backends for better performance.
+        """
+        self.mix(1.0, b, 1.0, out=out)
+        raise NotImplementedError(f"add not implemented for arrays of type ({type(self)}, {type(b)})->{type(out)}")
+
+    def subtract(self, b: "Array | scalar", /, *, out: "Array"):
+        """Computes self - b
+
+        This function is implemented in terms of the mix function by default,
+        but can be overridden by backends for better performance.
+        """
+        self.mix(1.0, -1.0, b, out=out)
+
+    def scale(self, alpha: scalar, /, *, offset: "Array | scalar" = 0.0, out: "Array"):
+        """Computes out = α·self + offset
+
+        This function is implemented in terms of the mix function by default,
+        but can be overridden by backends for better performance.
+        """
+        self.mix(alpha, 1.0, offset, out=out)
+
+    def multiply(self, b: "Array | scalar", /, *, out: "Array"):
+        """Computes out = a*b
+
+        This function is implemented in terms of the mix function by default,
+        but can be overridden by backends for better performance.
+        """
+        self.mix(b, 0.0, 0.0, out=out)
+
+    @abstractmethod
+    def mix(self, alpha: "Array | scalar", beta: "Array | scalar", b: "Array | scalar", /, *, out: "Array"):
+        """Computes out = α·self + β·b
+
+        This function must be implemented by the backend.
+        It is used as the basis for the default implementations of add, subtract, scale, and multiply.
+        """
+        ...
+
+    def divide(self, b: "Array | scalar", /, *, out: "Array"):
+        """Computes out = self/b
+
+        Support for this function is optional. Not all array types may support it.
+        """
+        raise NotImplementedError(f"divide not implemented for arrays of type ({type(self)}, {type(b)}), {type(out)}")
+
+    def matmul(self, matrix: "Array", /, *, axis: int, out: "Array"):
+        """Matrix multiplication along one axis.
+
+        Treats the 1D slices along the specified axis as vectors, and left-multiplies them by the matrix.
+        The matrix should have a shape of (M, N), where N is the size of the input slices along the specified axis,
+        and M is the size of the output slices along the same axis.
+        todo: add support for matrix fields
+
+        Support for this function is optional. Not all array types may support it.
+        """
+        raise NotImplementedError(
+            f"matmul not implemented for arrays of type ({type(self)}, {type(matrix)})->{type(out)}"
+        )
+
+    def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
+        """Computes a circle enclosing all complex values in the array
+
+        todo: remove from Array class
+
+        The circle does not need to be the smallest enclosing circle.
+        It just should be large enough to contain all values:
+
+        max ``|x-c|`` ≤ r
+
+        Arguments:
+            enforce_gain_free: When True, this check if the real part of the array elements is non-negative.
+                If not, raises an error.
+
+        Returns:
+            (c:complex, r:float) the center and radius of the circle
+        """
+        raise NotImplementedError(f"enclosing_circle not implemented for {self}")
+
+    def fft(self, /, *, axes: tuple[int, ...], out: "Array"):  # noqa unused arguments
+        """Perform an FFT along the specified axis"""
+        raise NotImplementedError(f"fft not implemented for {type(self)}->{type(out)}")
+
+    def ifft(self, /, *, axes: tuple[int, ...], out: "Array"):  # noqa unused arguments
+        """Perform an inverse FFT along the specified axis"""
+        raise NotImplementedError(f"ifft not implemented for {type(self)}->{type(out)}")
+
 
 class Backend(ABC):
     """Backend for computations.
@@ -221,103 +304,6 @@ class Backend(ABC):
             kwargs: optional parameters to change in the new array, such as shape (todo: or labels)
         """
         ...
-
-
-# region Functions that have a default implementation in terms of other functions
-@dispatch
-def lerp(a: Array | scalar, b: Array | scalar, weight: scalar, /, *, out: Array):
-    """Computes out = (1-weight)·a + weight·b = a + weight · (b-a)
-
-    Default implementation in case weight is a scalar.
-    """
-    mix(1.0 - weight, a, weight, b, out=out)
-
-
-@dispatch
-def add(a: Array | scalar, b: Array | scalar, /, *, out: Array):
-    """Computes a + b
-
-    This is a convenience function for mix(1.0, a, 1.0, b, out=out)
-    """
-    # mix(1.0, a, 1.0, b, out=out)
-    raise NotImplementedError(f"add not implemented for arrays of type ({type(a)}, {type(b)})->{type(out)}")
-
-
-@dispatch
-def subtract(a: Array | scalar, b: Array | scalar, /, *, out: Array):
-    """Computes a - b
-
-    This is a convenience function for mix(1.0, a, -1.0, b, out=out)
-    """
-    # mix(1.0, a, -1.0, b, out=out)
-    raise NotImplementedError(f"add not implemented for arrays of type ({type(a)}, {type(b)})->{type(out)}")
-
-
-def scale(alpha: scalar, a: Array | scalar, /, *, offset: Array | scalar = 0.0, out: Array):
-    """Computes out = α·a + offset
-
-    This is a convenience function for mix(alpha, a, 0.0, offset, out=out)
-    """
-    mix(alpha, a, 1.0, offset, out=out)
-
-
-# region Functions that should be implemented by the backend
-
-
-@dispatch
-def mix(alpha: scalar, a: Array | scalar, beta: scalar, b: Array | scalar, /, *, out: Array):  # noqa unused arguments
-    """Computes out = α·a + β·b"""
-    raise NotImplementedError(f"mix not implemented for arrays of type {type(a)}, {type(b)}, {type(out)}")
-
-
-@dispatch
-def lerp(
-    a: Array | scalar,
-    b: Array | scalar,
-    weight: Array | scalar,
-    /,
-    *,
-    out: Array,
-):
-    """Computes out = (1-weight)·a + weight·b = a + weight · (b-a)"""
-    raise NotImplementedError(
-        f"lerp not implemented for arrays of type ({type(a)}, {type(b)}, {type(weight)})->{type(out)}"
-    )
-
-
-@dispatch
-def multiply(a: Array | scalar, b: Array | scalar, /, *, out: Array):
-    """Computes out = a*b"""
-    raise NotImplementedError(f"multiply not implemented for arrays of type ({type(a)}, {type(b)})->{type(out)}")
-
-
-@dispatch
-def divide(a: Array | scalar, b: Array | scalar, /, *, out: Array):
-    """Computes out = a/b"""
-    raise NotImplementedError(f"divide not implemented for arrays of type ({type(a)}, {type(b)}), {type(out)}")
-
-
-@dispatch
-def matmul(matrix: Array, x: Array, /, *, axis: int, out: Array):  # noqa unused arguments
-    raise NotImplementedError(f"matmul not implemented for arrays of type ({type(matrix)}, {type(x)})->{type(out)}")
-
-
-@dispatch
-def fft(x: Array, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments
-    """Perform an FFT along the specified axis"""
-    raise NotImplementedError(f"fft not implemented for {type(x)}->{type(out)}")
-
-
-@dispatch
-def ifft(x: Array, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments
-    """Perform an inverse FFT along the specified axis"""
-    raise NotImplementedError(f"ifft not implemented for {type(x)}->{type(out)}")
-
-
-@dispatch
-def ifft_normalization(x: Array, norm: str, /, *, axes: tuple[int, ...], out: Array):  # noqa unused arguments
-    """Perform an in-place inverse FFT along the specified axis"""
-    raise NotImplementedError(f"ifft_normalization not implemented for {type(x)}->{type(out)}")
 
 
 # endregion

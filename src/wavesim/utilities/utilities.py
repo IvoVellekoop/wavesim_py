@@ -3,7 +3,7 @@ from typing import Sequence
 from scipy.special import exp1
 import matplotlib.pyplot as plt
 
-from wavesim.engine.array import Array, array_like, lerp, Backend
+from wavesim.engine.array import Array, array_like, Backend
 from wavesim.engine.functions import boundary_spec, edges, pad
 from wavesim.engine.numpyarray import NumpyArray
 
@@ -34,7 +34,7 @@ def add_absorbing_boundaries(
     strength: float,
     *,
     periodic: Sequence[bool] | None = None,
-    backend: Backend | None = None,
+    backend: Backend,
 ) -> tuple[Array, tuple[slice, ...]]:
     """Pads the permittivity array with absorbing boundaries.
 
@@ -53,7 +53,6 @@ def add_absorbing_boundaries(
         - roi: A tuple of slices that can be used to extract the original permittivity array from the padded array.
     """
     ndim = permittivity.ndim
-    backend = backend or permittivity.backend
     permittivity = as_complex(permittivity)  # ensure permittivity has a complex data type
     if np.isscalar(boundary_widths):
         boundary_widths = np.full((ndim, 2), boundary_widths)
@@ -80,9 +79,9 @@ def add_absorbing_boundaries(
         if width == 0:
             continue
         profile = (np.arange(1, width + 1) - 0.21) / (width + 0.66)  # this gives 1 - weight
-        profile = factory(profile if side == 1 else np.flip(profile))
+        profile = backend.allocate(profile if side == 1 else np.flip(profile))
         profile = profile.transpose(0, to=d, ndim=ndim)  # align array along d axis, broadcast along other axes
-        lerp(edge, 1.0j * strength, profile, out=edge)
+        edge.lerp(1.0j * strength, profile, out=edge)
 
     return permittivity, tuple(slice(bw[0], -bw[1] if bw[1] > 0 else None) for bw in boundary_widths)
 

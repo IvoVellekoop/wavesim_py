@@ -13,17 +13,10 @@ from wavesim.engine import (
     CupyBackend,
     Backend,
     SparseArray,
-    scale,
     ax_,
-    mix,
-    multiply,
-    add,
-    subtract,
-    lerp,
     Array,
     convolve,
     deconvolve,
-    matmul,
 )
 from wavesim.utilities import all_close
 
@@ -179,7 +172,7 @@ def test_add(input):
     """Tests adding two arrays"""
     x, ax, y, ay, _, az = unpack(input)  # type: ignore
     assert all_close(ax, x)
-    add(ax, ay, out=az)
+    ax.add(ay, out=az)
     assert all_close(x + y, az)
 
 
@@ -187,7 +180,7 @@ def test_add(input):
 def test_subtract(input):
     """Tests subtracting two arrays"""
     x, ax, y, ay, _, az = unpack(input)  # type: ignore
-    subtract(ax, ay, out=az)
+    ax.subtract(ay, out=az)
     assert all_close(x - y, az)
 
 
@@ -196,7 +189,7 @@ def test_multiply(input):
     """Tests pointwise multiplication of two arrays"""
     x, ax, y, ay, _, az = unpack(input)  # type: ignore
     try:
-        multiply(ax, ay, out=az)
+        ax.multiply(ay, out=az)
         assert all_close(x * y, az)
     except NotImplementedError:
         pytest.skip(f"convolve not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
@@ -208,7 +201,7 @@ def test_multiply(input):
 def test_mix(alpha, beta, input):
     """Tests mixing two arrays"""
     x, ax, y, ay, _, az = unpack(input)  # type: ignore
-    mix(alpha, ax, beta, ay, out=az)
+    ax.mix(alpha, beta, ay, out=az)
     assert all_close(alpha * x + beta * y, az)
 
 
@@ -217,7 +210,7 @@ def test_lerp(input):
     """Tests linear interpolation between two arrays"""
     x, ax, y, ay, w, aw, _, az = unpack(input)  # type: ignore
     try:
-        lerp(ax, ay, aw, out=az)
+        ax.lerp(ay, aw, out=az)
         assert all_close(x + w * (y - x), az)
     except NotImplementedError:
         pytest.skip(f"lerp not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
@@ -227,7 +220,7 @@ def test_lerp(input):
 def test_scale(input):
     """Tests scaling an array"""
     x, ax, _, az = unpack(input)  # type: ignore
-    scale(2.0, ax, offset=3.0, out=az)
+    ax.scale(2.0, offset=3.0, out=az)
     assert all_close(2.0 * x + 3.0, az)
 
 
@@ -264,7 +257,7 @@ def test_matmul(input):
             az = backend.allocate(None, shape=o_shape, is_complex=True)
             m = np.random.uniform(size=(7, x.shape[d]))
             matrix = backend.allocate(m)
-            matmul(matrix, ax, axis=d, out=az)
+            ax.matmul(matrix, axis=d, out=az)
             if d == 0:
                 correct = np.einsum("ba,acd->bcd", m, x)
             elif d == 1:
@@ -400,7 +393,7 @@ def test_broadcast(input, method):
 
     # create an output array for the addition and test the addition
     az = backend.allocate(None, shape=(30, 30))
-    add(ax_t, ay_t, out=az)
+    ax_t.add(ay_t, out=az)
     assert all_close(x.reshape(1, -1) + y.reshape(-1, 1), az)
 
 
@@ -433,8 +426,8 @@ def test_sparse(backend):
 def test_sparse_incorrect_inputs(backend):
     # incorrect array type
     with pytest.raises(TypeError):
-        a = SparseArray([np.random.rand(2, 3)], at=[4, 3], shape=[10, 10])
+        a = SparseArray([np.random.rand(2, 3)], at=[4, 3], shape=[10, 10])  # type: ignore # should be incorrect
 
     # incorrect position
     with pytest.raises(TypeError):
-        a = SparseArray([backend.allocate(np.random.rand(2, 3))], at=[4, 3.5], shape=[10, 10])
+        a = SparseArray([backend.allocate(np.random.rand(2, 3))], at=[4, 3.5], shape=[10, 10])  # type: ignore # should be incorrect

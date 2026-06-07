@@ -3,16 +3,11 @@ import numba
 import cupy
 
 from wavesim.engine import (
-    dispatch,
     NumpyArray,
     Array,
     CupyArray,
-    scale,
-    multiply,
-    fft,
-    ifft,
-    ifft_normalization,
 )
+from wavesim.engine.dispatcher import dispatch
 from .domain import Domain
 
 

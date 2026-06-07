@@ -3,11 +3,8 @@ import pytest
 
 from wavesim.engine import (
     NumpyArray,
-    fft,
     SparseArray,
     BlockArray,
-    add,
-    subtract,
 )
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import all_close, diff_kernel_1d, laplace_kernel_1d

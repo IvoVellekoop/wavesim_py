@@ -3,7 +3,7 @@ from typing import Sequence, SupportsIndex
 import numpy as np
 from numpy.typing import NDArray
 
-from wavesim.engine.array import Array, Backend, multiply, divide, fft, ifft
+from wavesim.engine.array import Array, Backend
 from wavesim.engine.index_utils import ax_
 from wavesim.engine.blockarray import BlockArray, block_shape, block_iter
 
@@ -134,7 +134,7 @@ def _pad_1d(blocks: NDArray[Array], width: int, axis: int, left: bool, mode: str
     return padding
 
 
-def edges(x: Array, widths: boundary_spec, empty_as_none: bool = False) -> NDArray[Array]:
+def edges(x: Array, widths: boundary_spec, empty_as_none: bool = False) -> np.ndarray[tuple[object, ...]]:
     """Returns views to all edges of the array with the specified widths.
 
     Args:

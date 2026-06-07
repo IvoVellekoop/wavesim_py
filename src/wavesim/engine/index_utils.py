@@ -2,9 +2,9 @@ from typing import Iterable, SupportsIndex, Sequence
 
 import numpy as np
 
-shape_like = Sequence[int]
+shape_like = Sequence[int] | np.ndarray[tuple[int, ...]]
 slice_entry = slice | SupportsIndex
-indexing_type = slice_entry | Iterable[slice_entry]
+indexing_type = slice_entry | Iterable[slice_entry] | "ax_"
 
 
 class ax_:  # noqa. A special class name is ok for this special class
@@ -123,8 +123,8 @@ def pos_to_slices(start: shape_like | int, stop: shape_like) -> tuple[slice, ...
         start: The start position of the block, use '0' as shorthand for ``(0,) * len(stop)``
         stop: The end position of the block.
     """
-    if isinstance(start, int) and start == 0:
-        start = (0,) * len(stop)
-    if len(start) != len(stop):
+    if isinstance(start, int):
+        start = (start,) * len(stop)
+    elif len(start) != len(stop):
         raise ValueError(f"Start and stop must have the same length, got {len(start)} and {len(stop)}")
     return tuple(slice(f, l) for f, l in zip(start, stop))

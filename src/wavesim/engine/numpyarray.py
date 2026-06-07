@@ -24,7 +24,10 @@ class NumpyBackend(Backend):
     ) -> Array:
         if is_complex is None:
             is_complex = False if data is None else bool(np.iscomplexobj(data))
-        return NumpyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
+        retval = NumpyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
+        retval.is_complex = is_complex
+        retval._backend = self
+        return retval
 
 
 class NumpyArray(Array):
@@ -33,7 +36,7 @@ class NumpyArray(Array):
     This implementation is not shared, it is only used internally by the numpy engine.
     """
 
-    d: np.typing.NDArray[np.generic] # for type hinting only
+    d: np.typing.NDArray[np.generic]  # for type hinting only
 
     def __init__(
         self,
@@ -84,7 +87,7 @@ class NumpyArray(Array):
             raise ValueError(f"Cannot copy from source of type {type(source)}")
 
     def inner_product(self, other: "NumpyArray") -> complex:
-        return complex(np.vdot(self.d, other.d)) # type:ignore
+        return complex(np.vdot(self.d, other.d))  # type: ignore
 
     def divide(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
         np.divide(self.d, _get_value(b), out=out.d)

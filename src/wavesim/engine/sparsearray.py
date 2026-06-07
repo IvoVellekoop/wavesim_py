@@ -137,7 +137,7 @@ class SparseArray(Array):
 
         # then add the sparse parts
         for a_, out_ in blocked(self, out):
-            a_.multiply(alpha, offset=out_, out=out_)
+            a_.scale(alpha, offset=out_, out=out_)
 
     def multiply(self, b: "Array | scalar", /, *, out: Array):
         """Computes out = a*b
@@ -157,11 +157,14 @@ class SparseArray(Array):
             a_.add(out_, out=out_)
 
     def subtract(self, b: "Array | scalar", /, *, out: Array):
-        """Computes out = a-b"""
-        # copy b, then subtract the sparse parts
-        out.copy_from(b)
+        """Computes out = self - b"""
+        # start with -b, then add  the sparse parts
+        if isinstance(b, Array):
+            b.scale(-1, out=out)
+        else:
+            out.copy_from(-b)
         for a_, out_ in blocked(self, out):
-            a_.subtract(out_, out=out_)
+            a_.add(out_, out=out_)
 
     @property
     def is_full(self):

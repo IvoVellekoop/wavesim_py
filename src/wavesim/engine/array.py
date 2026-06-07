@@ -167,7 +167,7 @@ class Array(ABC):
             axes = (axes,)
         if ndim is None:
             ndim = np.max(to) + 1 if to is not None else len(axes)
-        if ndim < self.ndim:  # type: ignore # failed to infer that ndim is not None
+        elif ndim < self.ndim:  # type: ignore # failed to infer that ndim is not None
             raise ValueError("ndim cannot be lower than the dimensionality of the source array (length of 'axes')")
 
         # now place each of the axes in the correct order, and add broadcast axes if needed

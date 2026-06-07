@@ -100,19 +100,26 @@ def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5)):
         # ordinary vectors
         yield tuple(backend.allocate(d) for d in data)
 
-        # first vector is sparse:
-        s1 = SparseArray.point(value=1.0, at=(0,) * len(shape), shape=shape, backend=backend)
-        yield (s1,) + tuple(backend.allocate(d) for d in data[1:])
-
         # first vector is a BlockArray
         boundaries = ((2,), (1, 3), (2,)) + ((),) * (data.ndim - 2)
         b1 = BlockArray(data[0], boundaries=boundaries[: data.ndim - 1], backend=backend)
         yield (b1,) + tuple(backend.allocate(d) for d in data[1:])
 
-        # first vector and output are BlockArray
+        if input_count == 0:
+            continue
+
+        # first vector is sparse:
+        s1 = SparseArray.point(value=1.0, at=(0,) * len(shape), shape=shape, backend=backend)
+        yield (s1,) + tuple(backend.allocate(d) for d in data[1:])
+
+        # first vector and output are different BlockArrays
         b2 = BlockArray(data[0], boundaries=boundaries[: data.ndim - 1], backend=backend)
         o2 = BlockArray(data[0], boundaries=boundaries[: data.ndim - 1], backend=backend)
         yield (b2,) + tuple(backend.allocate(d) for d in data[1:-1]) + (o2,)
+
+        # first vector and output are the same BlockArrays
+        b3 = BlockArray(data[0], boundaries=boundaries[: data.ndim - 1], backend=backend)
+        yield (b3,) + tuple(backend.allocate(d) for d in data[1:-1]) + (b3,)
 
         # output vector is one of the input vectors
         for v in range(input_count - 1):
@@ -302,7 +309,7 @@ def test_broadcast_with_transpose(input):
     assert all_close(ax_b.gather(), np.expand_dims(x, (0, 1, 4, 5)))
 
 
-@pytest.mark.parametrize("input", vectors(1, shape=(30,)), ids=ids)
+@pytest.mark.parametrize("input", vectors(2, shape=(30, 30)), ids=ids)
 @pytest.mark.parametrize("method", (0, 1))
 def test_broadcast(input, method):
     """
@@ -310,8 +317,13 @@ def test_broadcast(input, method):
     broadcast z along both dims
     then test if these arrays can be added, multiplied, etc.
     """
-    x, ax, y, ay = unpack(input)  # type: ignore
-    backend = ay._backend  # get the backend from the output array placeholder
+    x, ax, y, ay, _, az = unpack(input)  # type: ignore
+    ax = ax[:, 0]
+    ay = ay[:, 0]
+    assert ax.shape == (30, 1)
+    assert ay.shape == (30, 1)
+    ax = ax.transpose(axes=(0,))
+    ay = ay.transpose(axes=(0,))
     assert ax.shape == (30,)
     assert ay.shape == (30,)
 
@@ -325,8 +337,7 @@ def test_broadcast(input, method):
     assert ax_t.shape == (1, 30)
     assert ay_t.shape == (30, 1)
 
-    # create an output array for the addition and test the addition
-    az = backend.allocate(None, shape=(30, 30))
+    # test the addition
     ax_t.add(ay_t, out=az)
     assert all_close(x.reshape(1, -1) + y.reshape(-1, 1), az)
 

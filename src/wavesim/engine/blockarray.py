@@ -1,12 +1,12 @@
 from itertools import cycle
-from typing import Sequence, Iterable, Generator
+from typing import Any, Callable, Sequence, Iterable, Generator
 
 import numpy as np
 from numpy.typing import NDArray
 
-from .array import Backend, scalar, Array
-from .index_utils import shape_like, ax_
-from .numpyarray import NumpyArray
+from wavesim.engine.array import Backend, scalar, Array
+from wavesim.engine.index_utils import shape_like, ax_
+from wavesim.engine.numpyarray import NumpyArray
 
 
 class BlockArray(Array):
@@ -21,7 +21,7 @@ class BlockArray(Array):
 
     def __init__(
         self,
-        x: Array | NDArray[Array] | np.ndarray | scalar | None,
+        x: Array | NDArray[np.generic] | np.ndarray | scalar | None,
         /,
         *,
         shape: shape_like | None = None,
@@ -62,6 +62,12 @@ class BlockArray(Array):
             dtype: The dtype of the new array. If None, the dtype of the input data is used.
             backend: The backend to use for the blocks of the array. May be None of pre-splitted data is provided.
         """
+        if backend is None:
+            if isinstance(x, np.ndarray) and x.dtype == object:
+                backend = x._backend
+            else:
+                raise ValueError("Backend must be specified when no pre-split data is provided")
+
         blocks = None
         if x is None:
             # non-initialized data (case 1)
@@ -124,8 +130,9 @@ class BlockArray(Array):
                 value = x.slice(start, stop) if isinstance(x, Array) else x
                 blocks[idx] = backend.allocate(value, shape=stop - start, copy=copy)
 
-        self.boundaries = boundaries
+        self.boundaries: Sequence[Sequence[int]] = boundaries
         self.blocks = blocks
+        self._backend = backend
         super().__init__(shape=shape, dtype=dtype, boundaries=self.boundaries)
 
     def gather(self) -> np.ndarray:
@@ -160,6 +167,7 @@ class BlockArray(Array):
         return complex(inner.real if other is self else inner)
 
     def mix(
+        self,
         alpha: Array | scalar,
         beta: Array | scalar,
         b: Array | scalar,
@@ -215,7 +223,7 @@ class BlockArray(Array):
 
         return BlockArray(new_blocks)
 
-    def _slice(self, start: np.array, stop: np.array) -> Array:
+    def _slice(self, start: NDArray[np.integer], stop: NDArray[np.integer]) -> Array:
         # remove all blocks that are completely outside the bounds,
         # keep all blocks that are completely inside the bounds and adjust position
         # slice all blocks that are partially inside the bounds and adjust position
@@ -291,7 +299,7 @@ class BlockArray(Array):
         return tuple(b[:-1] for b in boundaries), tuple(b[-1] for b in boundaries), dtype
 
     @staticmethod
-    def new(blocks: NDArray[Array]) -> Array:
+    def new(blocks: NDArray[np.generic]) -> Array:
         """Create a new BlockArray from an array of blocks.
 
         The data is not copied.
@@ -305,13 +313,13 @@ class BlockArray(Array):
         return BlockArray(blocks)
 
 
-def blocked(args: tuple[Array | scalar, ...]) -> Generator[tuple[Array | scalar, ...], None, None]:
+def blocked(args: tuple[Array | scalar, ...]) -> Generator[Any, None, None]:
     """An iterator for block-wise iteration over a set of BlockArrays.
 
     The blocks are defined such that they are all within one subblock for all arrays,
     i.e. the slices do not cross a subblock boundary for any of the input arrays
     """
-    block_arrays = [a for a in args if isinstance(a, BlockArray)]
+    block_arrays: list[BlockArray] = [a for a in args if isinstance(a, BlockArray)]
     ndim = len(block_arrays[0].boundaries)
 
     # determine the split points along all axes
@@ -364,7 +372,7 @@ def block_enumerate(*args):
         yield idx, *tuple(a[idx] for a in args)
 
 
-def block_map(x: Array | NDArray[Array], func: callable) -> np.ndarray:
+def block_map(x: Array | NDArray[np.generic], func: Callable) -> np.ndarray:
     """Map a function over all blocks of a BlockArray
     Args:
         x: The BlockArray. An Array is treated as a BlockArray with 1 block

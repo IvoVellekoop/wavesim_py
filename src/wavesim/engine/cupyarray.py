@@ -28,7 +28,10 @@ class CupyBackend(Backend):
     ) -> Array:
         if is_complex is None:
             is_complex = False if data is None else bool(cp.iscomplexobj(data))
-        return CupyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
+        retval = CupyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
+        retval.is_complex = is_complex
+        retval._backend = self
+        return retval
 
 
 class CupyArray(Array):

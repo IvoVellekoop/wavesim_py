@@ -146,7 +146,10 @@ class Array(ABC):
         ...
 
     def _parse_transpose(
-        self, axes: int | Sequence[int | None], to: int | Sequence[int] | None = None, ndim: int | None = None
+        self,
+        axes: int | Sequence[int | None],
+        to: int | Sequence[int] | np.typing.NDArray[np.integer] | None = None,
+        ndim: int | None = None,
     ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
         """Helper function to parse the arguments of the transpose function.
 
@@ -162,12 +165,13 @@ class Array(ABC):
         # 'ndim' of the output array can be specified, or is inferred from the axes and 'to' arguments
         if not isinstance(axes, Sequence):
             axes = (axes,)
-        ndim = ndim if ndim is not None else (np.max(to) + 1 if to is not None else len(axes))
-        if ndim < self.ndim:
+        if ndim is None:
+            ndim = np.max(to) + 1 if to is not None else len(axes)
+        if ndim < self.ndim:  # type: ignore # failed to infer that ndim is not None
             raise ValueError("ndim cannot be lower than the dimensionality of the source array (length of 'axes')")
 
         # now place each of the axes in the correct order, and add broadcast axes if needed
-        full_from = np.full(ndim, np.newaxis)
+        full_from = np.full(ndim, np.newaxis)  # type: ignore # failed to infer that ndim is not None
         if to is not None:
             to = np.atleast_1d(np.asarray(to))
             full_from[to] = axes

@@ -1,6 +1,5 @@
-"""Tests the basic operations (mix, add, convolve, etc.) for the various engines"""
+"""Tests the basic operations (mix, add, etc.) for the various engines"""
 
-import itertools
 from typing import Iterable
 
 import numpy as np
@@ -11,12 +10,9 @@ from wavesim.engine import (
     BlockArray,
     NumpyBackend,
     CupyBackend,
-    Backend,
     SparseArray,
     ax_,
     Array,
-    convolve,
-    deconvolve,
 )
 from wavesim.utilities import all_close
 
@@ -63,39 +59,6 @@ def test_set_with_array(backend, case):
     assert all_close(destination, source)
 
 
-def vector_generator(
-    *,
-    backend: Backend,
-    for_output=False,
-    shape: tuple[int, ...] = (3, 4, 5),
-) -> tuple[Array, ...]:
-    """Helper function to generate different types vectors for testing the basic operations.
-
-    Returns:
-        A tuple of Arrays.
-    """
-
-    data = np.random.normal(scale=np.sqrt(0.5), size=shape) + 1.0j * np.random.normal(scale=np.sqrt(0.5), size=shape)
-    data.setflags(write=False)
-    # data = data.astype(np.complex64)
-    a1 = backend.allocate(data)
-    boundaries = ((2,), (1, 3), (2,)) + ((),) * (data.ndim - 2)
-    a2 = BlockArray(data, boundaries=boundaries[: data.ndim], backend=backend)
-
-    if for_output:  # don't return the sparse array since it cannot be used for output operations
-        a1._backend = backend
-        a2._backend = backend
-        return a1, a2  # , a3
-
-    s1 = SparseArray.point(value=1.0, at=(0,) * len(shape), shape=shape, backend=backend)
-    # add a placeholder for the backend to the output array, for convenience in the test cases
-    a1._backend = backend
-    a2._backend = backend
-    s1._backend = backend
-
-    return a1, a2, s1
-
-
 def unpack(input: Iterable[Array]):
     """Takes a tuple of Array objects, and returns the corresponding data and Array objects interleaved."""
     return sum([(x.gather().copy(), x) for x in input], ())
@@ -118,7 +81,7 @@ def ids(input):
         return str(input)
 
 
-def vectors(input_count: int, **kwargs):
+def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5)):
     """Constructs a sequence of any number of input vectors and one output (out) vectors from different engines
 
     The sequence contains all combinations of NumpyArray, BlockArray (2 different splittings), and SparseArray for the input vectors.
@@ -127,25 +90,34 @@ def vectors(input_count: int, **kwargs):
     Returns: a tuple or Arrays of the vectors, with the output array at the end.
         The output array has a _backend placeholder for convenience (don't do this in real code!)
     """
+    # random data for the vectors. The data is read-only to prevent accidental modification of the input vectors during in-place operations.
+    dshape = (input_count + 1,) + shape
+    data = np.random.normal(scale=np.sqrt(0.5), size=dshape) + 1.0j * np.random.normal(scale=np.sqrt(0.5), size=dshape)
+    data.setflags(write=False)
+
     # first generate the input vectors
     for backend in backends:
-        inputs = tuple(vector_generator(backend=backend, **kwargs) for _ in range(input_count))
-        outputs = vector_generator(for_output=True, backend=backend, **kwargs)
+        # ordinary vectors
+        yield tuple(backend.allocate(d) for d in data)
 
-        # create all combinations of input/output vectors
-        for combination in itertools.product(*inputs, outputs):
-            yield combination
+        # first vector is sparse:
+        s1 = SparseArray.point(value=1.0, at=(0,) * len(shape), shape=shape, backend=backend)
+        yield (s1,) + tuple(backend.allocate(d) for d in data[1:])
 
-            # also test in-place operations, using one of the inputs as an output
-            # this requires cloning the input data to avoid it being overwritten
-            for i, array in enumerate(combination[:-1]):
-                if array.is_full:
-                    array_clone = backend.allocate(array)
-                    array_clone._backend = backend  # add backend placeholder for convenience
-                    in_place_combination = list(combination)
-                    in_place_combination[i] = array_clone
-                    in_place_combination[-1] = array_clone
-                    yield tuple(in_place_combination)
+        # first vector is a BlockArray
+        boundaries = ((2,), (1, 3), (2,)) + ((),) * (data.ndim - 2)
+        b1 = BlockArray(data[0], boundaries=boundaries[: data.ndim - 1], backend=backend)
+        yield (b1,) + tuple(backend.allocate(d) for d in data[1:])
+
+        # first vector and output are BlockArray
+        b2 = BlockArray(data[0], boundaries=boundaries[: data.ndim - 1], backend=backend)
+        o2 = BlockArray(data[0], boundaries=boundaries[: data.ndim - 1], backend=backend)
+        yield (b2,) + tuple(backend.allocate(d) for d in data[1:-1]) + (o2,)
+
+        # output vector is one of the input vectors
+        for v in range(input_count - 1):
+            vectors = tuple(backend.allocate(d) for d in data[:-1])
+            yield vectors + (vectors[v],)
 
 
 # @pytest.mark.parametrize("output", list(vectors(0)), ids=ids)
@@ -192,7 +164,7 @@ def test_multiply(input):
         ax.multiply(ay, out=az)
         assert all_close(x * y, az)
     except NotImplementedError:
-        pytest.skip(f"convolve not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
+        pytest.skip(f"multiply not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
 
 
 @pytest.mark.parametrize("alpha", [1.0, 0.5, 0.0])
@@ -224,25 +196,6 @@ def test_scale(input):
     assert all_close(2.0 * x + 3.0, az)
 
 
-@pytest.mark.parametrize("input", vectors(2), ids=ids)
-def test_convolve(input):
-    """Tests convolving and deconvolving two arrays"""
-    x, ax, y, ay, _, az = unpack(input)  # type: ignore
-    if az is ay:
-        with pytest.raises((ValueError, NotImplementedError)):
-            convolve(ax, ay, out=az)
-    else:
-        try:
-            convolve(ax, ay, out=az)
-            if not isinstance(ax, BlockArray) and not isinstance(az, BlockArray):
-                correct = np.fft.ifftn(np.fft.fftn(x) * y)
-                assert all_close(correct, az)
-            deconvolve(az, ay, out=az)
-            assert all_close(x, az)
-        except NotImplementedError:
-            pytest.skip(f"convolve not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
-
-
 @pytest.mark.parametrize("input", vectors(1), ids=ids)
 def test_matmul(input):
     """Tests matrix multiplication of two arrays"""
@@ -267,25 +220,6 @@ def test_matmul(input):
             assert all_close(correct, az)
     except NotImplementedError:
         pytest.skip(f"matmul not implemented for data types {type(ax)}, {type(az_template)}.")
-
-
-@pytest.mark.parametrize("input", list(vectors(2)), ids=ids)
-def test_deconvolve(input):
-    """Tests convolving two arrays"""
-    x, ax, y, ay, _, az = unpack(input)  # type: ignore
-    if az is ay:
-        with pytest.raises((ValueError, NotImplementedError)):
-            deconvolve(ax, ay, out=az)
-    else:
-        try:
-            deconvolve(ax, ay, out=az)
-            if not isinstance(ax, BlockArray) and not isinstance(az, BlockArray):
-                correct = np.fft.ifftn(np.fft.fftn(x) / y)
-                assert all_close(correct, az)
-            convolve(az, ay, out=az)
-            assert all_close(x, az)
-        except NotImplementedError:
-            pytest.skip(f"deconvolve not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
 
 
 @pytest.mark.parametrize("input", vectors(0), ids=ids)

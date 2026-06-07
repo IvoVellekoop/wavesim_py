@@ -1,6 +1,4 @@
 import cupy as cp
-import cupy
-import cupy
 import cupyx.scipy.fft as cufft
 from cupy import cuda
 from typing import Sequence
@@ -74,8 +72,8 @@ class CupyArray(Array):
                     raise ValueError("Shape must be specified when data is a scalar")
                 self.d = cp.full(shape, data, dtype=dtype)
             elif isinstance(data, cp.ndarray):
-                if data.device == device:
-                    self.d = data.copy() if copy else data
+                if data.device == device:  # type: ignore # type checker fails to recognize that data is a cupy array here
+                    self.d = data.copy() if copy else data  # type: ignore
                 else:
                     self.d = cp.empty_like(data)
                     cp.copyto(self.d, data)

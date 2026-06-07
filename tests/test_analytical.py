@@ -3,7 +3,7 @@ import pytest
 import numpy as np
 from matplotlib import pyplot as plt
 
-from wavesim.engine import Array, scale, add, SparseArray, Backend
+from wavesim.engine import Array, SparseArray, Backend
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import add_absorbing_boundaries, all_close, analytical_solution, relative_error

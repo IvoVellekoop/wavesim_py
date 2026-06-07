@@ -25,34 +25,6 @@ def reshape_axis(array: np.ndarray, *, ndim: int, axis: int):
     return array.reshape(shape)
 
 
-def convolve(x: Array, kernel: Array, *, out: Array):
-    """Computes the convolution x * y through a fast convolution.
-
-    out = F⁻¹(F(x) · F(y))
-    """
-    if kernel is out:
-        raise ValueError("The output array must be different from the kernel")
-    if not x.is_full:
-        x.copy_to(out)
-        x = out
-    axes = tuple(range(x.ndim))
-    fft(x, axes=axes, out=out)
-    multiply(out, kernel, out=out)
-    ifft(out, axes=axes, out=out)
-
-
-def deconvolve(x: Array, kernel: Array, *, out: Array):
-    if kernel is out:
-        raise ValueError("The output array must be different from the kernel")
-    if not x.is_full:
-        x.copy_to(out)
-        x = out
-    axes = tuple(range(x.ndim))
-    fft(x, axes=axes, out=out)
-    divide(out, kernel, out=out)
-    ifft(out, axes=axes, out=out)
-
-
 def combine(x: BlockArray, backend: Backend | None = None) -> Array:
     """Concatenates a BlockArray into a single array
 
@@ -68,7 +40,7 @@ def combine(x: BlockArray, backend: Backend | None = None) -> Array:
             template = x.blocks.flat[0]
         backend = template.backend
 
-    retval = backend.allocate(shape=x.shape, complex=x.is_complex)
+    retval = backend.allocate(None, shape=x.shape, is_complex=x.is_complex)
     x.copy_to(retval)
     return retval
 

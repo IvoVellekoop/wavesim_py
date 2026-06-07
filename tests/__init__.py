@@ -31,7 +31,7 @@ def domain_operator(domain: Domain, function: str, **kwargs):
 
     def potential_(dom, x, *, out):
         dom.medium(x, out=out)
-        subtract(x, out, out=out)
+        x.subtract(out, out=out)
 
     fn = {
         "medium": lambda x, out: domain.medium(x, out=out),

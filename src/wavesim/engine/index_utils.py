@@ -4,8 +4,6 @@ import numpy as np
 
 shape_like = Sequence[int] | np.ndarray[tuple[int, ...]]
 slice_entry = slice | SupportsIndex
-indexing_type = slice_entry | Iterable[slice_entry] | "ax_"
-
 
 class ax_:  # noqa. A special class name is ok for this special class
     """A placeholder for the axis argument in functions that operate along an axis.
@@ -26,7 +24,7 @@ class ax_:  # noqa. A special class name is ok for this special class
         self.axes = tuple(axes)
         self.slices = None
 
-    def __getitem__(self, slices: indexing_type):
+    def __getitem__(self, slices: "indexing_type"):
         self.slices = slices
         return self
 
@@ -43,6 +41,8 @@ class ax_:  # noqa. A special class name is ok for this special class
         # append ':' slices for the remaining axes
         all_slices += (slice(None),) * (ndim - len(all_slices))
         return all_slices
+
+indexing_type = slice_entry | Iterable[slice_entry] | ax_
 
 
 def roi_start(slices: tuple[slice, ...]) -> tuple[int, ...]:
@@ -77,7 +77,7 @@ def slices_to_pos(slices: indexing_type, shape: shape_like) -> tuple[np.ndarray,
         slices = slices.generate(ndim)
     elif not isinstance(slices, Iterable):
         slices = (slices,)
-    if len(slices) != ndim:
+    if len(slices) != ndim: # type:ignore
         raise ValueError(f"The number of slices should match the dimensionality of the array {ndim}")
 
     slice_start = np.zeros(ndim, dtype=int)

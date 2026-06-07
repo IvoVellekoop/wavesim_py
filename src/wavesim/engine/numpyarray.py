@@ -33,6 +33,8 @@ class NumpyArray(Array):
     This implementation is not shared, it is only used internally by the numpy engine.
     """
 
+    d: np.typing.NDArray[np.generic] # for type hinting only
+
     def __init__(
         self,
         data: array_like | Array | None,
@@ -82,7 +84,7 @@ class NumpyArray(Array):
             raise ValueError(f"Cannot copy from source of type {type(source)}")
 
     def inner_product(self, other: "NumpyArray") -> complex:
-        return complex(np.vdot(self.d, other.d))
+        return complex(np.vdot(self.d, other.d)) # type:ignore
 
     def divide(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
         np.divide(self.d, _get_value(b), out=out.d)

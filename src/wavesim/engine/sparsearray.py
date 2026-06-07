@@ -133,11 +133,11 @@ class SparseArray(Array):
             else:
                 out.copy_from(beta * b)  # both scalar
         else:
-            b.scale(beta, out=out)
+            b.multiply(beta, out=out)
 
         # then add the sparse parts
         for a_, out_ in blocked(self, out):
-            scale(alpha, a_, offset=out_, out=out_)
+            a_.multiply(alpha, offset=out_, out=out_)
 
     def multiply(self, b: "Array | scalar", /, *, out: Array):
         """Computes out = a*b

@@ -1,4 +1,5 @@
 import numpy as np
+from numpy.typing import NDArray
 from typing import Sequence
 from scipy.special import exp1
 import matplotlib.pyplot as plt
@@ -38,6 +39,8 @@ def add_absorbing_boundaries(
 ) -> tuple[Array, tuple[slice, ...]]:
     """Pads the permittivity array with absorbing boundaries.
 
+    todo: optimize
+
     Args:
         permittivity: The permittivity array
         strength: Strength of the absorbing boundaries.
@@ -53,7 +56,8 @@ def add_absorbing_boundaries(
         - roi: A tuple of slices that can be used to extract the original permittivity array from the padded array.
     """
     ndim = permittivity.ndim
-    permittivity = as_complex(permittivity)  # ensure permittivity has a complex data type
+    # ensure permittivity has a complex data type
+    permittivity = backend.allocate(permittivity.gather(), is_complex=True, copy=False)
     if np.isscalar(boundary_widths):
         boundary_widths = np.full((ndim, 2), boundary_widths)
     else:
@@ -150,7 +154,7 @@ def _ulp(a: np.ndarray) -> float:
         return 0.0
 
 
-def plot_difference(a: np.ndarray, b: np.ndarray, tolerance: float | np.ndarray):
+def plot_difference(a: NDArray[np.number], b: NDArray[np.number], tolerance: float | np.ndarray):
     """Plot the difference between two arrays and the tolerance"""
     section = list(s // 2 for s in a.shape)
     if len(section) > 0:
@@ -176,7 +180,7 @@ def plot_difference(a: np.ndarray, b: np.ndarray, tolerance: float | np.ndarray)
     plt.show()
 
 
-def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, ulptol=100, plot=True):
+def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, ulptol=100, plot=False):
     """Check if two tensors are close to each other.
 
     Condition: |a-b| <= atol + rtol * maximum(|b|,|a|) + ulptol * ulp

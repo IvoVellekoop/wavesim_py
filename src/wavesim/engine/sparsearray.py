@@ -28,7 +28,7 @@ class SparseArray(Array):
     ):
         if isinstance(data, Array):
             data = (data,)
-            at = (at,) if not isinstance(at, Sequence) else at
+            at = (at,)  # type: ignore
         else:
             data = tuple(data)
             if not all(isinstance(a, Array) for a in data):

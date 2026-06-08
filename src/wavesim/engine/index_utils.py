@@ -27,7 +27,7 @@ def slices_to_pos(
     which differs from the numpy behavior (which collapses the axis for integer indices)
 
     Args:
-        slices: a single integer or slice, a tuple of integer/slice objects, or an ax_ object.
+        slices: a single integer or slice, a tuple of integer/slice objects.
         shape: shape of the array, used to convert negative indices to positions counted from the end of the array
     Returns:
         tuple of start position (inclusive) and end position (exclusive)

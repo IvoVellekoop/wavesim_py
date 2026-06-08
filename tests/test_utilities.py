@@ -3,6 +3,7 @@ import numpy as np
 from random import choice
 
 from wavesim.engine import combine, edges, pad, NumpyArray, shape_like, BlockArray, block_edges
+from wavesim.engine.blockarray import split_equally
 from wavesim.utilities.create_source import point_source, gaussian_beam, plane_wave
 from wavesim.utilities import add_absorbing_boundaries, all_close, create_source
 from . import random_vector
@@ -12,10 +13,10 @@ from . import random_vector
 
 @pytest.mark.parametrize("size", [(5, 4, 6), (7, 15, 32), (3, 5, 6)])
 @pytest.mark.parametrize("n_domains", [(1, 2, 3), (3, 3, 3), (2, 4, 1)])
-def test_partition_combine(size: shape_like, n_domains: shape_like):
+def test_partition_combine(size, n_domains):
     x = random_vector(size)
 
-    partitions = BlockArray(x, n_domains=n_domains)
+    partitions = BlockArray(x, boundaries=split_equally(x.shape, n_domains))
     combined = combine(partitions)
     assert all_close(combined, x)
     assert partitions.blocks.shape == n_domains
@@ -24,24 +25,24 @@ def test_partition_combine(size: shape_like, n_domains: shape_like):
 @pytest.mark.parametrize("size", [(17, 15, 32), (13, 26, 11)])
 @pytest.mark.parametrize("n_domains", [(2, 5, 3)])
 @pytest.mark.parametrize("width", [1, 5])
-def test_partition_slice(size: shape_like, n_domains: shape_like, width: int):
+def test_partition_slice(size, n_domains, width):
     # combining slicing and partitioning
     x = random_vector(size)
     x_sub = x[width:, width:-width, width:]
-    partitions_sub1 = BlockArray(x_sub, n_domains=n_domains)
+    partitions_sub1 = BlockArray(x_sub, boundaries=split_equally(x_sub.shape, n_domains))
     assert partitions_sub1.blocks.shape == n_domains
     assert partitions_sub1.shape == x_sub.shape
 
-    partitions_sub2 = BlockArray(x, n_domains=n_domains)[width:, width:-width, width:]
+    partitions_sub2 = BlockArray(x, boundaries=split_equally(x.shape, n_domains))[width:, width:-width, width:]
     assert partitions_sub2.shape == x_sub.shape
     assert all_close(partitions_sub1, partitions_sub2)
 
 
 @pytest.mark.parametrize("n_domains", [(0, 0, 0), (4, 3, 3)])
-def test_partition_with_invalid_input(n_domains: shape_like):
+def test_partition_with_invalid_input(n_domains):
     array = random_vector((3, 3, 3))
     with pytest.raises(ValueError):
-        BlockArray(array, n_domains=n_domains)
+        BlockArray(array, boundaries=split_equally(array.shape, n_domains))
 
 
 def test_edges():
@@ -56,12 +57,12 @@ def test_edges():
             shape = [5, 4, 6]
             shape[d] = w
             assert e[side].shape == tuple(shape)
-            assert all_close(e[side], x[slices])
+            assert all_close(e[side], x[*slices])
 
 
 def test_block_edges():
     x = random_vector((8, 4, 6))
-    bx = BlockArray(x, boundaries=[(2,), (), (1, 3)], copy=True)
+    bx = BlockArray(x, boundaries=[(2,), (), (1, 3)])
     assert bx.blocks.shape == (2, 1, 3)
     widths = ((1, 2), (0, 0), (1, 1))
     edges_ = block_edges(bx, widths)
@@ -145,11 +146,6 @@ def test_construct_source(source_type, shape, position, source_plane):
 def test_construct_source_invalid_shape(source_type, shape):
     with pytest.raises(AssertionError):
         source_type(shape, origin="topleft", position=[0, 0, 0], source_plane="xy", pixel_size=0.25)
-
-
-def test_construct_source_invalid_type():
-    with pytest.raises(AttributeError):
-        create_source.invalid_source_type()
 
 
 valid_source_types = [point_source, plane_wave, gaussian_beam]

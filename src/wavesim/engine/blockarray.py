@@ -1,4 +1,3 @@
-from itertools import cycle
 from typing import Any, Callable, Sequence, Iterable, Generator, SupportsIndex, overload
 
 import numpy as np
@@ -15,9 +14,10 @@ class BlockArray(Array):
 
     The blocks must be non-overlapping and cover the entire array.
     """
+
     @property
     def is_full(self):
-        return all(b.is_full for b in self.blocks.flat) # type: ignore
+        return all(b.is_full for b in self.blocks.flat)  # type: ignore
 
     def __init__(self, x: Array | NDArray[np.generic], /, *, boundaries: Sequence[Sequence[int]] | None = None):
         """Construct a new BlockArray (a partitioned array).
@@ -360,7 +360,11 @@ def _as_ndarray(x):
         return x
 
 
-def block_iter(*args):
+def block_iter(*args) -> Generator[tuple[Array, ...], None, None]:
+    """Iterates over all blocks of the input BlockArrays, returning the corresponding blocks for each input array.
+    Instead of BlockArrays, also accepts Arrays, which are treated as BlockArrays with one block,
+    and numpy object arrays holding Arrays.
+    """
     # arguments are BlockArray, Array or NDArray[Array]
     args = [_as_ndarray(x) for x in args]
     for idx in np.ndindex(args[0].shape):
@@ -370,7 +374,7 @@ def block_iter(*args):
             yield tuple(a[idx] for a in args)
 
 
-def block_enumerate(*args):
+def block_enumerate(*args) -> Generator[tuple[Any, ...], None, None]:
     # arguments are BlockArray, Array or NDArray[Array]
     args = [_as_ndarray(x) for x in args]
     for idx in np.ndindex(args[0].shape):
@@ -404,10 +408,11 @@ def block_shape(x: Array) -> tuple[int, ...]:
     return _as_ndarray(x).shape
 
 
-def split_equally(self, n_domains: Sequence[int]) -> Sequence[Sequence[int]]:
+def split_equally(shape: tuple[int, ...], n_domains: Sequence[int]) -> Sequence[Sequence[int]]:
     """Split the array into approximately equally sized domains.
 
     Args:
+        shape: The shape of the array to split.
         n_domains: The number of domains to split the array into along each dimension.
             The domains will have approximately equal size.
     Returns:
@@ -415,7 +420,7 @@ def split_equally(self, n_domains: Sequence[int]) -> Sequence[Sequence[int]]:
             each dimension.
     """
     boundaries = []
-    for n, length in zip(n_domains, self.shape):
+    for n, length in zip(n_domains, shape):
         if not (1 <= n <= length):
             raise ValueError(f"Number of domains {n} must be between 1 and the length of the array {length}")
 

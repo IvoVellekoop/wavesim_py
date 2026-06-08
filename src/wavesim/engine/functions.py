@@ -8,21 +8,6 @@ from wavesim.engine.blockarray import BlockArray, block_shape, block_iter
 boundary_spec = SupportsIndex | Sequence[tuple[SupportsIndex, SupportsIndex]]
 
 
-def reshape_axis(array: np.ndarray, *, ndim: int, axis: int):
-    """Reshapes a 1-D array to an n-dimensional array
-    Args:
-        array: 1-D array to reshape
-        ndim: number of dimensions of the output array
-        axis: axis along which to store the data in the output array
-
-    Returns:
-        an n-dimensional array with the data stored along the specified axis
-    """
-    assert array.ndim == 1
-    shape = (1,) * axis + (array.size,) + (1,) * (ndim - axis - 1)
-    return array.reshape(shape)
-
-
 def combine(x: BlockArray, backend: Backend | None = None) -> Array:
     """Concatenates a BlockArray into a single array
 
@@ -106,7 +91,7 @@ def _pad_1d(
     return padding
 
 
-def edges(x: Array, widths: boundary_spec, empty_as_none: bool = False) -> np.ndarray[tuple[object, ...]]:
+def edges(x: Array, widths: boundary_spec, empty_as_none: bool = False) -> NDArray[np.object_]:
     """Returns views to all edges of the array with the specified widths.
 
     Args:
@@ -120,13 +105,18 @@ def edges(x: Array, widths: boundary_spec, empty_as_none: bool = False) -> np.nd
     retval = np.empty((x.ndim, 2), dtype=object)
     for d, w in enumerate(widths):
         # Note: need special case for w[1]==0, because [-0:] does not work
-        retval[d, 0] = x[ax_(d)[: w[0]]] if w[0] != 0 or not empty_as_none else None
-        retval[d, 1] = x[ax_(d)[-w[1] :]] if w[1] != 0 else (x[ax_(d)[-1:-1]] if not empty_as_none else None)
+        retval[d, 0] = x.slice_along_axis(d, slice(None, w[0])) if w[0] != 0 or not empty_as_none else None
+        if w[1] != 0:
+            retval[d, 1] = x.slice_along_axis(d, slice(-w[1], None))
+        elif empty_as_none:
+            retval[d, 1] = None
+        else:
+            retval[d, 1] = x.slice_along_axis(d, slice(0))
 
     return retval
 
 
-def block_edges(x: Array, widths: boundary_spec, *, empty_as_none: bool = False) -> NDArray[Array]:
+def block_edges(x: Array, widths: boundary_spec, *, empty_as_none: bool = False) -> NDArray[np.object_]:
     """Similar to edges, but also extracts all internal edges of a BlockArray.
 
     Args:

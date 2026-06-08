@@ -1,5 +1,5 @@
 from itertools import cycle
-from typing import Any, Callable, Sequence, Iterable, Generator
+from typing import Any, Callable, Sequence, Iterable, Generator, SupportsIndex, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -15,10 +15,9 @@ class BlockArray(Array):
 
     The blocks must be non-overlapping and cover the entire array.
     """
-
     @property
     def is_full(self):
-        return all(b.is_full for b in self)
+        return all(b.is_full for b in self.blocks.flat) # type: ignore
 
     def __init__(self, x: Array | NDArray[np.generic], /, *, boundaries: Sequence[Sequence[int]] | None = None):
         """Construct a new BlockArray (a partitioned array).
@@ -136,7 +135,7 @@ class BlockArray(Array):
             x_.matmul(matrix, axis=axis, out=out_)
 
     def __iter__(self) -> Iterable[Array]:
-        return self.blocks.flat
+        return self.blocks.flat  # type: ignore
 
     def transpose(
         self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
@@ -150,13 +149,22 @@ class BlockArray(Array):
 
         return BlockArray(new_blocks)
 
-    def __getitem__(self, slices: indexing_type) -> Array:
+    @overload
+    def __getitem__(self, key: SupportsIndex | tuple[SupportsIndex, ...]) -> scalar: ...
+
+    @overload
+    def __getitem__(
+        self,
+        key: slice | SupportsIndex | tuple[slice | SupportsIndex, ...],
+    ) -> "Array": ...
+
+    def __getitem__(self, key):
         """Get a slice of the array.
 
         The slice indices are numpy-style. Ellipsis is not supported
         """
         blocks = self.blocks.copy()
-        start, stop, is_integer = slices_to_pos(slices, shape=self.shape)
+        start, stop, is_integer = slices_to_pos(key, shape=self.shape)
         shape = tuple(int(s_stop - s_start) for s_start, s_stop, s_int in zip(start, stop, is_integer) if not s_int)
         # if the number of slices is less than the number of dimensions, we need to add the remaining dimensions
         shape = shape + self.shape[len(shape) :]
@@ -207,9 +215,11 @@ class BlockArray(Array):
         # todo: construct BlockArray directly using known boundaries and shape
         if not shape:
             # selecting a single element, return a scalar
-            return blocks
+            value: scalar = blocks  # type: ignore
+            return value
         if blocks.size == 1:
-            return blocks.item()
+            value: scalar = blocks.item()
+            return value
 
         # if the number of slices is less than ndim, we still need to rotate the remaining axes
         for d in range(d + 1, self.ndim):

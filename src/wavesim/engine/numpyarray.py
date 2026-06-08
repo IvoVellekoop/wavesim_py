@@ -68,7 +68,7 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
-    def __getitem__(self, slices: indexing_type) -> Array | scalar:
+    def __getitem__(self, slices):  # don't type hint (already done in array.py)
         """Return a view of the array with the specified slices.
 
         Args:

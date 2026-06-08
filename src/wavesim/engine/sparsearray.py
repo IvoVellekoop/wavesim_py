@@ -1,4 +1,4 @@
-from typing import Sequence
+from typing import Sequence, SupportsIndex, overload
 import numpy as np
 
 from wavesim.engine.array import Array, scalar, Backend
@@ -28,7 +28,7 @@ class SparseArray(Array):
     ):
         if isinstance(data, Array):
             data = (data,)
-            at = (at,)
+            at = (at,) if not isinstance(at, Sequence) else at
         else:
             data = tuple(data)
             if not all(isinstance(a, Array) for a in data):
@@ -92,10 +92,19 @@ class SparseArray(Array):
             out_.copy_from(a_.gather())
         return result.gather()
 
-    def __getitem__(self, slices: indexing_type) -> "SparseArray | scalar":
+    @overload
+    def __getitem__(self, key: SupportsIndex | tuple[SupportsIndex, ...]) -> scalar: ...
+
+    @overload
+    def __getitem__(
+        self,
+        key: slice | SupportsIndex | tuple[slice | SupportsIndex, ...],
+    ) -> "Array": ...
+
+    def __getitem__(self, key):
         data = []
         at = []
-        start, stop, is_integer = slices_to_pos(slices, shape=self.shape)
+        start, stop, is_integer = slices_to_pos(key, shape=self.shape)
 
         # for each of blocks, select the appropriate subvolume
         for a, pos in zip(self.data, self.positions):
@@ -125,7 +134,8 @@ class SparseArray(Array):
 
         shape = tuple(int(s_stop - s_start) for s_start, s_stop, s_int in zip(start, stop, is_integer) if not s_int)
         if not shape:
-            return data[0] if data else 0.0
+            value: scalar = data[0] if data else 0.0
+            return value
         return SparseArray(data, at=at, shape=shape, dtype=self.dtype)
 
     def transpose(
@@ -146,7 +156,7 @@ class SparseArray(Array):
     def __add__(self, other: "SparseArray | None"):
         """Combines two sparse arrays into a new one containing the blocks of both arrays.
 
-        If the arrays have overlapping blocks, an error is raised. 
+        If the arrays have overlapping blocks, an error is raised.
         Args:
             other: The other sparse array to add. If None, returns self. This is useful for summing a list of sparse arrays using sum() or functools.reduce().
         """

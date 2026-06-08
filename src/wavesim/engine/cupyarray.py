@@ -4,7 +4,7 @@ from cupy import cuda
 from typing import Sequence
 import numpy as np
 
-from wavesim.engine.array import Backend, array_like, scalar, Array
+from wavesim.engine.array import Backend, scalar, Array
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.index_utils import shape_like, pos_to_slices, indexing_type
 import logging
@@ -41,7 +41,7 @@ class CupyArray(Array):
 
     def __init__(
         self,
-        data: array_like | cp.ndarray | Array | None,
+        data: cp.ndarray | Array | scalar | None,
         *,
         device: cuda.Device | int | None = None,
         shape: shape_like | None = None,

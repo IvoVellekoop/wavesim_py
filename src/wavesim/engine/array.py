@@ -8,8 +8,7 @@ from numpy.typing import NDArray
 from .index_utils import slices_to_pos, shape_like, indexing_type
 
 # Define type aliases for better readability
-scalar = np.number
-array_like = np.ndarray | scalar
+scalar = np.number | int | float | complex
 
 
 class Array(ABC):

@@ -2,9 +2,10 @@ from typing import Sequence
 from numba import njit
 
 import numpy as np
+from numpy.typing import NDArray
 import scipy
 
-from wavesim.engine.array import Backend, array_like, scalar, Array
+from wavesim.engine.array import Backend, scalar, Array
 from wavesim.engine.index_utils import shape_like, pos_to_slices, indexing_type
 
 
@@ -25,7 +26,7 @@ class NumpyBackend(Backend):
         if is_complex is None:
             is_complex = False if data is None else bool(np.iscomplexobj(data))
         return NumpyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
-        
+
 
 class NumpyArray(Array):
     """Numpy-implementation of the array interface.
@@ -33,11 +34,11 @@ class NumpyArray(Array):
     This implementation is not shared, it is only used internally by the numpy engine.
     """
 
-    d: np.typing.NDArray[np.number]  # for type hinting only
+    d: NDArray[np.number]  # for type hinting only
 
     def __init__(
         self,
-        data: array_like | Array | None,
+        data: Array | scalar | NDArray[np.number] | None,
         *,
         shape: shape_like | None = None,
         copy: bool = False,
@@ -78,7 +79,7 @@ class NumpyArray(Array):
         """
         data = self.d[slices]
         if np.isscalar(data):
-            return data
+            return data  # type: ignore
         else:
             return NumpyArray(data)
 

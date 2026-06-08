@@ -4,7 +4,7 @@ from typing import Sequence
 from scipy.special import exp1
 import matplotlib.pyplot as plt
 
-from wavesim.engine.array import Array, array_like, Backend
+from wavesim.engine.array import Array, Backend, scalar
 from wavesim.engine.functions import boundary_spec, edges, pad
 from wavesim.engine.numpyarray import NumpyArray
 
@@ -180,7 +180,9 @@ def plot_difference(a: NDArray[np.number], b: NDArray[np.number], tolerance: flo
     plt.show()
 
 
-def all_close(a: Array | array_like, b: Array | array_like, rtol=0.0, atol=0.0, ulptol=100, plot=False):
+def all_close(
+    a: Array | np.ndarray | scalar, b: Array | np.ndarray | scalar, rtol=0.0, atol=0.0, ulptol=100, plot=False
+):
     """Check if two tensors are close to each other.
 
     Condition: |a-b| <= atol + rtol * maximum(|b|,|a|) + ulptol * ulp

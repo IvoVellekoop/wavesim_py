@@ -4,7 +4,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 shape_like = Sequence[int] | NDArray[np.integer]
-indexing_type = slice | int | tuple[slice | int]
+indexing_type = slice | int | tuple[slice | int, ...]
 
 
 def roi_start(slices: tuple[slice, ...]) -> tuple[int, ...]:

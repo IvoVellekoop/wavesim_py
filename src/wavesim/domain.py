@@ -3,7 +3,7 @@ from typing import Iterable
 
 import numpy as np
 
-from wavesim.engine.array import Array, Backend, array_like
+from wavesim.engine.array import Array, Backend, scalar
 from wavesim.engine.index_utils import shape_like
 
 
@@ -38,7 +38,7 @@ class Domain(metaclass=ABCMeta):
     def ndim(self) -> int:
         return len(self.shape)
 
-    def allocate(self, data: array_like | None = None, **kwargs) -> Array:
+    def allocate(self, data: np.ndarray | scalar | None = None, **kwargs) -> Array:
         return self.backend.allocate(data, **kwargs)
 
     @abstractmethod

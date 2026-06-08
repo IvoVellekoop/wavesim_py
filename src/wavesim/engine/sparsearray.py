@@ -92,7 +92,7 @@ class SparseArray(Array):
             out_.copy_from(a_.gather())
         return result.gather()
 
-    def __getitem__(self, slices: indexing_type) -> "SparseArray":
+    def __getitem__(self, slices: indexing_type) -> "SparseArray | scalar":
         data = []
         at = []
         start, stop, is_integer = slices_to_pos(slices, shape=self.shape)
@@ -146,8 +146,12 @@ class SparseArray(Array):
     def __add__(self, other: "SparseArray | None"):
         """Combines two sparse arrays into a new one containing the blocks of both arrays.
 
-        If the arrays have overlapping blocks, an error is raised
+        If the arrays have overlapping blocks, an error is raised. 
+        Args:
+            other: The other sparse array to add. If None, returns self. This is useful for summing a list of sparse arrays using sum() or functools.reduce().
         """
+        if other is None:
+            return self
         data = self.data + other.data
         positions = np.concat((self.positions, other.positions))
         return SparseArray(data, at=positions, shape=self.shape)

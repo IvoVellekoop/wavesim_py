@@ -8,4 +8,4 @@ from .blockarray import BlockArray, block_map, block_shape, block_iter, block_en
 from .numpyarray import NumpyArray, NumpyBackend
 from .cupyarray import CupyArray, CupyBackend
 from .sparsearray import SparseArray
-from .index_utils import shape_like, slices_to_pos, pos_to_slices, ax_
+from .index_utils import shape_like, slices_to_pos, pos_to_slices

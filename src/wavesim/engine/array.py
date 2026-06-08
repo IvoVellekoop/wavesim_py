@@ -1,13 +1,14 @@
 import math
 from abc import ABC, abstractmethod
-from typing import Sequence, Iterable
+from typing import Sequence, Iterable, SupportsIndex, overload
 
 import numpy as np
+from numpy.typing import NDArray
 
 from .index_utils import slices_to_pos, shape_like, indexing_type
 
 # Define type aliases for better readability
-scalar = complex | float
+scalar = np.number
 array_like = np.ndarray | scalar
 
 
@@ -17,15 +18,23 @@ class Array(ABC):
     Where one or more of the Array classes is replaced by the specific backend class.
     """
 
-    def __init__(self, /, *, shape: shape_like, dtype: np.dtype, **kwargs):
+    def __init__(self, /, *, shape: shape_like, dtype: np.dtype):
         self.dtype = np.dtype(dtype)
         self.shape = tuple(shape)
-        self._kwargs = kwargs
 
     def __repr__(self):
         return f"{self.__class__.__name__}(shape={self.shape}, dtype=<{self.dtype}>)"
 
-    def __getitem__(self, slices: indexing_type) -> "Array":
+    @overload
+    def __getitem__(self, key: SupportsIndex | tuple[SupportsIndex, ...]) -> scalar: ...
+
+    @overload
+    def __getitem__(
+        self,
+        key: slice | SupportsIndex | tuple[slice | SupportsIndex, ...],
+    ) -> "Array": ...
+
+    def __getitem__(self, key) -> "Array | scalar":
         """Return a view of the array with the specified slices.
 
         Args:
@@ -34,7 +43,7 @@ class Array(ABC):
         Raises:
             IndexError: if the slice is out of bounds
         """
-        ...
+        raise NotImplementedError(f"__getitem__ not implemented for {type(self)}")
 
     # def slice(self, start: Iterable[int], stop: Iterable[int]) -> "Array":
     #     """Return a view of the array with the specified slices.
@@ -58,7 +67,12 @@ class Array(ABC):
 
         The slice indices are numpy-style.
         """
-        ...
+        if not isinstance(slices, tuple):
+            slices = (slices,)
+        if all(not isinstance(s, slice) for s in slices):
+            # convert integer indices to slices, to avoid collapsing the dimension
+            slices = tuple(slice(s, s + 1) for s in slices)  # type: ignore # pyright bug?
+        self[slices].copy_from(value)
 
     @property
     def ndim(self):
@@ -91,13 +105,11 @@ class Array(ABC):
             is_integer: whether the slice is an integer index
         """
         # todo: simplify transpose -> moveaxis / rollaxis
-        from_axes = tuple(i for i in range(self.ndim))
-        to_axes = (axis,) + tuple(i for i in range(self.ndim) if i != axis)
+        to_axes = tuple(i for i in range(self.ndim))
+        from_axes = (axis,) + tuple(i for i in range(self.ndim) if i != axis)
         retval = self.transpose(from_axes, to=to_axes)[selection]
-        if not isinstance(selection, int):
-            # if axis is not reduced, transpose back to the original order
-            if not isinstance(selection, slice):
-                raise ValueError("slice must be a slice object or an integer index")
+        if isinstance(selection, slice):
+            # transpose back if the dimension is not removed
             retval = retval.transpose(to_axes, to=from_axes)
         return retval
 
@@ -311,7 +323,11 @@ class Backend(ABC):
 
     @abstractmethod
     def allocate(
-        self, data: array_like | None, shape: shape_like | None = None, is_complex: bool = False, copy: bool = True
+        self,
+        data: np.ndarray | scalar | None,
+        shape: shape_like | None = None,
+        is_complex: bool = False,
+        copy: bool = True,
     ) -> Array:
         """Allocate a new data array and initialize it with 'data'
 

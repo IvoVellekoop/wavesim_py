@@ -21,18 +21,15 @@ class CupyBackend(Backend):
 
     def allocate(
         self,
-        data: array_like | None,
+        data: np.ndarray | scalar | cp.ndarray | None,
         shape: shape_like | None = None,
         is_complex: bool | None = None,
         copy: bool = True,
     ) -> Array:
         if is_complex is None:
             is_complex = False if data is None else bool(cp.iscomplexobj(data))
-        retval = CupyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
-        retval.is_complex = is_complex
-        retval._backend = self
-        return retval
-
+        return CupyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
+        
 
 class CupyArray(Array):
     """Cupy-implementation of the array interface.
@@ -88,7 +85,7 @@ class CupyArray(Array):
 
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
-    def __getitem__(self, slices: indexing_type) -> "Array":
+    def __getitem__(self, slices: indexing_type) -> Array | scalar:
         """Return a view of the array with the specified slices.
 
         Args:
@@ -97,14 +94,11 @@ class CupyArray(Array):
         Raises:
             IndexError: if the slice is out of bounds
         """
-        return CupyArray(self.d[slices])
-
-    def __setitem__(self, slices: indexing_type, value: "CupyArray | scalar"):
-        """Set the data of the array with the specified slices.
-
-        The slice indices are numpy-style.
-        """
-        self.d[slices] = value.d if isinstance(value, CupyArray) else value
+        data = self.d[slices]
+        if cp.isscalar(data):
+            return data
+        else:
+            return CupyArray(self.d[slices])
 
     def gather(self):
         return self.d.get()

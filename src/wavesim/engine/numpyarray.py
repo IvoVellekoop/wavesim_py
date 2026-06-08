@@ -17,18 +17,15 @@ class NumpyBackend(Backend):
 
     def allocate(
         self,
-        data: array_like | None,
+        data: np.ndarray | scalar | None,
         shape: shape_like | None = None,
         is_complex: bool | None = None,
         copy: bool = True,
     ) -> Array:
         if is_complex is None:
             is_complex = False if data is None else bool(np.iscomplexobj(data))
-        retval = NumpyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
-        retval.is_complex = is_complex
-        retval._backend = self
-        return retval
-
+        return NumpyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
+        
 
 class NumpyArray(Array):
     """Numpy-implementation of the array interface.
@@ -36,7 +33,7 @@ class NumpyArray(Array):
     This implementation is not shared, it is only used internally by the numpy engine.
     """
 
-    d: np.typing.NDArray[np.generic]  # for type hinting only
+    d: np.typing.NDArray[np.number]  # for type hinting only
 
     def __init__(
         self,
@@ -70,7 +67,7 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
-    def __getitem__(self, slices: indexing_type) -> "Array":
+    def __getitem__(self, slices: indexing_type) -> Array | scalar:
         """Return a view of the array with the specified slices.
 
         Args:
@@ -79,14 +76,11 @@ class NumpyArray(Array):
         Raises:
             IndexError: if the slice is out of bounds
         """
-        return NumpyArray(self.d[slices])
-
-    def __setitem__(self, slices: indexing_type, value: "NumpyArray | scalar"):
-        """Set the data of the array with the specified slices.
-
-        The slice indices are numpy-style.
-        """
-        self.d[slices] = value.d if isinstance(value, NumpyArray) else value
+        data = self.d[slices]
+        if np.isscalar(data):
+            return data
+        else:
+            return NumpyArray(data)
 
     def gather(self):
         return self.d

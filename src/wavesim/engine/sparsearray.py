@@ -28,6 +28,7 @@ class SparseArray(Array):
     ):
         if isinstance(data, Array):
             data = (data,)
+            at = (at,)
         else:
             data = tuple(data)
             if not all(isinstance(a, Array) for a in data):
@@ -62,6 +63,25 @@ class SparseArray(Array):
                 )
             if a.dtype != dtype:
                 raise ValueError("All arrays must have the same data type")
+
+        # check if the arrays overlap if so, split them up into non-overlapping parts
+        # todo: make more efficient and/or allow skipping (e.g. not needed when slicing an existing SparseArray)
+        for i in range(len(self.data)):
+            for j in range(i + 1, len(self.data)):
+                p1, p2 = self.positions[i], self.positions[j]
+                e1, e2 = self.data[i].shape + p1, self.data[j].shape + p2
+                for d in range(len(shape)):
+                    if not (
+                        p1[d] <= p2[d] < e1[d]
+                        or p1[d] < e2[d] <= e1[d]
+                        or p2[d] < p1[d] <= e2[d]
+                        or p2[d] < e1[d] <= e2[d]
+                    ):
+                        break
+                else:  # all dimensions checked, arrays overlap
+                    raise ValueError(
+                        f"Arrays at positions {p1} and {p2} overlap, which is not supported. Please split them into non-overlapping parts before creating the SparseArray."
+                    )
 
         super().__init__(shape=shape, dtype=dtype)
 
@@ -103,15 +123,10 @@ class SparseArray(Array):
             data.append(a[*sub_slices])
             at.append(tuple(sub_pos))
 
-        shape = tuple(int(s_stop - s_start + 1) for s_start, s_stop, s_int in zip(start, stop, is_integer) if not s_int)
+        shape = tuple(int(s_stop - s_start) for s_start, s_stop, s_int in zip(start, stop, is_integer) if not s_int)
+        if not shape:
+            return data[0] if data else 0.0
         return SparseArray(data, at=at, shape=shape, dtype=self.dtype)
-
-    def __setitem__(self, slices: indexing_type, value):
-        """Set the data of the array with the specified slices.
-
-        The slice indices are numpy-style.
-        """
-        raise NotImplementedError("SparseArray does not support item assignment")
 
     def transpose(
         self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
@@ -129,10 +144,10 @@ class SparseArray(Array):
         return SparseArray(data, at=positions, shape=shape)
 
     def __add__(self, other: "SparseArray | None"):
-        """Combines two sparse arrays into a new one containing the blocks of both arrays."""
-        if other is None:
-            return self
+        """Combines two sparse arrays into a new one containing the blocks of both arrays.
 
+        If the arrays have overlapping blocks, an error is raised
+        """
         data = self.data + other.data
         positions = np.concat((self.positions, other.positions))
         return SparseArray(data, at=positions, shape=self.shape)
@@ -221,7 +236,7 @@ def blocked(*args):
         args: Arrays to iterate over. The first array should be a sparsearray
     """
     for a, pos in zip(args[0].data, args[0].positions):
-        slices = tuple(slice(p, p + s) for p, s in zip(pos, a.shape))
+        slices = tuple(slice(p, p + s) if sa != 1 else slice(None) for p, s, sa in zip(pos, a.shape, args[0].shape))
         yield a, *tuple(b[slices] if isinstance(b, Array) else b for b in args[1:])
 
 

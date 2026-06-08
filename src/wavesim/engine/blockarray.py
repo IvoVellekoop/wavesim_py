@@ -68,7 +68,7 @@ class BlockArray(Array):
         This is done by adding this array to a numpy zero array.
         """
         total = NumpyArray(None, shape=self.shape, dtype=self.dtype)
-        for out, block in blocked((total, self)):
+        for block, out in blocked(self, total):
             out.copy_from(block.gather())
         return total.gather()
 
@@ -77,17 +77,17 @@ class BlockArray(Array):
         if isinstance(source, np.ndarray):
             source = NumpyArray(source, copy=False)
 
-        for value_, out_ in blocked((source, self)):
-            out_.copy_from(value_)
+        for block, value_ in blocked(self, source):
+            block.copy_from(value_)
 
     def copy_to(self, out: Array):
         """Copies data from this BlockArray into another Array."""
-        for block, out_ in blocked((self, out)):
+        for block, out_ in blocked(self, out):
             out_.copy_from(block)
 
     def inner_product(self, other: Array) -> complex:
         inner = 0.0
-        for a_, b_ in blocked((self, other)):
+        for a_, b_ in blocked(self, other):
             inner += a_.inner_product(b_)
 
         # remove small imaginary part if present
@@ -103,36 +103,36 @@ class BlockArray(Array):
         out: Array,
     ):
         """Computes out->α·a + β·b."""
-        for a_, b_, out_ in blocked((self, b, out)):
+        for a_, b_, out_ in blocked(self, b, out):
             a_.mix(alpha, beta, b_, out=out_)
 
     def add(self, b: Array | scalar, /, *, out: Array):
         """Computes out->a + b."""
-        for a_, b_, out_ in blocked((self, b, out)):
+        for a_, b_, out_ in blocked(self, b, out):
             a_.add(b_, out=out_)
 
     def subtract(self, b: Array | scalar, /, *, out: Array):
         """Computes out->a - b."""
-        for a_, b_, out_ in blocked((self, b, out)):
+        for a_, b_, out_ in blocked(self, b, out):
             a_.subtract(b_, out=out_)
 
     def lerp(self, b: Array, weight: Array | scalar, /, *, out: Array):
         """Computes out = (1-weight)·self + weight·b = a + weight · (b-a)"""
-        for a_, b_, w_, out_ in blocked((self, b, weight, out)):
+        for a_, b_, w_, out_ in blocked(self, b, weight, out):
             a_.lerp(b_, w_, out=out_)
 
     def multiply(self, b: "BlockArray | Array | scalar", /, *, out: "BlockArray | Array"):
-        for a_, b_, out_ in blocked((self, b, out)):
+        for a_, b_, out_ in blocked(self, b, out):
             a_.multiply(b_, out=out_)
 
     def divide(self, b: Array | scalar, /, *, out: Array):
-        for a_, b_, out_ in blocked((self, b, out)):
+        for a_, b_, out_ in blocked(self, b, out):
             a_.divide(b_, out=out_)
 
     def matmul(self, matrix: Array, /, *, axis: int, out: Array):
         if isinstance(matrix, BlockArray) or not matrix.is_full:
             raise NotImplementedError("Matrix must be a full array")
-        for x_, out_ in blocked((self, out)):
+        for x_, out_ in blocked(self, out):
             x_.matmul(matrix, axis=axis, out=out_)
 
     def __iter__(self) -> Iterable[Array]:
@@ -157,9 +157,14 @@ class BlockArray(Array):
         """
         blocks = self.blocks.copy()
         start, stop, is_integer = slices_to_pos(slices, shape=self.shape)
-        shape = tuple(int(s_stop - s_start + 1) for s_start, s_stop, s_int in zip(start, stop, is_integer) if not s_int)
-        if np.prod(shape) == 0:
+        shape = tuple(int(s_stop - s_start) for s_start, s_stop, s_int in zip(start, stop, is_integer) if not s_int)
+        # if the number of slices is less than the number of dimensions, we need to add the remaining dimensions
+        shape = shape + self.shape[len(shape) :]
+        if shape and np.prod(shape) == 0:
+            # empty slice
             return SparseArray([], at=[], shape=shape, dtype=self.dtype)
+
+        removed_axes_count = 0
         for d in range(len(start)):
             s_start = start[d]
             s_stop = stop[d]
@@ -175,24 +180,41 @@ class BlockArray(Array):
             b = (b[:-1][keep][0], *b[1:][keep])
 
             # clip blocks that are partially inside the bounds
-            if s_start > b[0] or s_stop < b[1]:  # clip first block
+            if s_is_integer:
+                # remove the block dimension since we are slicing an integer index
+                blocks = blocks[0]
+                part = int(s_start - b[0])
+                for i in np.ndindex(blocks.shape):
+                    blocks[*i] = blocks[*i].slice_along_axis(d - removed_axes_count, part)
+                removed_axes_count += 1
+                continue  # skip the roll axis
+
+            elif s_start > b[0] or s_stop < b[1]:  # clip first block
                 part_start = s_start - b[0]
                 part_end = np.minimum(s_stop, b[1]) - b[0]
-                part = slice(part_start, part_end) if not s_is_integer else part_start
+                part = slice(part_start, part_end)
                 for i in np.ndindex(blocks.shape[1:]):
-                    blocks[0, *i] = blocks[0, *i].slice_along_axis(d, part)
+                    blocks[0, *i] = blocks[0, *i].slice_along_axis(d - removed_axes_count, part)
             if len(b) > 2 and s_stop < b[-1]:  # clip last block (should not also be the first (and only) block)
-                part_start = 0
                 part_end = s_stop - b[-2]
-                part = slice(part_start, part_end) if not s_is_integer else part_start
+                part = slice(0, part_end)
                 for i in np.ndindex(blocks.shape[1:]):
-                    blocks[-1, *i] = blocks[-1, *i].slice_along_axis(d, part)
+                    blocks[-1, *i] = blocks[-1, *i].slice_along_axis(d - removed_axes_count, part)
 
             # proceed to the next dimension
             blocks = np.moveaxis(blocks, 0, -1)
 
         # todo: construct BlockArray directly using known boundaries and shape
-        return BlockArray.new(blocks)
+        if not shape:
+            # selecting a single element, return a scalar
+            return blocks
+        if blocks.size == 1:
+            return blocks.item()
+
+        # if the number of slices is less than ndim, we still need to rotate the remaining axes
+        for d in range(d + 1, self.ndim):
+            blocks = np.moveaxis(blocks, 0, -1)
+        return BlockArray(blocks)
 
     @staticmethod
     def _verify_pre_split_data(blocks: np.ndarray) -> tuple[tuple[tuple[int, ...], ...], tuple[int, ...], np.dtype]:
@@ -249,32 +271,70 @@ class BlockArray(Array):
         return BlockArray(blocks)
 
 
-def blocked(args: tuple[Array | scalar, ...]) -> Generator[Any, None, None]:
+def blocked(block_array: BlockArray, *args: Array | scalar) -> Generator[Any, None, None]:
     """An iterator for block-wise iteration over a set of BlockArrays.
 
-    The blocks are defined such that they are all within one subblock for all arrays,
+    The first argument _must_ be a blockarray The blocks are defined such that they are all within one subblock for all arrays,
     i.e. the slices do not cross a subblock boundary for any of the input arrays
     """
-    block_arrays: list[BlockArray] = [a for a in args if isinstance(a, BlockArray)]
-    ndim = len(block_arrays[0].boundaries)
+    for a in args:
+        if isinstance(a, BlockArray) and a is not block_array and a.boundaries != block_array.boundaries:
+            raise ValueError("All BlockArrays must have the same boundaries to be iterated over together")
+            # todo: this check is not fail-safe. We could have the same block array
+            # as input and output, but with a different transposition.
+            # This gives incorrect behavior because the blocks are overwritten before being used for the later blocks.
+            # We should check that the block structure is the same, not just the boundaries.
 
-    # determine the split points along all axes
-    positions = []
-    for d in range(ndim):
-        p = {0}  # 0 is always a split point
-        for a in block_arrays:
-            p.update(a.boundaries[d])  # all internal boundaries are split points
-            if a.shape[d] != 1:  # the end of the array is a split point if the axis is not of length 1 (broadcast)
-                p.add(a.shape[d])
-        if len(p) == 1:  # no split points or end points found, this means all axes are broadcast (all length 1)
-            p.add(np.max([a.shape[d] for a in args if isinstance(a, Array)]))
-        positions.append(tuple(sorted(p)))
+    boundaries_ex = tuple(((0,) + tuple(b) + (size,)) for b, size in zip(block_array.boundaries, block_array.shape))
+    for idx, block in np.ndenumerate(block_array.blocks):
+        slices = tuple(
+            slice(boundaries_ex[d][i], boundaries_ex[d][i + 1]) if sh != 1 else slice(None)
+            for d, (i, sh) in enumerate(zip(idx, block_array.shape))
+        )
+        parts = (block,)
+        for a in args:
+            if isinstance(a, Array):
+                broadcast_slices = tuple(s if sa != 1 else slice(None) for s, sa in zip(slices, a.shape))
+                parts += (a[broadcast_slices],)
+            else:
+                parts += (a,)
 
-    # iterate over all subblocks, return respective slices for each input
-    sub_block_count = tuple(len(p) - 1 for p in positions)
-    for sub_block_index in np.ndindex(sub_block_count):
-        slices = [slice(positions[d][i], positions[d][i + 1]) for d, i in enumerate(sub_block_index)]
-        yield tuple(a[*slices] if isinstance(a, Array) else a for a in args)
+        yield parts
+
+
+# def blocked(args: tuple[Array | scalar, ...]) -> Generator[Any, None, None]:
+#     """An iterator for block-wise iteration over a set of BlockArrays.
+
+#     The blocks are defined such that they are all within one subblock for all arrays,
+#     i.e. the slices do not cross a subblock boundary for any of the input arrays
+#     """
+#     block_arrays: list[BlockArray] = [a for a in args if isinstance(a, BlockArray)]
+#     ndim = len(block_arrays[0].boundaries)
+
+#     # determine the split points along all axes
+#     positions = []
+#     for d in range(ndim):
+#         p = {0}  # 0 is always a split point
+#         for a in block_arrays:
+#             p.update(a.boundaries[d])  # all internal boundaries are split points
+#             if a.shape[d] != 1:  # the end of the array is a split point if the axis is not of length 1 (broadcast)
+#                 p.add(a.shape[d])
+#         if len(p) == 1:  # no split points or end points found, this means all axes are broadcast (all length 1)
+#             p.add(np.max([a.shape[d] for a in args if isinstance(a, Array)]))
+#         positions.append(tuple(sorted(p)))
+
+#     # iterate over all subblocks, return respective slices for each input
+#     sub_block_count = tuple(len(p) - 1 for p in positions)
+#     for sub_block_index in np.ndindex(sub_block_count):
+#         slices = [slice(positions[d][i], positions[d][i + 1]) for d, i in enumerate(sub_block_index)]
+#         arrays = []
+#         for a in args:
+#             if isinstance(a, Array):
+#                 # to allow broadcasting, don't split along singleton dimensions
+#                 arrays.append(a[tuple(s if sa != 1 else slice(None) for s, sa in zip(slices, a.shape))])
+#             else:
+#                 arrays.append(a)  # scalar, just return the value
+#         yield tuple(arrays)
 
 
 def _as_ndarray(x):
@@ -364,6 +424,9 @@ if __name__ == "__main__":
     a = NumpyArray(np.arange(24).reshape(4, 6))
     block_array = BlockArray(a, boundaries=[[2], [3]])
     print(block_array.gather())
+
+    sliced = block_array[2, 2:5]
+    print(sliced.gather())
 
     sliced = block_array[1:3, 2:5]
     print(sliced.gather())

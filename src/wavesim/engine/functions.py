@@ -1,10 +1,8 @@
-from turtle import back
 from typing import Sequence, SupportsIndex
 import numpy as np
 from numpy.typing import NDArray
 
 from wavesim.engine.array import Array, Backend
-from wavesim.engine.index_utils import ax_
 from wavesim.engine.blockarray import BlockArray, block_shape, block_iter
 
 boundary_spec = SupportsIndex | Sequence[tuple[SupportsIndex, SupportsIndex]]

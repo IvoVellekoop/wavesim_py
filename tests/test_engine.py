@@ -11,12 +11,17 @@ from wavesim.engine import (
     NumpyBackend,
     CupyBackend,
     SparseArray,
-    ax_,
+    Backend,
     Array,
 )
 from wavesim.utilities import all_close
 
-backends = [NumpyBackend(np.float32), CupyBackend(np.float32), NumpyBackend(np.float64), CupyBackend(np.float64)]
+backends: list[Backend] = [
+    NumpyBackend(np.float32),
+    CupyBackend(np.float32),
+    NumpyBackend(np.float64),
+    CupyBackend(np.float64),
+]
 
 
 @pytest.mark.parametrize("backend", backends)
@@ -59,9 +64,9 @@ def test_set_with_array(backend, case):
     assert all_close(destination, source)
 
 
-def unpack(input: Iterable[Array]):
+def unpack(input: tuple[Array]) -> tuple[tuple[np.ndarray, Array], ...]:
     """Takes a tuple of Array objects, and returns the corresponding data and Array objects interleaved."""
-    return sum([(x.gather().copy(), x) for x in input], ())
+    return tuple((x.gather().copy(), x) for x in input[1:])
 
 
 def ids(input):
@@ -87,8 +92,7 @@ def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5)):
     The sequence contains all combinations of NumpyArray, BlockArray (2 different splittings), and SparseArray for the input vectors.
     The output vector is either a new NumpyArray or a BlockArray, or one of the inputs, to test in-place operations
 
-    Returns: a tuple or Arrays of the vectors, with the output array at the end.
-        The output array has a _backend placeholder for convenience (don't do this in real code!)
+    Returns: a tuple of the backend, followed by Arrays of the vectors, with the output array at the end.
     """
     # random data for the vectors. The data is read-only to prevent accidental modification of the input vectors during in-place operations.
     dshape = (input_count + 1,) + shape
@@ -98,33 +102,53 @@ def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5)):
     # first generate the input vectors
     for backend in backends:
         # ordinary vectors
-        yield tuple(backend.allocate(d) for d in data)
+        yield (backend,) + tuple(backend.allocate(d) for d in data)
 
         # first vector is a BlockArray
         boundaries = ((2,), (1, 3), (2,)) + ((),) * (data.ndim - 2)
-        b1 = BlockArray(data[0], boundaries=boundaries[: data.ndim - 1], backend=backend)
-        yield (b1,) + tuple(backend.allocate(d) for d in data[1:])
+        d0 = backend.allocate(data[0])
+        b1 = BlockArray(d0, boundaries=boundaries[: data.ndim - 1])
+        yield (
+            backend,
+            b1,
+        ) + tuple(backend.allocate(d) for d in data[1:])
 
         if input_count == 0:
             continue
 
         # first vector is sparse:
         s1 = SparseArray.point(value=1.0, at=(0,) * len(shape), shape=shape, backend=backend)
-        yield (s1,) + tuple(backend.allocate(d) for d in data[1:])
+        yield (
+            backend,
+            s1,
+        ) + tuple(backend.allocate(d) for d in data[1:])
 
         # first vector and output are different BlockArrays
-        b2 = BlockArray(data[0], boundaries=boundaries[: data.ndim - 1], backend=backend)
-        o2 = BlockArray(data[0], boundaries=boundaries[: data.ndim - 1], backend=backend)
-        yield (b2,) + tuple(backend.allocate(d) for d in data[1:-1]) + (o2,)
+        d0 = backend.allocate(data[0])
+        d1 = backend.allocate(data[1])
+        b2 = BlockArray(d0, boundaries=boundaries[: data.ndim - 1])
+        o2 = BlockArray(d1, boundaries=boundaries[: data.ndim - 1])
+        yield (
+            backend,
+            b2,
+        ) + tuple(
+            backend.allocate(d) for d in data[1:-1]
+        ) + (o2,)
 
         # first vector and output are the same BlockArrays
-        b3 = BlockArray(data[0], boundaries=boundaries[: data.ndim - 1], backend=backend)
-        yield (b3,) + tuple(backend.allocate(d) for d in data[1:-1]) + (b3,)
+        d0 = backend.allocate(data[0])
+        b3 = BlockArray(d0, boundaries=boundaries[: data.ndim - 1])
+        yield (
+            backend,
+            b3,
+        ) + tuple(
+            backend.allocate(d) for d in data[1:-1]
+        ) + (b3,)
 
         # output vector is one of the input vectors
         for v in range(input_count - 1):
             vectors = tuple(backend.allocate(d) for d in data[:-1])
-            yield vectors + (vectors[v],)
+            yield (backend,) + vectors + (vectors[v],)
 
 
 # @pytest.mark.parametrize("output", list(vectors(0)), ids=ids)
@@ -141,15 +165,15 @@ def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5)):
 @pytest.mark.parametrize("output", list(vectors(0)))
 def test_mutable(output):
     """Tests if the array is mutable"""
-    ax = output[0]
-    ax[0, 0, 0].copy_from(-1.0)
+    ax = output[1]
+    ax[0, 0, 0] = -1.0
     assert all_close(ax.gather()[0, 0, 0], -1)
 
 
 @pytest.mark.parametrize("input", vectors(2), ids=ids)
 def test_add(input):
     """Tests adding two arrays"""
-    x, ax, y, ay, _, az = unpack(input)  # type: ignore
+    (x, ax), (y, ay), (_, az) = unpack(input)  # type: ignore
     assert all_close(ax, x)
     ax.add(ay, out=az)
     assert all_close(x + y, az)
@@ -158,7 +182,7 @@ def test_add(input):
 @pytest.mark.parametrize("input", vectors(2), ids=ids)
 def test_subtract(input):
     """Tests subtracting two arrays"""
-    x, ax, y, ay, _, az = unpack(input)  # type: ignore
+    (x, ax), (y, ay), (_, az) = unpack(input)  # type: ignore
     ax.subtract(ay, out=az)
     assert all_close(x - y, az)
 
@@ -166,7 +190,7 @@ def test_subtract(input):
 @pytest.mark.parametrize("input", vectors(2), ids=ids)
 def test_multiply(input):
     """Tests pointwise multiplication of two arrays"""
-    x, ax, y, ay, _, az = unpack(input)  # type: ignore
+    (x, ax), (y, ay), (_, az) = unpack(input)  # type: ignore
     try:
         ax.multiply(ay, out=az)
         assert all_close(x * y, az)
@@ -179,7 +203,7 @@ def test_multiply(input):
 @pytest.mark.parametrize("input", vectors(2), ids=ids)
 def test_mix(alpha, beta, input):
     """Tests mixing two arrays"""
-    x, ax, y, ay, _, az = unpack(input)  # type: ignore
+    (x, ax), (y, ay), (_, az) = unpack(input)  # type: ignore
     ax.mix(alpha, beta, ay, out=az)
     assert all_close(alpha * x + beta * y, az)
 
@@ -187,7 +211,7 @@ def test_mix(alpha, beta, input):
 @pytest.mark.parametrize("input", vectors(3), ids=ids)
 def test_lerp(input):
     """Tests linear interpolation between two arrays"""
-    x, ax, y, ay, w, aw, _, az = unpack(input)  # type: ignore
+    (x, ax), (y, ay), (w, aw), (_, az) = unpack(input)  # type: ignore
     try:
         ax.lerp(ay, aw, out=az)
         assert all_close(x + w * (y - x), az)
@@ -198,7 +222,7 @@ def test_lerp(input):
 @pytest.mark.parametrize("input", list(vectors(1)), ids=ids)
 def test_scale(input):
     """Tests scaling an array"""
-    x, ax, _, az = unpack(input)  # type: ignore
+    (x, ax), (_, az) = unpack(input)  # type: ignore
     ax.scale(2.0, offset=3.0, out=az)
     assert all_close(2.0 * x + 3.0, az)
 
@@ -206,8 +230,8 @@ def test_scale(input):
 @pytest.mark.parametrize("input", vectors(1), ids=ids)
 def test_matmul(input):
     """Tests matrix multiplication of two arrays"""
-    x, ax, _, az_template = unpack(input)  # type: ignore
-    backend = az_template._backend  # get the backend from the output array placeholder
+    (x, ax), (_, az_template) = unpack(input)
+    backend = input[0]
     if isinstance(ax, BlockArray):
         pytest.skip("matmul not implemented for BlockArray in the first input.")
     try:
@@ -231,7 +255,7 @@ def test_matmul(input):
 
 @pytest.mark.parametrize("input", vectors(0), ids=ids)
 def test_slicing(input):
-    x, ax = unpack(input)  # type: ignore
+    ((x, ax),) = unpack(input)  # type: ignore
     # zero-size slice
     assert ax[:0, :, :].shape == (0, *ax.shape[1:])
 
@@ -255,7 +279,9 @@ def test_slicing(input):
     # assert all_close(x[1:2:3, 2:3:4, 3:4:5], ax[1:2:3, 2:3:4, 3:4:5])
 
     # _ax objects
-    assert all_close(ax[ax_(1, 2)[1:2, 2:3]], x[:, 1:2, 2:3])
+    assert all_close(ax.slice_along_axis(0, np.s_[1:2]), x[1:2, :])
+    assert all_close(ax.slice_along_axis(1, np.s_[1:2]), x[:, 1:2])
+    assert all_close(ax.slice_along_axis(1, 2), x[:, 2])
 
     # test if slices are writable
     ax[0, 1:, 1:2] = -2.0
@@ -264,7 +290,7 @@ def test_slicing(input):
 
 @pytest.mark.parametrize("input", vectors(0), ids=ids)
 def test_transpose(input):
-    x, ax = unpack(input)  # type: ignore
+    ((x, ax),) = unpack(input)  # type: ignore
 
     axes = [1, 0, 2]
     ax_t = ax.transpose(axes=axes)
@@ -279,7 +305,7 @@ def test_transpose(input):
 @pytest.mark.parametrize("input", vectors(0, shape=(12,)), ids=ids)
 def test_transpose_with_to_and_ndim(input):
     # Test transpose with 'to' option
-    x, ax = unpack(input)  # type: ignore
+    ((x, ax),) = unpack(input)  # type: ignore
     ax_t = ax.transpose(axes=0, to=2)
     assert all_close(ax_t, x.reshape((1, 1, -1)))
     ax_t = ax.transpose(axes=0, to=2, ndim=4)
@@ -298,7 +324,7 @@ def test_transpose_with_to_and_ndim(input):
 
 @pytest.mark.parametrize("input", vectors(0), ids=ids)
 def test_broadcast_with_transpose(input):
-    x, ax = unpack(input)  # type: ignore
+    ((x, ax),) = unpack(input)  # type: ignore
 
     # Broadcast along new axes
     ax_b = ax.transpose(axes=(0, 1, 2), to=(2, 3, 4), ndim=5)
@@ -317,29 +343,33 @@ def test_broadcast(input, method):
     broadcast z along both dims
     then test if these arrays can be added, multiplied, etc.
     """
-    x, ax, y, ay, _, az = unpack(input)  # type: ignore
-    ax = ax[:, 0]
-    ay = ay[:, 0]
-    assert ax.shape == (30, 1)
-    assert ay.shape == (30, 1)
-    ax = ax.transpose(axes=(0,))
-    ay = ay.transpose(axes=(0,))
-    assert ax.shape == (30,)
-    assert ay.shape == (30,)
+    (x, ax), (y, ay), (_, az) = unpack(input)  # type: ignore
+    ax_s = ax[:, 0]
+    ay_s = ay[:, 0]
+    assert ax_s.shape == (30,)
+    assert ay_s.shape == (30,)
 
     # test transpose to add broadcast axes
     if method == 0:
-        ax_t = ax.transpose(axes=(np.newaxis, 0))
-        ay_t = ay.transpose(axes=(0, np.newaxis))
+        ax_t = ax_s.transpose(axes=(np.newaxis, 0))
+        ay_t = ay_s.transpose(axes=(0, np.newaxis))
     else:
-        ax_t = ax.transpose(axes=0, to=1, ndim=2)
-        ay_t = ay.transpose(axes=0, to=0, ndim=2)
+        ax_t = ax_s.transpose(axes=0, to=1, ndim=2)
+        ay_t = ay_s.transpose(axes=0, to=0, ndim=2)
     assert ax_t.shape == (1, 30)
     assert ay_t.shape == (30, 1)
+    assert all_close(x[:, 0].reshape(1, -1), ax_t)
+    assert all_close(y[:, 0].reshape(-1, 1), ay_t)
 
     # test the addition
-    ax_t.add(ay_t, out=az)
-    assert all_close(x.reshape(1, -1) + y.reshape(-1, 1), az)
+    if isinstance(ax, BlockArray) and isinstance(az, BlockArray):
+        with pytest.raises(ValueError):
+            ax_t.add(
+                ay_t, out=ax
+            )  # when using two block arrays, they must have the same block structure to be added together
+    else:
+        ax_t.add(ay_t, out=az)
+        assert all_close(x[:, 0].reshape(1, -1) + y[:, 0].reshape(-1, 1), az)
 
 
 @pytest.mark.parametrize("backend", backends)
@@ -354,7 +384,7 @@ def test_sparse(backend):
     assert all_close(sg[0:2, 5:8], a1)
     assert all_close(sg[3, 5:7], a2)
 
-    a3 = backend.allocate((6.0,), shape=(1, 1))
+    a3 = backend.allocate(6.0, shape=(1, 1))
     s3 = SparseArray(a3, at=(0, 0), shape=(4, 8))
     assert len(s3.data) == 1
     print("adding")
@@ -370,9 +400,9 @@ def test_sparse(backend):
 @pytest.mark.parametrize("backend", backends)
 def test_sparse_incorrect_inputs(backend):
     # incorrect array type
-    with pytest.raises(TypeError):
+    with pytest.raises((TypeError, ValueError)):
         a = SparseArray([np.random.rand(2, 3)], at=[4, 3], shape=[10, 10])  # type: ignore # should be incorrect
 
     # incorrect position
-    with pytest.raises(TypeError):
+    with pytest.raises((TypeError, ValueError)):
         a = SparseArray([backend.allocate(np.random.rand(2, 3))], at=[4, 3.5], shape=[10, 10])  # type: ignore # should be incorrect

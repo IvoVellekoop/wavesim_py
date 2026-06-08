@@ -18,9 +18,7 @@ class Array(ABC):
     """
 
     def __init__(self, /, *, shape: shape_like, dtype: np.dtype, **kwargs):
-        if dtype not in (np.float16, np.float32, np.float64, np.complex64, np.complex128):
-            raise ValueError(f"Unsupported data type {dtype}")
-        self.dtype = dtype
+        self.dtype = np.dtype(dtype)
         self.shape = tuple(shape)
         self._kwargs = kwargs
 
@@ -31,40 +29,36 @@ class Array(ABC):
         """Return a view of the array with the specified slices.
 
         Args:
-            slices: tuple of slices or indices for each dimension.
-                Negative numbers are counted from the end of the array.
-                If an integer is used for indexing, the indexed dimension is removed from the shape (as in numpy).
-                Alternatively, an ax_ object may be used for indexing.
+            numpy-style indexing expression, which can be a single integer or slice, a tuple of integer/slice objects
 
         Raises:
             IndexError: if the slice is out of bounds
         """
-        return self._slice(*slices_to_pos(slices, self.shape))
+        ...
 
-    def slice(self, start: Iterable[int], stop: Iterable[int]) -> "Array":
-        """Return a view of the array with the specified slices.
+    # def slice(self, start: Iterable[int], stop: Iterable[int]) -> "Array":
+    #     """Return a view of the array with the specified slices.
 
-        The specified start and stop point must lie within the array boundaries,
-        except for broadcast axes, for which the start and stop points are ignored
-        and an axis of size 1 is returned.
+    #     The specified start and stop point must lie within the array boundaries,
+    #     except for broadcast axes, for which the start and stop points are ignored
+    #     and an axis of size 1 is returned.
 
-        Args:
-            start: start position for each axis
-            stop: stop position for each axis
-                The slices are all guaranteed lie inside the array boundaries:
-                0 ≤ start ≤ stop ≤ shape
-        """
-        start = np.fromiter((start_ if sz != 1 else 0 for start_, sz in zip(start, self.shape)), dtype=int)
-        stop = np.fromiter((stop_ if sz != 1 else 1 for stop_, sz in zip(stop, self.shape)), dtype=int)
-        return self._slice(start, stop)
+    #     Args:
+    #         start: start position for each axis
+    #         stop: stop position for each axis
+    #             The slices are all guaranteed lie inside the array boundaries:
+    #             0 ≤ start ≤ stop ≤ shape
+    #     """
+    #     start = np.fromiter((start_ if sz != 1 else 0 for start_, sz in zip(start, self.shape)), dtype=int)
+    #     stop = np.fromiter((stop_ if sz != 1 else 1 for stop_, sz in zip(stop, self.shape)), dtype=int)
+    #     return self._slice(start, stop)
 
     def __setitem__(self, slices: indexing_type, value):
         """Set the data of the array with the specified slices.
 
-        The value can be a scalar, a numpy array, or another Array object, or anything else that the backend supports.
+        The slice indices are numpy-style.
         """
-        s = self[slices]
-        s.copy_from(value)
+        ...
 
     @property
     def ndim(self):
@@ -85,17 +79,39 @@ class Array(ABC):
         """Returns the inner product of this array with another array, defined as the sum of the products of the elements."""
         ...
 
-    @abstractmethod
-    def _slice(self, start: np.ndarray, stop: np.ndarray) -> "Array":
-        """Returns a slice of the array.
+    def slice_along_axis(self, axis: int, selection: slice | int) -> "Array":
+        """Returns a slice of the array along one axis.
+
+        This is a helper function for slicing the array along one axis, which is used in the implementation of the __getitem__ method.
+        The slice is specified as a slice object or an integer index. If the slice is an integer index, the returned array has one less dimension than the original array.
 
         Args:
-            start: start position for each axis
-            stop: stop position for each axis
-                The slices are all guaranteed lie inside the array boundaries:
-                0 ≤ start ≤ stop ≤ shape
+            axis: the axis along which to slice
+            selection: the slice to apply along the specified axis
+            is_integer: whether the slice is an integer index
         """
-        ...
+        # todo: simplify transpose -> moveaxis / rollaxis
+        from_axes = tuple(i for i in range(self.ndim))
+        to_axes = (axis,) + tuple(i for i in range(self.ndim) if i != axis)
+        retval = self.transpose(from_axes, to=to_axes)[selection]
+        if not isinstance(selection, int):
+            # if axis is not reduced, transpose back to the original order
+            if not isinstance(selection, slice):
+                raise ValueError("slice must be a slice object or an integer index")
+            retval = retval.transpose(to_axes, to=from_axes)
+        return retval
+
+    # @abstractmethod
+    # def _slice(self, start: np.ndarray, stop: np.ndarray) -> "Array":
+    #     """Returns a slice of the array.
+
+    #     Args:
+    #         start: start position for each axis
+    #         stop: stop position for each axis
+    #             The slices are all guaranteed lie inside the array boundaries:
+    #             0 ≤ start ≤ stop ≤ shape
+    #     """
+    #     ...
 
     @abstractmethod
     def copy_from(self, source):

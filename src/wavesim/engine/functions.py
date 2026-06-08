@@ -89,7 +89,9 @@ def pad(
         return combine(padded)
 
 
-def _pad_1d(blocks: NDArray[Array], width: int, axis: int, left: bool, mode: str, backend: Backend) -> NDArray[Array]:
+def _pad_1d(
+    blocks: NDArray[np.generic], width: int, axis: int, left: bool, mode: str, backend: Backend
+) -> NDArray[np.generic]:
     padding = np.empty_like(blocks)
     for block_index, block in np.ndenumerate(blocks):
         shape = list(block.shape)

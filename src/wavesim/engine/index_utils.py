@@ -1,9 +1,11 @@
 from typing import Iterable, SupportsIndex, Sequence
 
 import numpy as np
+from numpy.typing import NDArray
 
 shape_like = Sequence[int] | np.ndarray[tuple[int, ...]]
 slice_entry = slice | SupportsIndex
+
 
 class ax_:  # noqa. A special class name is ok for this special class
     """A placeholder for the axis argument in functions that operate along an axis.
@@ -13,7 +15,7 @@ class ax_:  # noqa. A special class name is ok for this special class
     All other axes in the indexing expression are treated as ``:``
     For example:
 
-        data[ax_(3, 6)[5:6, :]]
+        data[ax_(3, 6)[5:6, ]]
 
     is equivalent to:
 
@@ -42,7 +44,8 @@ class ax_:  # noqa. A special class name is ok for this special class
         all_slices += (slice(None),) * (ndim - len(all_slices))
         return all_slices
 
-indexing_type = slice_entry | Iterable[slice_entry] | ax_
+
+indexing_type = slice_entry | Iterable[slice_entry]
 
 
 def roi_start(slices: tuple[slice, ...]) -> tuple[int, ...]:
@@ -56,7 +59,9 @@ def roi_start(slices: tuple[slice, ...]) -> tuple[int, ...]:
     return tuple(s.start for s in slices)
 
 
-def slices_to_pos(slices: indexing_type, shape: shape_like) -> tuple[np.ndarray, np.ndarray]:
+def slices_to_pos(
+    slices: indexing_type, shape: shape_like
+) -> tuple[NDArray[np.integer], NDArray[np.integer], NDArray[np.bool_]]:
     """Convert a tuple of slices to start and end position
 
     This function processes integer indices, slices with positive, negative and None entries, and ax_ objects.
@@ -77,11 +82,12 @@ def slices_to_pos(slices: indexing_type, shape: shape_like) -> tuple[np.ndarray,
         slices = slices.generate(ndim)
     elif not isinstance(slices, Iterable):
         slices = (slices,)
-    if len(slices) != ndim: # type:ignore
+    if len(slices) != ndim:  # type: ignore
         raise ValueError(f"The number of slices should match the dimensionality of the array {ndim}")
 
     slice_start = np.zeros(ndim, dtype=int)
     slice_stop = np.ones(ndim, dtype=int)
+    is_integer = np.zeros(ndim, dtype=bool)
     for d, s in enumerate(slices):
         if shape[d] == 1:
             # Special case for broadcasting that allows us to select a region in a broadcast array.
@@ -96,15 +102,17 @@ def slices_to_pos(slices: indexing_type, shape: shape_like) -> tuple[np.ndarray,
                 raise NotImplementedError("Slices with step != 1 are not supported")
             slice_start[d] = _process_index(s.start, shape=shape[d], default=0)
             slice_stop[d] = _process_index(s.stop, shape=shape[d], default=shape[d])
+            is_integer[d] = False
             if slice_stop[d] < slice_start[d]:
                 raise IndexError(f"Invalid slice {s} for shape {shape}")
         else:  # int
             slice_start[d] = _process_index(s, shape=shape[d], default=shape[d])
             slice_stop[d] = slice_start[d] + 1
+            is_integer[d] = True
         if slice_start[d] < 0 or slice_stop[d] > shape[d] + 1:
             raise IndexError(f"Slice {s} out of bounds for shape {shape}")
 
-    return slice_start, slice_stop
+    return slice_start, slice_stop, is_integer
 
 
 def _process_index(index: SupportsIndex | None, shape: int, default: int) -> int:

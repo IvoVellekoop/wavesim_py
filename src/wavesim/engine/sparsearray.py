@@ -1,9 +1,9 @@
 from typing import Sequence
 import numpy as np
 
-from .array import Array, scalar, Backend
-from .index_utils import shape_like
-from .numpyarray import NumpyArray
+from wavesim.engine.array import Array, scalar, Backend
+from wavesim.engine.index_utils import shape_like, indexing_type, slices_to_pos
+from wavesim.engine.numpyarray import NumpyArray
 
 
 class SparseArray(Array):
@@ -33,15 +33,15 @@ class SparseArray(Array):
             if not all(isinstance(a, Array) for a in data):
                 raise TypeError("data must be an Array or a sequence of Arrays")
 
-        self.data = data
-        self.positions = np.asarray(at).reshape(-1, len(shape))
-        if len(self.data) != len(self.positions):
+        if len(data) != len(at):
             raise ValueError("The number of arrays and positions must match")
+        self.data = data
         if len(self.data) == 0:
             if dtype is None:
-                raise ValueError("dtype must be specified when no arrays are provided")
+                raise ValueError("dtype must be specified when data is empty")
             self.positions = np.zeros((0, len(shape)), dtype=int)
         else:
+            self.positions = np.asarray(at).reshape(-1, len(shape))
             dtype = self.data[0].dtype if dtype is None else dtype
             if self.positions.dtype.kind != "i":
                 raise TypeError("Positions must be integers")
@@ -63,7 +63,7 @@ class SparseArray(Array):
             if a.dtype != dtype:
                 raise ValueError("All arrays must have the same data type")
 
-        super().__init__(shape=shape, dtype=dtype, at=at)
+        super().__init__(shape=shape, dtype=dtype)
 
     def gather(self) -> np.ndarray:
         result = NumpyArray(None, shape=self.shape, dtype=self.dtype)
@@ -72,19 +72,46 @@ class SparseArray(Array):
             out_.copy_from(a_.gather())
         return result.gather()
 
-    def _slice(self, start: np.ndarray, stop: np.ndarray) -> Array:
+    def __getitem__(self, slices: indexing_type) -> "SparseArray":
         data = []
         at = []
-        for a, pos in zip(self.data, self.positions):
-            # convert to array-relative position and crop slices to fit within the array
-            relative_start = np.maximum(start - pos, 0)
-            relative_stop = np.minimum(stop - pos, a.shape)
-            if all(relative_start < relative_stop):  # noqa
-                data.append(a._slice(relative_start, relative_stop))
-                at.append(tuple(np.maximum(pos - start, 0)))
+        start, stop, is_integer = slices_to_pos(slices, shape=self.shape)
 
-        shape = stop - start
+        # for each of blocks, select the appropriate subvolume
+        for a, pos in zip(self.data, self.positions):
+            sub_slices = []
+            sub_pos = []
+            skip = False
+            for s_start, s_stop, s_int, p, sa in zip(start, stop, is_integer, pos, a.shape):
+                if s_int:
+                    if s_start - p < 0 or s_start - p >= sa:  # slice is out of bounds, skip the block completely
+                        skip = True
+                        break
+                    sub_slices.append(s_start - p)  # block-relative position of the slice
+                    # sub_pos.append(0)  # new absolute position of the slice
+                else:
+                    rel_start = np.maximum(s_start - p, 0) if s_start is not None else 0
+                    rel_stop = np.minimum((s_stop - p), sa) if s_stop is not None else sa
+                    if rel_start >= rel_stop:  # slice is out of bounds, skip the block completely
+                        skip = True
+                        break
+                    sub_slices.append(slice(rel_start, rel_stop))  # block-relative position of the slice
+                    sub_pos.append(p - s_start + rel_start)  # new absolute position of the slice
+            if skip:
+                break
+
+            data.append(a[*sub_slices])
+            at.append(tuple(sub_pos))
+
+        shape = tuple(int(s_stop - s_start + 1) for s_start, s_stop, s_int in zip(start, stop, is_integer) if not s_int)
         return SparseArray(data, at=at, shape=shape, dtype=self.dtype)
+
+    def __setitem__(self, slices: indexing_type, value):
+        """Set the data of the array with the specified slices.
+
+        The slice indices are numpy-style.
+        """
+        raise NotImplementedError("SparseArray does not support item assignment")
 
     def transpose(
         self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
@@ -194,5 +221,22 @@ def blocked(*args):
         args: Arrays to iterate over. The first array should be a sparsearray
     """
     for a, pos in zip(args[0].data, args[0].positions):
-        stop = np.add(pos, a.shape)
-        yield a, *tuple(b._slice(pos, stop) if isinstance(b, Array) else b for b in args[1:])
+        slices = tuple(slice(p, p + s) for p, s in zip(pos, a.shape))
+        yield a, *tuple(b[slices] if isinstance(b, Array) else b for b in args[1:])
+
+
+if __name__ == "__main__":
+    # test the SparseArray implementation
+    from wavesim.engine.numpyarray import NumpyBackend
+
+    backend = NumpyBackend(np.float32)
+    a = backend.allocate(1.0, shape=(2, 2))
+    a[0, 0] = 2.0
+    sparse = SparseArray(a, at=[(1, 0)], shape=(5, 4))
+    print(sparse.gather())
+    sliced = sparse[0:2, 0:2]
+    print(sliced.gather())
+    sliced2 = sparse[1, :]
+    print(sliced2.gather())
+    sliced3 = sparse[-1, 1:-1]
+    print(sliced3.gather())

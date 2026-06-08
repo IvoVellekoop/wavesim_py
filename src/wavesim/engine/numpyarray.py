@@ -4,8 +4,8 @@ from numba import njit
 import numpy as np
 import scipy
 
-from .array import Backend, array_like, scalar, Array
-from .index_utils import shape_like, pos_to_slices
+from wavesim.engine.array import Backend, array_like, scalar, Array
+from wavesim.engine.index_utils import shape_like, pos_to_slices, indexing_type
 
 
 class NumpyBackend(Backend):
@@ -70,8 +70,23 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
-    def _slice(self, start: np.ndarray, stop: np.ndarray) -> "NumpyArray":
-        return NumpyArray(self.d[*pos_to_slices(start, stop)])
+    def __getitem__(self, slices: indexing_type) -> "Array":
+        """Return a view of the array with the specified slices.
+
+        Args:
+            numpy-style indexing expression, which can be a single integer or slice, a tuple of integer/slice objects
+
+        Raises:
+            IndexError: if the slice is out of bounds
+        """
+        return NumpyArray(self.d[slices])
+
+    def __setitem__(self, slices: indexing_type, value: "NumpyArray | scalar"):
+        """Set the data of the array with the specified slices.
+
+        The slice indices are numpy-style.
+        """
+        self.d[slices] = value.d if isinstance(value, NumpyArray) else value
 
     def gather(self):
         return self.d

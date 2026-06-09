@@ -69,6 +69,11 @@ class BoundarySpecs:
 
         If `flexible_widths` is True, the widths of non-periodic boundaries are increased to a product of small prime factors to enable efficient FFTs.
         """
+        if len(shape) != self.widths.shape[0] and self.widths.shape[0] != 1:
+            raise ValueError(
+                f"Shape has {len(shape)} dimensions, but BoundarySpecs have {self.widths.shape[0]} dimensions"
+            )
+
         padded_widths = np.asarray(shape, dtype=np.int64) + self.widths.sum(axis=-1)
         if self.flexible_widths:
             original_padded_widths = padded_widths.copy()
@@ -136,7 +141,7 @@ def pad(
 
     # apply the padding functions for each dimension
     for d, roi_slice in enumerate(roi_slices):
-        if not boundary_specs.periodic[d]:
+        if roi_slice.stop > roi_slice.start:
             fn = boundary_specs.padding_function[d]
             left = out[: roi_slice.start + margin]
             right = out[roi_slice.stop - margin :]
@@ -173,12 +178,12 @@ def pad_interpolate(left: Array, right: Array, margin: int, backend: Backend | N
 
     # linearly interpolate from rightmost value to leftmost value (across array bounds)
     # the taper covers the range between the marins (so the endpoints 0 and 1 are excluded)
-    taper = backend.allocate(np.linspace(0.0, 1.0, left_width + right_width + 1, endpoint=False), is_complex=True)[1:]
+    np_taper = np.linspace(0.0, 1.0, left_width + right_width + 1, endpoint=False)[1:]
+    taper = backend.allocate(np.expand_dims(np_taper, axis=tuple(range(1, right.ndim))), is_complex=True)
 
     # store first part at the right edge, and second part at the left edge
-    right_value.lerp(left_value, taper, out=taper)
-    right[margin:] = taper[:right_width]
-    left[:-margin] = taper[right_width:]
+    right_value.lerp(left_value, taper[:right_width], out=right[margin:])
+    right_value.lerp(left_value, taper[right_width:], out=left[:-margin])
 
 
 def pad_linear_absorption(
@@ -206,12 +211,12 @@ def pad_linear_absorption(
         pad_repeat(left, right, margin, backend)
 
     # linearly taper the values at the edge towards 1j * strength.
-    for x, flip in ((left, True), (right, False)):
-        width = x.shape[0] - margin
-        taper = np.linspace(0.0, 1.0, width, endpoint=False)
+    for x, flip in ((left[:-margin], True), (right[margin:], False)):
+        np_taper = np.linspace(0.0, 1.0, x.shape[0] + 1, endpoint=True)[1:]
         if flip:
-            taper = taper[::-1]
-        x.lerp(1j * strength, backend.allocate(taper), out=x)
+            np_taper = np_taper[::-1]
+        taper = backend.allocate(np.expand_dims(np_taper, axis=tuple(range(1, right.ndim))), is_complex=True)
+        x.lerp(1j * strength, taper, out=x)
 
 
 def edges(x: Array, widths: boundary_spec, empty_as_none: bool = False) -> NDArray[np.object_]:

@@ -123,20 +123,24 @@ def test_add_absorbing_boundaries(backend, boundary_widths, strength):
         widths=boundary_widths,
         padding_function=pad_linear_absorption,
         arguments={"strength": strength},
-        flexible_widths=False,
+        flexible_widths=False,  # only for testing. In practice, flexible widths should be used to ensure efficient FFTs
     )
     result, roi = pad(permittivity, boundary, backend=backend, is_complex=True)
     p = result.gather()
-    assert np.allclose(p[roi], permittivity)
+    assert all_close(p[roi], permittivity)
     assert np.all(p.imag >= 0)
     assert np.isclose(p.imag.max(), strength)
+    import matplotlib.pyplot as plt
+
+    plt.imshow(p[10, :, :].imag)
     for d in range(p.ndim):
         # check that the real part increases towards the center
         # and the imaginary part decreases towards the center
-        assert np.all(np.diff(p.real[: boundary.widths[d, 0]]) > 0)
-        assert np.all(np.diff(p.real[-boundary.widths[d, 1] :]) > 0)
-        assert np.all(np.diff(p.imag[: boundary.widths[d, 0]]) < 0)
-        assert np.all(np.diff(p.imag[-boundary.widths[d, 1] :]) < 0)
+        assert np.all(np.diff(p.real[: boundary.widths[d, 0], 8, 8], axis=0) > 0)
+        assert np.all(np.diff(p.real[-boundary.widths[d, 1] :, 8, 8], axis=0) < 0)
+        assert np.all(np.diff(p.imag[: boundary.widths[d, 0], 8, 8], axis=0) < 0)
+        assert np.all(np.diff(p.imag[-boundary.widths[d, 1] :, 8, 8], axis=0) > 0)
+        p = np.moveaxis(p, 0, -1)
 
 
 def test_construct_source_point():

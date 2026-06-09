@@ -6,7 +6,7 @@ from numpy.typing import NDArray
 import scipy
 
 from wavesim.engine.array import Backend, scalar, Array
-from wavesim.engine.index_utils import shape_like, pos_to_slices, indexing_type
+from wavesim.engine.index_utils import shape_like
 
 
 class NumpyBackend(Backend):
@@ -83,7 +83,7 @@ class NumpyArray(Array):
         else:
             return NumpyArray(data)
 
-    def gather(self):
+    def gather(self) -> NDArray[np.number]:
         return self.d
 
     def copy_from(self, source):

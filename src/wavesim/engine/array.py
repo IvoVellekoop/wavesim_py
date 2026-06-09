@@ -5,7 +5,7 @@ from typing import Sequence, Iterable, SupportsIndex, overload
 import numpy as np
 from numpy.typing import NDArray
 
-from .index_utils import slices_to_pos, shape_like, indexing_type
+from .index_utils import shape_like, indexing_type
 
 # Define type aliases for better readability
 scalar = np.number | int | float | complex
@@ -135,7 +135,7 @@ class Array(ABC):
         ...
 
     @abstractmethod
-    def gather(self) -> np.ndarray:
+    def gather(self) -> NDArray[np.number]:
         """Return the data as a numpy array"""
         ...
 

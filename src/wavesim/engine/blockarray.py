@@ -4,7 +4,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from wavesim.engine.array import scalar, Array
-from wavesim.engine.index_utils import indexing_type, slices_to_pos
+from wavesim.engine.index_utils import slices_to_pos
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.sparsearray import SparseArray
 
@@ -61,7 +61,7 @@ class BlockArray(Array):
             raise ValueError("x must be an Array or an ndarray of Arrays with dtype=object")
         super().__init__(shape=shape, dtype=dtype)
 
-    def gather(self) -> np.ndarray:
+    def gather(self) -> NDArray[np.number]:
         """Combine the subarrays into a single array
 
         This is done by adding this array to a numpy zero array.

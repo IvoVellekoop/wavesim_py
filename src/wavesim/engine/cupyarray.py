@@ -3,10 +3,11 @@ import cupyx.scipy.fft as cufft
 from cupy import cuda
 from typing import Sequence
 import numpy as np
+from numpy.typing import NDArray
 
 from wavesim.engine.array import Backend, scalar, Array
 from wavesim.engine.numpyarray import NumpyArray
-from wavesim.engine.index_utils import shape_like, pos_to_slices, indexing_type
+from wavesim.engine.index_utils import shape_like
 import logging
 
 logger = logging.getLogger(__name__)
@@ -100,7 +101,7 @@ class CupyArray(Array):
         else:
             return CupyArray(self.d[slices])
 
-    def gather(self):
+    def gather(self) -> NDArray[np.number]:
         return self.d.get()
 
     def copy_from(self, source):

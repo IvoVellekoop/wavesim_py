@@ -1,8 +1,9 @@
 from typing import Sequence, SupportsIndex, overload
 import numpy as np
+from numpy.typing import NDArray
 
 from wavesim.engine.array import Array, scalar, Backend
-from wavesim.engine.index_utils import shape_like, indexing_type, slices_to_pos
+from wavesim.engine.index_utils import shape_like, slices_to_pos
 from wavesim.engine.numpyarray import NumpyArray
 
 
@@ -85,7 +86,7 @@ class SparseArray(Array):
 
         super().__init__(shape=shape, dtype=dtype)
 
-    def gather(self) -> np.ndarray:
+    def gather(self) -> NDArray[np.number]:
         result = NumpyArray(None, shape=self.shape, dtype=self.dtype)
         result.copy_from(0.0)  # first set the output to zero, then add the sparse parts
         for a_, out_ in blocked(self, result):

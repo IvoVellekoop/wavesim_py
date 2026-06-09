@@ -138,6 +138,17 @@ class SparseArray(Array):
             return value
         return SparseArray(data, at=at, shape=shape, dtype=self.dtype)
 
+    def roll_axis(self, count: int = -1) -> Array:
+        # transpose positions
+        positions = np.roll(self.positions, count, axis=0)
+
+        # transpose the blocks themselves
+        data = tuple(d.roll_axis(count) for d in self.data)
+
+        # transpose shape
+        shape = np.roll(self.shape, count)
+        return SparseArray(data, at=positions, shape=shape)
+
     def transpose(
         self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> Array:

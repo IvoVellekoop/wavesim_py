@@ -2,11 +2,22 @@ import pytest
 import numpy as np
 from random import choice
 
-from wavesim.engine import combine, edges, pad, NumpyArray, shape_like, BlockArray, block_edges
+from wavesim.engine import edges, pad, NumpyArray, BlockArray, block_edges
+from wavesim.engine.array import Backend
 from wavesim.engine.blockarray import split_equally
+from wavesim.engine.cupyarray import CupyBackend
+from wavesim.engine.functions import BoundarySpecs, pad_zero
+from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.utilities.create_source import point_source, gaussian_beam, plane_wave
-from wavesim.utilities import add_absorbing_boundaries, all_close, create_source
+from wavesim.utilities import add_absorbing_boundaries, all_close
 from . import random_vector
+
+backends: list[Backend] = [
+    NumpyBackend(np.float32),
+    CupyBackend(np.float32),
+    NumpyBackend(np.float64),
+    CupyBackend(np.float64),
+]
 
 """Test of the utility functions."""
 
@@ -17,7 +28,7 @@ def test_partition_combine(size, n_domains):
     x = random_vector(size)
 
     partitions = BlockArray(x, boundaries=split_equally(x.shape, n_domains))
-    combined = combine(partitions)
+    combined = partitions.gather()
     assert all_close(combined, x)
     assert partitions.blocks.shape == n_domains
 
@@ -74,11 +85,19 @@ def test_block_edges():
     assert edges_[0, 0, 0, 1, 0].shape == (2, 0, 1)
 
 
-def test_pad():
-    x = random_vector((5, 4, 6))
-    widths = [(1, 2), (0, 0), (3, 1)]
-    padded = pad(x, widths)
-    assert padded.shape == tuple(x.shape[d] + sum(w) for d, w in enumerate(widths))
+@pytest.mark.parametrize("backend", backends)
+def test_pad_zero(backend):
+    x = random_vector((5, 4, 6), backend=backend)
+    boundary = BoundarySpecs(widths=[(1, 2), (0, 0), (3, 1)], padding_function=pad_zero, flexible_widths=False)
+    assert np.allclose(boundary.periodic, (False, True, False))
+    padded, roi = pad(x, boundary, backend=backend)
+
+    for _ in range(2):
+        assert padded.shape == tuple(x.shape[d] + sum(w) for d, w in enumerate(boundary.widths))
+        assert all_close(padded[roi], x)
+        padded[roi].subtract(x, out=padded[roi])
+        assert all_close(padded, 0)
+        pad(x, boundary, out=padded)  # try again, with pre-allocated output array
 
 
 @pytest.mark.parametrize(

@@ -148,6 +148,36 @@ class Array(ABC):
         """
         ...
 
+    def roll_axis(self, count: int = -1) -> "Array":
+        """Transposes the array by rolling all axes to the right (towards higher indices) by the specified count.
+
+        Args:
+            count: the number of times to roll the axes. When negative, rolls to the left (towards lower indices).
+                default is -1, which rolls the axes to the left by one position, 'selecting' the next axis of the array.
+
+        This function can be used to quickly isolate an axis (putting it at the front),
+        and then roll the axes back to their original order:
+        ```
+        # roll axis 2 to the front
+        x_rolled = x.roll_axis(-2)
+
+        # do something with x_rolled, which now has the original axis 2 at the front
+
+        # roll the axes back to their original order
+        x = x_rolled.roll_axis(2)
+        ```
+
+        The function can also be called in a loop over all dimensions:
+        ```
+        for _ in range(x.ndim):
+            x[0] = 5  # example of modifying the first element along the d'th axis, which is now at the front after rolling
+            x = x.roll_axis() # roll to the next axis (default count = -1)
+        ```
+        In this case, make sure to call the function with the same count as the number of dimensions,
+        to roll all axes back to their original order at the end of the loop.
+        """
+        ...
+
     @abstractmethod
     def transpose(
         self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None

@@ -35,11 +35,13 @@ def add_absorbing_boundaries(
     strength: float,
     *,
     periodic: Sequence[bool] | None = None,
-    backend: Backend,
+    backend: Backend | None = None,
 ) -> tuple[Array, tuple[slice, ...]]:
     """Pads the permittivity array with absorbing boundaries.
 
-    todo: optimize
+    This function uses `backend` to create a new array for the padded permittivity.
+    Calls 'pad' with a custom extrapolation function that adds a linear ramp absorption profile to the edges of the array,
+    with a maximum imaginary part of `strength`.
 
     Args:
         permittivity: The permittivity array
@@ -55,6 +57,9 @@ def add_absorbing_boundaries(
         - permittivity: The permittivity array with absorbing boundaries added.
         - roi: A tuple of slices that can be used to extract the original permittivity array from the padded array.
     """
+    # allocate new zero array for the permittivity with absorbing boundaries (of complex type)
+    # call, and compute the coordinates of the boundaries
+
     ndim = permittivity.ndim
     # ensure permittivity has a complex data type
     permittivity = backend.allocate(permittivity.gather(), is_complex=True, copy=False)

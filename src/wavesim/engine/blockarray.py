@@ -137,6 +137,18 @@ class BlockArray(Array):
     def __iter__(self) -> Iterable[Array]:
         return self.blocks.flat  # type: ignore
 
+    def roll_axis(self, count: int = -1) -> Array:
+        # transpose block structure
+        blocks = self.blocks.copy()
+        for _ in range(count % self.ndim):
+            blocks = np.moveaxis(blocks, -1, 0)  # take last axis and prepend to the beginning
+
+        # transpose the blocks themselves
+        for idx in np.nditer(blocks.shape):
+            blocks[idx] = blocks[idx].roll_axis(count)
+
+        return BlockArray(blocks)
+
     def transpose(
         self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> Array:
@@ -371,7 +383,7 @@ def block_iter(*args) -> Generator[tuple[Array, ...], None, None]:
         if len(args) == 1:
             yield args[0][idx]
         else:
-            yield tuple(a[idx] for a in args)
+            yield tuple(a[idx] for a in args)  # type: ignore
 
 
 def block_enumerate(*args) -> Generator[tuple[Any, ...], None, None]:

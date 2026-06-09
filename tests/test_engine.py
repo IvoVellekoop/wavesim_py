@@ -151,17 +151,6 @@ def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5)):
             yield (backend,) + vectors + (vectors[v],)
 
 
-# @pytest.mark.parametrize("output", list(vectors(0)), ids=ids)
-# def test_clone(output):
-#     x, ax = unpack(output)
-#     assert all_close(x, ax)
-#     cax = clone(ax)
-#     # modify cax
-#     cax.copy_from(-1.0)
-#     assert not all_close(x, cax, plot=False)
-#     assert all_close(x, ax)
-
-
 @pytest.mark.parametrize("output", list(vectors(0)))
 def test_mutable(output):
     """Tests if the array is mutable"""

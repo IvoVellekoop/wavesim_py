@@ -1,94 +1,178 @@
-from typing import Sequence, SupportsIndex
+from typing import Callable, Sequence, SupportsIndex
 import numpy as np
+import scipy
 from numpy.typing import NDArray
 
 from wavesim.engine.array import Array, Backend
-from wavesim.engine.blockarray import BlockArray, block_shape, block_iter
+from wavesim.engine.blockarray import block_shape, block_iter
 
 boundary_spec = SupportsIndex | Sequence[tuple[SupportsIndex, SupportsIndex]]
 
 
-def combine(x: BlockArray, backend: Backend | None = None) -> Array:
-    """Concatenates a BlockArray into a single array
+class BoundarySpecs:
+    """Class to hold the boundary specifications for padding and periodicity
 
-    The returned array has the same dtype and Array class as the first block in the original BlockArray.
+    The boundary specifications include the widths of the boundaries along each dimension,
+    whether the boundaries are periodic, and the padding function to use for non-periodic boundaries.
+    The widths can be specified as:
+
+        - a single integer (same padding along all axes)
+        - a sequence of integers (different padding along each axis, but same on both sides)
+        - a sequence of tuples of integers (different padding on each side of each axis)
+
+    The periodicity can be specified as a sequence of booleans (one for each dimension).
+    When absent, it is assumed that all boundaries with zero widths are periodic.
 
     Args:
-        x: The BlockArray to combine. The blocks must be compatible for concatenation.
-        backend: The backend to use for allocating the combined array. If None, the backend of the first block is used.
+        widths: The widths of the boundaries along each dimension.
+        periodic: A sequence of booleans indicating whether the boundaries along each dimension are periodic.
+            If None, all boundaries with zero widths are assumed to be periodic.
+        padding_function: The function to use for padding non-periodic boundaries. For built-in functions, see `pad_zero_pad` and `pad_linear_absorption`.
+            A different function can be specified for each dimension by providing a sequence of functions.
+        flexible_widths: If True, the widths of non-periodic boundaries can be automatically increased to enable an efficient fft.
+        ndim: Number of dimensions. Only needed if widths, periodic, and padding_function are scalars.
     """
-    if backend is not None:
-        template = x
-        while isinstance(template, BlockArray):
-            template = x.blocks.flat[0]
-        backend = template.backend
 
-    retval = backend.allocate(None, shape=x.shape, is_complex=x.is_complex)
-    x.copy_to(retval)
-    return retval
+    def __init__(
+        self,
+        widths: Sequence[tuple[int, int]] | Sequence[int] | int | NDArray[np.integer],
+        *,
+        periodic: Sequence[bool] | None = None,
+        padding_function: Callable | Sequence[Callable],
+        flexible_widths: bool = True,
+        ndim: int = -1,
+    ):
+        w = np.asarray(widths)
+        p = np.asarray(periodic) if periodic is not None else None
+        fn = np.asarray(padding_function)
+        ndim = ndim if ndim != -1 else len(w) if w.ndim > 0 else len(p) if p is not None else len(fn)
+
+        # expand to 2D array of widths if needed, and validate the input
+        self.widths = np.zeros((ndim, 2), dtype=np.int64)
+        self.widths[:, :] = w
+
+        self.periodic = np.zeros(ndim, dtype=np.bool_)
+        self.periodic[:] = p if p is not None else np.all(self.widths == 0, axis=-1)
+        self.widths[self.periodic] = 0  # ensure periodic boundaries have zero width
+
+        self.padding_function = np.empty(ndim, dtype=np.object_)
+        self.padding_function[:] = fn if fn.ndim > 0 else fn.item()
+
+        self.flexible_widths = flexible_widths
+
+    def compute_padded_widths(self, shape: Sequence[int]) -> tuple[NDArray[np.integer], tuple[slice, ...]]:
+        """Computes the widths of the array including the boundaries
+
+        If `flexible_widths` is True, the widths of non-periodic boundaries are increased to a product of small prime factors to enable efficient FFTs.
+        """
+        padded_widths = np.asarray(shape, dtype=np.int64) + self.widths.sum(axis=-1)
+        if self.flexible_widths:
+            original_padded_widths = padded_widths.copy()
+            for d in range(len(padded_widths)):
+                if not self.periodic[d]:
+                    padded_widths[d] = scipy.fft.next_fast_len(padded_widths[d])
+            extra_padding = padded_widths - original_padded_widths
+        else:
+            extra_padding = np.zeros_like(padded_widths)
+
+        # Compute the slices for the original array (the ROI)
+        p_left = self.widths[:, 0] + extra_padding // 2
+        p_right = padded_widths - self.widths[:, 1] - (extra_padding + 1) // 2
+        roi_slices = tuple(slice(l, r) for l, r in zip(p_left, p_right))
+
+        return padded_widths, roi_slices
 
 
 def pad(
-    x: Array, widths: boundary_spec, mode: str = "zero", block_array: bool = False, backend: Backend | None = None
-) -> Array:
-    """Pad the array with the specified widths along each dimension
+    x: Array,
+    boundary_specs: BoundarySpecs,
+    *,
+    out: Array | None = None,
+    backend: Backend | None = None,
+    is_complex=True,
+    margin: int = 1,
+) -> tuple[Array, tuple[slice, ...]]:
+    """Pad the input array with the specified boundary conditions.
+
+    The caller should specify an output array and/or a backend to allocate the output array.
+    The backend is also passed to the padding functions, so that they can allocate temporary memory as needed.
 
     Args:
-        x: Array to pad
-        widths: sequence of (before, after) padding width along each dimension,
-            or an integer to use the same padding for all edges
-        mode: padding mode ('zero' or 'edge')
-        block_array:
-            if True, return a BlockArray with the padded data. The original data is not copied.
-            The dtype and Array class for the edges are copied from 'x'
-            if False, return a new Array with the padded data. The original data is copied.
-            The dtype and Array class are copied from 'x'
+        x: Array data to store in the output
+        out: Output array. If specified, must have size `boundary_specs.compute_padded_shape(x.shape)`.
+            If missing, will be allocated automatically using the given backend..
+        backend: The backend to use for allocating the output array. May also be used by the padding functions.
+        is_complex: Whether the output array should have a complex data type. Ignored if `out` is specified. Defaults to True.
+        margin: Extra columns of data to pass to the padding function. With the default value of 1,
+            the padding function will receive the edge values of the original array,
+            which is sufficient for most padding functions.
+            However, some padding functions may require more data from the original array to compute the padding values,
+            in which case a larger margin can be specified.
+            The margin is passed to the padding function as an additional argument,
+            and it is the responsibility of the padding function to use it appropriately.
+
     Returns:
-        A new Array with the padded data
+        A tuple of the padded array and a tuple of slices that can be used to extract the original array (the ROI) from the padded array.
     """
-    backend = backend or x.backend
-    if len(widths) != x.ndim:
-        raise ValueError("Number of widths must match the number of dimensions of the data array")
 
-    # create a numpy array holding all the blocks, and add padding to the boundary coordinates
-    blocks = np.array(x, dtype=object).reshape((1,) * x.ndim)
-    for d, w in enumerate(widths):
-        original_blocks = blocks
-        if w[0] > 0:
-            padding = _pad_1d(original_blocks, width=w[0], axis=d, left=True, mode=mode, backend=backend)
-            blocks = np.append(padding, blocks, axis=d)
-        if w[1] > 0:
-            padding = _pad_1d(original_blocks, width=w[1], axis=d, left=False, mode=mode, backend=backend)
-            blocks = np.append(blocks, padding, axis=d)
+    # compute the widths of the boundaries, and the corresponding slices for the original array (the ROI)
+    padded_widths, roi_slices = boundary_specs.compute_padded_widths(x.shape)
 
-    if blocks.size == 1:
-        return x
-
-    padded = BlockArray(blocks)
-    if block_array:
-        return padded
+    # allocate output array if not allready allocated by the caller
+    if out is None:
+        if backend is None:
+            raise ValueError("Must specify `out` or a `backend` to allocate the output array.")
+        out = backend.allocate(0, shape=padded_widths, is_complex=is_complex)
     else:
-        # merge blocks into one array of the same type as x
-        return combine(padded)
+        if out.shape != tuple(padded_widths):
+            raise ValueError(f"Output array has shape {out.shape}, but expected {tuple(padded_widths)}")
+
+    # copy the original array to the output array
+    out[roi_slices] = x
+
+    # apply the padding functions for each dimension
+    for d, roi_slice in enumerate(roi_slices):
+        if not boundary_specs.periodic[d]:
+            fn = boundary_specs.padding_function[d]
+            fn(out[: roi_slice.start + margin], out[roi_slice.stop - margin :], margin, backend=backend)  # type: ignore # pyright bug
+        out = out.roll_axis()
+
+    return out, roi_slices
 
 
-def _pad_1d(
-    blocks: NDArray[np.generic], width: int, axis: int, left: bool, mode: str, backend: Backend
-) -> NDArray[np.generic]:
-    padding = np.empty_like(blocks)
-    for block_index, block in np.ndenumerate(blocks):
-        shape = list(block.shape)
-        shape[axis] = width
-        if mode == "zero":
-            p = zeros_like(block, shape=shape)
-        else:
-            p = empty_like(block, shape=shape)
-            if left:
-                p.copy_from(block[ax_(axis)[0]])
-            else:
-                p.copy_from(block[ax_(axis)[-1]])
-        padding[block_index] = p
-    return padding
+def pad_zero(left: Array, right: Array, margin: int, backend: Backend | None):
+    """Pad with zeros. The output arrays are already allocated and passed as arguments."""
+    pass  # no need to do anything, since the output arrays are already initialized to zero
+
+
+def pad_repeat(left: Array, right: Array, margin: int, backend: Backend | None):
+    """Pad by repeating the edge values. The output arrays are already allocated and passed as arguments."""
+    if margin < 1:
+        raise ValueError("Margin must be at least 1 for pad_repeat")
+    left[:-margin] = left[-margin]
+    right[margin:] = right[margin - 1]
+
+
+def pad_interpolate(left: Array, right: Array, margin: int, backend: Backend | None):
+    """Pad by linear interpolation between the edge values."""
+    if margin < 1:
+        raise ValueError("Margin must be at least 1 for pad_interpolate")
+    if backend is None:
+        raise ValueError("Backend must be specified for pad_interpolate")
+
+    left_width = left.shape[0] - margin
+    right_width = right.shape[0] - margin
+    left_value = left[-margin : left.shape[0] - margin + 1]  # make sure it remains a slice, even in 1D
+    right_value = right[margin - 1 : margin]  # make sure it remains a slice, even in 1D
+
+    # linearly interpolate from rightmost value to leftmost value (across array bounds)
+    # the taper covers the range between the marins (so the endpoints 0 and 1 are excluded)
+    taper = backend.allocate(np.linspace(0.0, 1.0, left_width + right_width + 2, endpoint=False), is_complex=True)[1:]
+
+    # store first part at the right edge, and second part at the left edge
+    right_value.lerp(left_value, taper, out=taper)
+    right[margin:] = taper[:right_width]
+    left[:-margin] = taper[right_width:]
 
 
 def edges(x: Array, widths: boundary_spec, empty_as_none: bool = False) -> NDArray[np.object_]:

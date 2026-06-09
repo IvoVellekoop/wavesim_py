@@ -29,7 +29,7 @@ class CupyBackend(Backend):
         if is_complex is None:
             is_complex = False if data is None else bool(cp.iscomplexobj(data))
         return CupyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
-        
+
 
 class CupyArray(Array):
     """Cupy-implementation of the array interface.
@@ -170,6 +170,12 @@ class CupyArray(Array):
     @property
     def is_full(self):
         return True
+
+    def roll_axis(self, count: int = -1):
+        d = self.d
+        for _ in range(count % self.ndim):
+            d = cp.moveaxis(d, -1, 0)  # take last axis and prepend to the beginning
+        return CupyArray(d)
 
     def transpose(
         self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None

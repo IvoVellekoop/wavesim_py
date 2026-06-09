@@ -146,6 +146,12 @@ class NumpyArray(Array):
     def is_full(self):
         return True
 
+    def roll_axis(self, count: int = -1):
+        d = self.d
+        for _ in range(count % self.ndim):
+            d = np.moveaxis(d, -1, 0)  # take last axis and prepend to the beginning
+        return NumpyArray(d)
+
     def transpose(
         self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
     ) -> Array:

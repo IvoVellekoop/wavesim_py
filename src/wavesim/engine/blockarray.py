@@ -145,7 +145,7 @@ class BlockArray(Array):
 
         # transpose the blocks themselves
         for idx in np.nditer(blocks.shape):
-            blocks[idx] = blocks[idx].roll_axis(count)
+            blocks[idx] = blocks[idx].roll_axis(count)  # type: ignore
 
         return BlockArray(blocks)
 
@@ -239,7 +239,7 @@ class BlockArray(Array):
         return BlockArray(blocks)
 
     @staticmethod
-    def _verify_pre_split_data(blocks: np.ndarray) -> tuple[tuple[tuple[int, ...], ...], tuple[int, ...], np.dtype]:
+    def _verify_pre_split_data(blocks: np.ndarray) -> tuple[Sequence[Sequence[int]], tuple[int, ...], np.dtype]:
         """Computes boundaries and shape for the pre-split array.
 
         Also verifies that all blocks have the same dimensionality, data type, and that all blocks form a regular grid
@@ -381,7 +381,7 @@ def block_iter(*args) -> Generator[tuple[Array, ...], None, None]:
     args = [_as_ndarray(x) for x in args]
     for idx in np.ndindex(args[0].shape):
         if len(args) == 1:
-            yield args[0][idx]
+            yield args[0][idx]  # type: ignore # todo adapt signature or remove this special case
         else:
             yield tuple(a[idx] for a in args)  # type: ignore
 

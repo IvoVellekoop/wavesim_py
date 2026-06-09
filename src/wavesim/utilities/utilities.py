@@ -5,7 +5,7 @@ from scipy.special import exp1
 import matplotlib.pyplot as plt
 
 from wavesim.engine.array import Array, Backend, scalar
-from wavesim.engine.functions import boundary_spec, edges, pad
+from wavesim.engine.functions import BoundarySpecs, boundary_spec, edges, pad, pad_linear_absorption
 from wavesim.engine.numpyarray import NumpyArray
 
 
@@ -30,18 +30,17 @@ def normalize(
 
 
 def add_absorbing_boundaries(
-    permittivity: Array,
+    permittivity: Array | NDArray[np.number],
     boundary_widths: boundary_spec,
     strength: float,
     *,
-    periodic: Sequence[bool] | None = None,
-    backend: Backend | None = None,
+    periodic: Sequence[bool] | bool | None = None,
+    backend: Backend,
 ) -> tuple[Array, tuple[slice, ...]]:
     """Pads the permittivity array with absorbing boundaries.
 
-    This function uses `backend` to create a new array for the padded permittivity.
-    Calls 'pad' with a custom extrapolation function that adds a linear ramp absorption profile to the edges of the array,
-    with a maximum imaginary part of `strength`.
+    This convenience function uses `backend` to create a new array for the padded permittivity.
+    Note: may be removed in the future, as it is not strictly necessary and can be easily implemented by the user using `pad` and `edges`.
 
     Args:
         permittivity: The permittivity array
@@ -57,45 +56,17 @@ def add_absorbing_boundaries(
         - permittivity: The permittivity array with absorbing boundaries added.
         - roi: A tuple of slices that can be used to extract the original permittivity array from the padded array.
     """
-    # allocate new zero array for the permittivity with absorbing boundaries (of complex type)
-    # call, and compute the coordinates of the boundaries
-
-    ndim = permittivity.ndim
-    # ensure permittivity has a complex data type
-    permittivity = backend.allocate(permittivity.gather(), is_complex=True, copy=False)
-    if np.isscalar(boundary_widths):
-        boundary_widths = np.full((ndim, 2), boundary_widths)
-    else:
-        boundary_widths = np.asarray(boundary_widths)
-        if boundary_widths.shape == (ndim,):
-            boundary_widths = np.repeat(boundary_widths[..., None], 2, axis=1)
-        elif boundary_widths.shape != (ndim, 2):
-            raise ValueError(
-                "The number of boundary widths must match the number of dimensions of the permittivity array"
-            )
-    if periodic is not None:
-        boundary_widths[np.asarray(periodic), :] = 0  # set periodic boundaries to zero width
-
-    # pad the permittivity array (repeating the values at the edges)
-    # then add a linear-ramp absorption profile to each of the boundaries
-    permittivity = pad(permittivity, boundary_widths, mode="edge", block_array=False, backend=backend)
-    boundaries = edges(permittivity, boundary_widths)
-
-    for (d, side), edge in np.ndenumerate(boundaries):
-        # linear ramp absorption profile
-        # this interpolates between the original permittivity and 1.0j * strength
-        width = int(boundary_widths[d, side])
-        if width == 0:
-            continue
-        profile = (np.arange(1, width + 1) - 0.21) / (width + 0.66)  # this gives 1 - weight
-        profile = backend.allocate(profile if side == 1 else np.flip(profile))
-        profile = profile.transpose(0, to=d, ndim=ndim)  # align array along d axis, broadcast along other axes
-        edge.lerp(1.0j * strength, profile, out=edge)
-
-    return permittivity, tuple(slice(bw[0], -bw[1] if bw[1] > 0 else None) for bw in boundary_widths)
+    boundary = BoundarySpecs(
+        widths=boundary_widths,
+        padding_function=pad_linear_absorption,
+        periodic=periodic,
+        arguments={"strength": strength},
+        flexible_widths=False,  # only for testing. In practice, flexible widths should be used to ensure efficient FFTs
+    )
+    return pad(permittivity, boundary, backend=backend, is_complex=True)
 
 
-def laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
+def laplace_kernel_1d(pixel_size: float, length: int) -> NDArray[np.float64]:
     """Compute the kernel for the Laplace operator
 
     This function computes the exact Laplace kernel that corresponds to the second derivative of a sinc basis function,
@@ -133,7 +104,7 @@ def laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
     return x_kernel
 
 
-def diff_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
+def diff_kernel_1d(pixel_size: float, length: int) -> NDArray[np.float64]:
     """Compute the kernel for the first derivative operator
 
     Returns:

@@ -13,7 +13,9 @@ from wavesim.engine import (
 class DomainController:
     """Domain controller that implements multi-domain correction through the medium operator."""
 
-    def __init__(self, domains, periodic: Sequence[bool], edge_widths: np.ndarray, block_boundaries: list[list[int]]):
+    def __init__(
+        self, domains, periodic: tuple[bool, ...], edge_widths: np.ndarray, block_boundaries: Sequence[Sequence[int]]
+    ):
         """
 
         Args:
@@ -21,7 +23,7 @@ class DomainController:
             edge_widths:
         """
         self.domains = domains
-        self.periodic = np.asarray(periodic)
+        self.periodic = tuple(periodic)
         self.ndim = len(self.domains[0].shape)
         self.edge_widths = edge_widths
         self.block_boundaries = block_boundaries

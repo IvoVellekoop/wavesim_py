@@ -1,7 +1,11 @@
 import numpy as np
 from typing import Callable, Optional, Sequence
 
-from .engine import BlockArray, CupyArray, NumpyArray, SparseArray, Array
+from wavesim.engine.blockarray import split_equally
+from wavesim.engine.cupyarray import CupyBackend
+from wavesim.engine.numpyarray import NumpyBackend
+
+from .engine import BlockArray, NumpyArray, SparseArray, Array
 from .utilities import add_absorbing_boundaries
 from .helmholtzdomain import Helmholtz
 from .maxwelldomain import Maxwell
@@ -14,9 +18,9 @@ def simulate(
     wavelength: float,
     pixel_size: float,
     boundary_width: float = 1.0,
-    periodic: tuple[bool, bool, bool] = (False, False, False),
+    periodic: tuple[bool, ...] | bool = False,
     use_gpu: bool = True,
-    n_domains: tuple[int, int, int] = None,
+    n_domains: tuple[int, ...] | None = None,
     max_iterations: int = 100000,
     threshold: float = 1.0e-6,
     alpha: float = 0.75,
@@ -59,17 +63,20 @@ def simulate(
     if pixel_size >= wavelength / 2:
         raise ValueError("Pixel size must be < wavelength/2")
 
-    factory = CupyArray if use_gpu else NumpyArray  # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
+    # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
+    backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
 
     # Parameters
-    boundary_width = (np.asarray(boundary_width) / pixel_size).astype(int)  # Boundary width in pixels
+    boundary_width_integer = (np.asarray(boundary_width) / pixel_size).astype(int)  # Boundary width in pixels
 
     # permittivity shape adjusted to include the absorbing boundaries
-    permittivity, roi = add_absorbing_boundaries(factory(permittivity), boundary_width, strength=1.0, periodic=periodic)
+    permittivity_array, roi = add_absorbing_boundaries(
+        permittivity, boundary_width_integer, strength=1.0, periodic=periodic, backend=backend
+    )
 
     # Create a SparseArray for the sources
     top_left = [s.start for s in roi]
-    shape = permittivity.shape
+    shape = permittivity_array.shape
 
     # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
     if any(
@@ -82,18 +89,26 @@ def simulate(
         shape = (3,) + shape
     else:
         vectorial = False  # Solve the Helmholtz equation
-    data = [factory(s[0], dtype=permittivity.dtype) for s in sources]
+    data = [backend.allocate(s[0]) for s in sources]
     positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
     source = SparseArray(data, at=positions, shape=shape)
 
     if n_domains is not None:
-        permittivity = BlockArray(permittivity, n_domains=n_domains, backends=factory)
+        permittivity_array = BlockArray(
+            permittivity_array, boundaries=split_equally(permittivity_array.shape, n_domains)
+        )
 
     if vectorial:
         domain = Maxwell
     else:
         domain = Helmholtz
-    domain = domain(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
+    domain = domain(
+        permittivity=permittivity_array,
+        pixel_size=pixel_size,
+        wavelength=wavelength,
+        periodic=periodic,
+        backend=backend,
+    )
 
     u, iterations, residual_norm = preconditioned_richardson(
         domain,

@@ -1,6 +1,6 @@
 import math
 from abc import ABC, abstractmethod
-from typing import Sequence, Iterable, SupportsIndex, overload
+from typing import Sequence, SupportsIndex, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -20,6 +20,7 @@ class Array(ABC):
     def __init__(self, /, *, shape: shape_like, dtype: np.dtype):
         self.dtype = np.dtype(dtype)
         self.shape = tuple(shape)
+        self.is_complex =  np.issubdtype(dtype, np.complexfloating)
 
     def __repr__(self):
         return f"{self.__class__.__name__}(shape={self.shape}, dtype=<{self.dtype}>)"

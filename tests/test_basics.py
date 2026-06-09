@@ -6,25 +6,42 @@ from wavesim.engine import (
     SparseArray,
     BlockArray,
 )
+from wavesim.engine.array import Backend
+from wavesim.engine.blockarray import split_equally
+from wavesim.engine.cupyarray import CupyBackend
+from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import all_close, diff_kernel_1d, laplace_kernel_1d
 from . import random_vector, random_permittivity
 
+backends: list[Backend] = [
+    NumpyBackend(np.float32),
+    CupyBackend(np.float32),
+    NumpyBackend(np.float64),
+    CupyBackend(np.float64),
+]
+
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
 
 
-def construct_domain(permittivity, n_domains, periodic, boundary_width=8):
+def construct_domain(permittivity, n_domains, periodic, backend, boundary_width=8):
     """Construct a domain or multi-domain"""
     if n_domains is not None:
-        permittivity = BlockArray(permittivity, n_domains=n_domains)
+        permittivity = BlockArray(permittivity, boundaries=split_equally(n_domains, permittivity.shape))
     return Helmholtz(
-        permittivity=permittivity, periodic=periodic, boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
+        permittivity=permittivity,
+        periodic=periodic,
+        boundary_width=boundary_width,
+        pixel_size=0.25,
+        wavelength=1.0,
+        backend=backend,
     )
 
 
+@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("shape", [(128, 100, 93), (50, 49, 1)])
 @pytest.mark.parametrize("n_domains", [None, (1, 1, 1), (3, 2, 1)])
-def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | None):
+def test_basics(backend: Backend, shape: tuple[int, int, int], n_domains: tuple[int, int, int] | None):
     """Tests the basic functionality of the Domain and MultiDomain classes
 
     Tests constructing a domain, subdividing data over subdomains,
@@ -34,7 +51,7 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
 
     # construct the (multi-) domain operator
     permittivity = random_permittivity(shape)
-    domain = construct_domain(permittivity, n_domains, periodic=(False, True, True))
+    domain = construct_domain(permittivity, n_domains, periodic=(False, True, True), backend=backend)
     assert domain.shape == shape
     assert domain.pixel_size == 0.25
     assert domain.wavelength == 1.0
@@ -67,8 +84,8 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
 @pytest.mark.parametrize("pixel_size", [1.0, 0.25])
 @pytest.mark.parametrize("size", [1024, 1025])
 def test_laplace_kernel(pixel_size, size):
-    kernel = as_complex(NumpyArray(laplace_kernel_1d(pixel_size, size)))
-    fft(kernel, axes=(0,), out=kernel)
+    kernel = laplace_kernel_1d(pixel_size, size)
+    kernel = np.fft.fft(kernel, axis=0)
     correct_kernel = -((2 * np.pi * np.fft.fftfreq(size, pixel_size)) ** 2)
     # a small difference is possible because the correct kernel assumes periodic boundaries, so it is not 100% correct for the non-periodic case.
     assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01, atol=1e-4)
@@ -77,18 +94,18 @@ def test_laplace_kernel(pixel_size, size):
 @pytest.mark.parametrize("pixel_size", [1.0, 0.25])
 @pytest.mark.parametrize("size", [1024, 1025])
 def test_diff_kernel(pixel_size, size):
-    size = 1025
-    kernel = as_complex(NumpyArray(diff_kernel_1d(pixel_size, size)))
-    fft(kernel, axes=(0,), out=kernel)
+    kernel = diff_kernel_1d(pixel_size, size)
+    kernel = np.fft.fft(kernel, axis=0)
     correct_kernel = 1j * 2 * np.pi * np.fft.fftfreq(size, pixel_size)
     # disregard the highest frequencies (center few elements)
     selection = slice(1, size // 2 - 10)
     assert all_close(kernel[selection], correct_kernel[selection], rtol=0.01)
 
 
+@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])
 @pytest.mark.parametrize("n_domains", [None, (1, 1, 1), (3, 2, 1)])
-def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int] | None):
+def test_propagator(backend, n_size, n_domains):
     """Tests the forward and inverse propagator
 
     The wavesim algorithm only needs the propagator (L+1)^(-1) to be implemented.
@@ -103,11 +120,11 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
 
     # construct the (multi-) domain operator
     permittivity = random_permittivity(n_size)
-    domain = construct_domain(permittivity, n_domains, periodic=(False, True, True))
+    domain = construct_domain(permittivity, n_domains, periodic=(False, True, True), backend=backend)
 
     # assert that (L+1) (L+1)^-1 x = x
-    x_orig = domain.allocate(random_vector(n_size))
-    x = empty_like(x_orig)
+    x_orig = random_vector(n_size, backend=backend)
+    x = backend.allocate(None, n_size)
     ulptol = 3 * np.sqrt(np.log2(x.size))  # tolerance for fft
     x.copy_from(x_orig)
     domain.propagator(x, out=x)
@@ -150,7 +167,8 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
             assert all_close(result, correct_result, rtol=0.01)
 
 
-def test_basic_wrapping():
+@pytest.mark.parametrize("backend", backends)
+def test_basic_wrapping(backend: Backend):
     """Simple test if the wrapping correction is applied at the correct position.
 
     Constructs a 1-D domain and splits it in two. A source is placed at the right edge of the left domain.
@@ -161,14 +179,17 @@ def test_basic_wrapping():
     shape = (10, 1, 1)
     n_domains = (2, 1, 1)
     n_boundary = 2
-    source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape, backend=NumpyArray)
-    permittivity = BlockArray(1.0, shape=shape, n_domains=n_domains, backends=NumpyArray)
+    source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape, backend=backend)
+    permittivity = BlockArray(
+        1.0, shape=shape, boundaries=split_equally(n_domains, shape)
+    )  # dummy permittivity, only used to construct the domain
     domain = Helmholtz(
         permittivity=permittivity,
         pixel_size=0.25,
         wavelength=1.0,
         boundary_width=n_boundary,
         periodic=(False, True, True),
+        backend=backend,
     )
 
     # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly
@@ -176,7 +197,7 @@ def test_basic_wrapping():
     assert isinstance(x, BlockArray)
     assert x.shape == shape
 
-    add(source, x, out=x)
+    domain.add(source, x, out=x)
     left = x.blocks[0, 0, 0].gather()
     right = x.blocks[1, 0, 0].gather()
     total = x.gather()

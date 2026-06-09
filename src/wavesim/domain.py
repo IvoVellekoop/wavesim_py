@@ -23,13 +23,13 @@ class Domain(metaclass=ABCMeta):
         pixel_size: float,
         shape: shape_like,
         backend: Backend,
-        periodic: Iterable[bool],
+        periodic: tuple[bool, ...] | bool,
         wavelength: float,
     ):
         self.pixel_size = float(pixel_size)
         self.shape = tuple(shape)
         self.backend = backend
-        self.periodic = tuple(periodic)
+        self.periodic: tuple[bool, ...] = (periodic,) * len(shape) if np.isscalar(periodic) else tuple(periodic)  # type: ignore
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
         self.scale = 0.0  # to be set by child classes

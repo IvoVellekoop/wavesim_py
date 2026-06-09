@@ -21,13 +21,6 @@ from wavesim.engine.dispatcher import dispatch
 from wavesim.utilities import laplace_kernel_1d
 from wavesim.wrapcorrecteddomain import DomainController
 
-# array has methods:
-# get: return data as np array
-# set: set data from np array or scalar
-# mix: replace data by α·self + β·y. Has option for specifying an offset index for array y (which can be smaller than x)
-# edges: return 6-tuple with edge slices of specified width
-# matmul: matrix multiplication with specified matrix along specified axis
-
 
 class Helmholtz(Domain):
     """
@@ -37,14 +30,13 @@ class Helmholtz(Domain):
     def __init__(
         self,
         *,
-        permittivity: Array | np.ndarray,
+        permittivity: Array,
         pixel_size: float,
+        periodic: tuple[bool, ...] | bool = False,
         wavelength: float,
-        periodic: tuple[bool, bool, bool] = (False, False, False),
-        boundary_width: int = 8,
-        backend: Backend | None,
+        boundary_width: int = 8,  # todo: rename (this is the width of the domain transfer region)
+        backend: Backend,
     ):
-        backend = backend or permittivity.backend
         super().__init__(
             shape=permittivity.shape,
             pixel_size=pixel_size,
@@ -52,13 +44,17 @@ class Helmholtz(Domain):
             backend=backend,
             periodic=periodic,
         )
+        if not permittivity.is_complex:
+            raise ValueError("Permittivity must be a complex array including absorption at some of the points")
+
         # todo: more efficient to scale permittivity once, now it is scaled with k02 first and then with self.scale
-        scale(self.k02, permittivity, out=permittivity)
+        permittivity.scale(self.k02, out=permittivity)
         shifts, v_scat_norm = _center(permittivity)
         self.domains = np.zeros(block_shape(permittivity), dtype=object)
-        periodic = np.asarray(self.periodic)
+
+        # compute how many wrapping/transfer corrections we have
         single_block = np.asarray(self.domains.shape) == 1  # dimensions along which there is only one subdomain
-        no_correction = [s == 1 and p for p, s in zip(periodic, self.domains.shape)]
+        no_correction = [bool(s == 1 and p) for p, s in zip(self.periodic, self.domains.shape)]
         boundary_widths = np.full((self.ndim, 2), boundary_width)
         boundary_widths[no_correction, :] = 0
 
@@ -66,9 +62,9 @@ class Helmholtz(Domain):
             self.domains[idx] = _HelmholtzDomainV(
                 block,
                 pixel_size,
-                shifts[idx],
+                shifts[idx],  # type: ignore # this is a complex number but the type checker thinks it is an array
                 v_scat_norm,
-                periodic,
+                self.periodic,
                 single_block,
                 boundary_widths,
             )
@@ -77,7 +73,7 @@ class Helmholtz(Domain):
             block_boundaries = permittivity.boundaries
         else:
             block_boundaries = [] * self.ndim
-        self.domain_controller = DomainController(self.domains, periodic, boundary_widths, block_boundaries)
+        self.domain_controller = DomainController(self.domains, self.periodic, boundary_widths, block_boundaries)
         self.scale = next(self.domains.flat).scale  # take scale factor of first domain (should be same for all domains)
 
     def medium(self, x: Array, /, *, out: Array):
@@ -108,7 +104,6 @@ class _HelmholtzDomainV:
         #   - kernels
         #   - V_wrap
         #   - B_scat = 1 - V_scat
-        permittivity = as_complex(permittivity)
         factory = permittivity.factory()
         ndim = permittivity.ndim
         shape = permittivity.shape
@@ -149,13 +144,13 @@ class _HelmholtzDomainV:
         # this is the optimal shift needed to reduce ||V||  (also known as k0²)
         # shift -> scale * shift + 1
         self.shift = complex(shift * self.scale + 1.0)
-        scale(-self.scale, permittivity, offset=self.shift, out=permittivity)
+        permittivity.scale(-self.scale, offset=self.shift, out=permittivity)
         self.B_scat = permittivity
 
         # Scale the kernel components. The sum of these components equals -scale·(kx²+ky²+kz²)+shift
         # where shift = scale·k0² + 1.0
         for d, k in enumerate(self.kernels):
-            scale(self.scale, k, offset=self.shift if d == 0 else 0.0, out=k)
+            k.scale(self.scale, offset=self.shift if d == 0 else 0.0, out=k)
 
         # scale V_wrap and pre-compute the transpose
         self.v_wrap = np.empty((ndim, 2), dtype=object)
@@ -181,12 +176,12 @@ class _HelmholtzDomainV:
         x_edges = edges(x, widths=self.boundary_widths, empty_as_none=True)
         for idx, x_, v_wrap_, out_, t_out_ in block_enumerate(x_edges, self.v_wrap, self.edges_out, self.transfer_out):
             if x_ is not None:
-                matmul(v_wrap_, x_, axis=idx[-2], out=out_)
+                x_.matmul(v_wrap_, axis=idx[-2], out=out_)
                 if t_out_ is not None:
                     t_out_.copy_from(out_)
 
         # apply the scattering operator
-        multiply(x, self.B_scat, out=out)
+        self.B_scat.multiply(x, out=out)
 
         # wait until all other domains have computed their edges
         yield True  # not complete yet
@@ -195,9 +190,9 @@ class _HelmholtzDomainV:
         o_edges = edges(out, widths=self.boundary_widths, empty_as_none=True)
         for t_in_, w_in_, out_ in block_iter(self.transfer_in, self.wrapping_in, o_edges):
             if t_in_ is not None:
-                subtract(out_, t_in_, out=out_)
+                out_.subtract(t_in_, out=out_)
             if w_in_ is not None:
-                add(out_, w_in_, out=out_)
+                out_.add(w_in_, out=out_)
 
         yield False  # done
 
@@ -208,9 +203,9 @@ class _HelmholtzDomainV:
             x = out
 
         axes = tuple(range(x.ndim))
-        fft(x, axes=axes, out=out)
+        x.fft(axes=axes, out=out)
         _helmholtz_kernel(out, *self.kernels, out=out)
-        ifft(out, axes=axes, out=out)
+        out.ifft(axes=axes, out=out)
         yield False  # done
 
     def inverse_propagator(self, x: Array, out: Array):
@@ -224,9 +219,9 @@ class _HelmholtzDomainV:
             x = out
 
         axes = tuple(range(x.ndim))
-        fft(x, axes=axes, out=out)
+        x.fft(axes=axes, out=out)
         _inverse_helmholtz_kernel(out, *self.kernels, out=out)
-        ifft(out, axes=axes, out=out)
+        out.ifft(axes=axes, out=out)
         yield False  # done
 
 
@@ -360,7 +355,7 @@ _cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
 )
 
 
-def _center(x: Array) -> tuple[np.ndarray, float]:
+def _center(x: Array) -> tuple[NDArray[np.complex128], float]:
     """Computes the shift to minimize the norm of x
 
     Returns an Array that represents the shift, and the norm of the shifted

@@ -6,7 +6,7 @@ from numpy.typing import NDArray
 from wavesim.engine.array import Array, Backend
 from wavesim.engine.blockarray import block_shape, block_iter
 
-boundary_spec = SupportsIndex | Sequence[tuple[SupportsIndex, SupportsIndex]]
+boundary_spec = Sequence[tuple[int, int]] | Sequence[int] | int | NDArray[np.integer]
 
 
 class BoundarySpecs:
@@ -37,9 +37,9 @@ class BoundarySpecs:
 
     def __init__(
         self,
-        widths: Sequence[tuple[int, int]] | Sequence[int] | int | NDArray[np.integer],
+        widths: boundary_spec,
         *,
-        periodic: Sequence[bool] | None = None,
+        periodic: Sequence[bool] | bool | None = None,
         padding_function: Callable | Sequence[Callable],
         flexible_widths: bool = True,
         ndim: int = -1,
@@ -93,7 +93,7 @@ class BoundarySpecs:
 
 
 def pad(
-    x: Array,
+    x: Array | NDArray[np.number],
     boundary_specs: BoundarySpecs,
     *,
     out: Array | None = None,
@@ -137,7 +137,7 @@ def pad(
             raise ValueError(f"Output array has shape {out.shape}, but expected {tuple(padded_widths)}")
 
     # copy the original array to the output array
-    out[roi_slices] = x
+    out[roi_slices].copy_from(x)
 
     # apply the padding functions for each dimension
     for d, roi_slice in enumerate(roi_slices):
@@ -211,8 +211,11 @@ def pad_linear_absorption(
         pad_repeat(left, right, margin, backend)
 
     # linearly taper the values at the edge towards 1j * strength.
+    # todo: check if the modified linear profile (with 0.21, 0.66) indeed gives better results
     for x, flip in ((left[:-margin], True), (right[margin:], False)):
-        np_taper = np.linspace(0.0, 1.0, x.shape[0] + 1, endpoint=True)[1:]
+        width = x.shape[0]
+        np_taper = (np.arange(1, width + 1) - 0.21) / (width + 0.66)
+        # np_taper = np.linspace(0.0, 1.0, x.shape[0] + 1, endpoint=True)[1:]
         if flip:
             np_taper = np_taper[::-1]
         taper = backend.allocate(np.expand_dims(np_taper, axis=tuple(range(1, right.ndim))), is_complex=True)

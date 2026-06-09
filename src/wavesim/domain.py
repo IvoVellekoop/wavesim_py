@@ -24,14 +24,11 @@ class Domain(metaclass=ABCMeta):
         shape: shape_like,
         allocator: Factory,
         periodic: Iterable[bool],
-        wavelength: float = None  # Default is none because wavelength is not needed for acoustic simulations
     ):
         self.pixel_size = float(pixel_size)
         self.shape = tuple(shape)
         self.allocator = allocator
         self.periodic = tuple(periodic)
-        self.wavelength = wavelength
-        self.k02 = (2.0 * np.pi / self.wavelength) ** 2 if wavelength is not None else None
         self.scale = 0.0  # to be set by child classes
 
     @property

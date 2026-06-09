@@ -45,10 +45,11 @@ class Maxwell(Domain):
         vector_shape = (3, *permittivity.shape)
         allocator = permittivity.factory().to_complex()
         allocator.arguments["shape"] = vector_shape
+        self.wavelength = wavelength
+        self.k02 = (2.0 * np.pi / self.wavelength) ** 2
         super().__init__(
             shape=permittivity.shape,
             pixel_size=pixel_size,
-            wavelength=wavelength,
             allocator=allocator,
             periodic=periodic,
         )

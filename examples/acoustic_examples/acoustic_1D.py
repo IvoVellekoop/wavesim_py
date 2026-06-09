@@ -16,7 +16,7 @@ from wavesim.utilities import get_staggered_coordinates
 
 frequency = 1000.0          # Hz
 pixel_size = 0.0148    # meters
-domain_length = 1.48*10    # meters  
+domain_length = 1.48*100    # meters  
 boundary_width=100*10
 threshold=1.0e-8
 
@@ -79,7 +79,7 @@ u, iterations, residual_norm = simulate_acoustic(
     use_gpu=True,
     boundary_width=boundary_width,
     threshold=threshold,
-    display = False,
+    display = True,
     display_update_interval = 100,
 )
 elapsed = time() - start

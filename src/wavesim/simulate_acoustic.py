@@ -6,7 +6,7 @@ from .engine.functions import pad
 from .engine.array import as_complex
 from .acousticdomain import Acoustic
 from .iteration import preconditioned_richardson
-from .utilities.callbacks import AcousticDisplayCallback
+from .utilities.callbacks import DisplayCallback
 
 def simulate_acoustic(
     rho: np.ndarray | NumpyArray,
@@ -243,7 +243,7 @@ def simulate_acoustic(
     # 6. Run the solver
     # ------------------------------------------------------------------
     if display and callback is None:
-        callback = AcousticDisplayCallback(
+        callback = DisplayCallback(
             component=display_component,
             cross_section=display_cross_section,
             update_interval=display_update_interval,

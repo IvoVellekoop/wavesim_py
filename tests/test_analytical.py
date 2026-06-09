@@ -4,7 +4,8 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 from wavesim.engine import Array, SparseArray, Backend
-from wavesim.engine.numpyarray import NumpyArray
+from wavesim.engine.cupyarray import CupyBackend
+from wavesim.engine.numpyarray import NumpyArray, NumpyBackend
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import add_absorbing_boundaries, all_close, analytical_solution, relative_error
 from wavesim.utilities.create_source import point_source
@@ -12,10 +13,18 @@ from wavesim.iteration import preconditioned_iteration, preconditioner, precondi
 from wavesim.simulate import simulate
 from . import domain_operator, random_vector, random_permittivity
 
+backends: list[Backend] = [
+    NumpyBackend(np.float32),
+    CupyBackend(np.float32),
+    NumpyBackend(np.float64),
+    CupyBackend(np.float64),
+]
+
 """Tests to compare the result of Wavesim to analytical results"""
 
 
-def test_no_propagation():
+@pytest.mark.parametrize("backend", backends)
+def test_no_propagation(backend):
     """Basic test where the L-component is zero
     By manually removing the laplacian, we are solving the equation (2 π n / λ)² x = y
     """
@@ -25,25 +34,26 @@ def test_no_propagation():
     x = random_vector(shape)
     wavelength = 0.7
     xg = x.gather()
-    permittivity = random_permittivity(shape)
+    permittivity = random_permittivity(shape, backend)
     k2 = (2 * np.pi / wavelength) ** 2 * permittivity.gather()  # -(2 π n / λ)²
     domain = Helmholtz(
         permittivity=permittivity,
         pixel_size=0.25,
         wavelength=wavelength,
-        periodic=(True, True, True),
+        periodic=True,
         boundary_width=0,
+        backend=backend,
     )
     # manually disable the propagator
     L1 = domain.domains[0, 0, 0].shift
 
     def propagator_replacement(data: Array, *, out: Array):
         """Applies the operator (L+1)^-1 x, with L only containing shift."""
-        scale(1.0 / L1, data, out=out)
+        data.scale(1.0 / L1, out=out)
 
     def inverse_propagator_replacement(data: Array, *, out: Array):
         """Applies the operator (L+1) x, with L only containing shift"""
-        scale(L1, data, out=out)
+        data.scale(L1, out=out)
 
     domain.propagator = propagator_replacement
     domain.inverse_propagator = inverse_propagator_replacement
@@ -61,7 +71,7 @@ def test_no_propagation():
     M = domain_operator(domain, "richardson", alpha=alpha, source=y)
     assert all_close(M(0), (-domain.scale * alpha / L1) * B * y.gather())
 
-    scale(-1.0, x, out=x)  # x = -x to compensate for negative source in the richardson iteration
+    x.scale(-1.0, out=x)  # x = -x to compensate for negative source in the richardson iteration
 
     # invert the system, first by manually performing the richardson iteration
     x_wavesim = 0
@@ -102,10 +112,10 @@ def callback_1d(domain, iteration, x, /, *, residual_norm, max_iterations, thres
         plt.draw()
         plt.pause(0.001)
 
-
+@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("shape", [[32, 1, 1], [7, 15, 1], [13, 25, 46]])
 @pytest.mark.parametrize("boundary_width", [0, 8])
-def test_residual(shape: tuple[int, ...], boundary_width: int):
+def test_residual(backend, shape: tuple[int, ...], boundary_width: int):
     """Check that the residual_norm at first iteration == 1
     residual_norm is normalized with the preconditioned source
     residual_norm = norm ( B(x - (L+1)⁻¹ (B·x + c·y)) )
@@ -115,7 +125,7 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
     permittivity = random_permittivity(shape)
 
     # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
-    permittivity, roi = add_absorbing_boundaries(permittivity, boundary_width, strength=1.0)
+    permittivity, roi = add_absorbing_boundaries(permittivity, boundary_width, strength=1.0, backend=backend)
 
     # construct a simulation
     domain = Helmholtz(
@@ -124,17 +134,18 @@ def test_residual(shape: tuple[int, ...], boundary_width: int):
         wavelength=1.0,
         periodic=(True, True, True),
         boundary_width=boundary_width,
+        backend=backend,
     )
 
     # construct a source term
-    source = SparseArray.point(at=np.array(shape) // 2, shape=shape, backend=NumpyArray)
+    source = SparseArray.point(at=np.array(shape) // 2, shape=shape, backend=backend)
 
     # Reset the field u to zero
     x = domain.allocate(0)
     out = domain.allocate()
 
     # compute initial residual
-    add(x, source, out=x)
+    source.add(x, out=x)
     preconditioner(domain, x, out=x)  # [x] = B(L+1)⁻¹y
     init_norm = x.norm_squared()  # inverse of initial norm, 1 / norm([x])
     x.copy_from(0.0)  # Clear [x]

@@ -1,4 +1,5 @@
 import numpy as np
+from numpy.typing import NDArray
 import pytest
 
 from wavesim.engine import (
@@ -25,7 +26,11 @@ backends: list[Backend] = [
 
 
 def construct_domain(permittivity, n_domains, periodic, backend, boundary_width=8):
-    """Construct a domain or multi-domain"""
+    """Construct a domain or multi-domain
+
+    The permittivity data is copied so that the original data can still be used for testing.
+    """
+    permittivity = backend.allocate(permittivity, copy=True)
     if n_domains is not None:
         permittivity = BlockArray(permittivity, boundaries=split_equally(n_domains, permittivity.shape))
     return Helmholtz(
@@ -180,9 +185,8 @@ def test_basic_wrapping(backend: Backend):
     n_domains = (2, 1, 1)
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape, backend=backend)
-    permittivity = BlockArray(
-        1.0, shape=shape, boundaries=split_equally(n_domains, shape)
-    )  # dummy permittivity, only used to construct the domain
+    permittivity = BlockArray(backend.allocate(1.0, shape=shape), boundaries=split_equally(n_domains, shape))
+
     domain = Helmholtz(
         permittivity=permittivity,
         pixel_size=0.25,
@@ -197,7 +201,7 @@ def test_basic_wrapping(backend: Backend):
     assert isinstance(x, BlockArray)
     assert x.shape == shape
 
-    domain.add(source, x, out=x)
+    source.add(x, out=x)
     left = x.blocks[0, 0, 0].gather()
     right = x.blocks[1, 0, 0].gather()
     total = x.gather()
@@ -250,7 +254,8 @@ def test_basic_wrapping(backend: Backend):
     assert all_close(total2.real[0:n_boundary], -total2.real[shape[0] // 2 : shape[0] // 2 + n_boundary])
 
 
-def test_wrapped_propagator():
+@pytest.mark.parametrize("backend", backends)
+def test_wrapped_propagator(backend):
     """Tests the inverse propagator L+1 with wrapping corrections
 
     This test compares the situation of a single large domain to that of a multi-domain.
@@ -262,29 +267,29 @@ def test_wrapped_propagator():
     boundary_width = 16
     permittivity = random_permittivity(shape)
     domain_single = construct_domain(
-        clone(permittivity), n_domains=None, periodic=(True, True, True), boundary_width=boundary_width
+        permittivity, n_domains=None, periodic=True, boundary_width=boundary_width, backend=backend
     )
     domain_multi = construct_domain(
-        clone(permittivity), n_domains=(3, 1, 1), periodic=(True, True, True), boundary_width=boundary_width
+        permittivity, n_domains=(3, 1, 1), periodic=True, boundary_width=boundary_width, backend=backend
     )
-    y = SparseArray.point(at=(0, 0, 0), shape=shape, backend=NumpyArray)
+    y = SparseArray.point(at=(0, 0, 0), shape=shape, backend=backend)
 
-    x = [None, None]
-    for i, domain in enumerate([domain_single, domain_multi]):
+    x:list[NDArray[np.complex128]] = []
+    for domain in [domain_single, domain_multi]:
         # evaluate L+1-B = L + Vscat + wrapping correction for the multi-domain,
         # and L+1-B = L + Vscat for the full domain
         # Note that we need to compensate for scaling squared,
         # because scaling affects both the source and operators L and B
         u = domain.allocate(0.0)
-        add(u, y, out=u)
+        u.add(y, out=u)
         L1 = domain.allocate()
         B = domain.allocate()
         domain.inverse_propagator(u, out=L1)  # (L+1) y
         domain.medium(u, out=B)  # (1-V) y
-        subtract(L1, B, out=L1)  # (L+V) y
-        x[i] = L1.gather() / domain.scale
+        L1.subtract(B, out=L1)  # (L+V) y
+        x.append(L1.gather() / domain.scale)
 
-    boundaries = np.asarray(domain_multi.backend.arguments["boundaries"][0])
+    boundaries = np.asarray(u.boundaries[0])
     # plt.plot(x[0].real.squeeze(), label="single")
     # plt.plot(x[1].real.squeeze(), label="multi")
     # plt.plot(x[0].imag.squeeze(), label="single (imag)")

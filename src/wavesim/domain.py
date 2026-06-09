@@ -21,7 +21,7 @@ class Domain(metaclass=ABCMeta):
         self,
         *,
         pixel_size: float,
-        shape: shape_like,
+        shape: shape_like,  # size of a data vector in the domain
         backend: Backend,
         periodic: tuple[bool, ...] | bool,
         wavelength: float,
@@ -39,7 +39,7 @@ class Domain(metaclass=ABCMeta):
         return len(self.shape)
 
     def allocate(self, data: np.ndarray | scalar | None = None, **kwargs) -> Array:
-        return self.backend.allocate(data, **kwargs)
+        return self.backend.allocate(data, shape=self.shape, **kwargs)
 
     @abstractmethod
     def medium(self, x: Array, /, *, out: Array):

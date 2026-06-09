@@ -74,7 +74,7 @@ class DomainController:
     def _apply_all_domains(self, coroutine_name, x: Array, out: BlockArray):
         # handle data that is not split yet (or sparse)
         if self.domains.size > 1 and not isinstance(x, BlockArray):
-            x = BlockArray(x, boundaries=self.block_boundaries, backends=out.factories)
+            x = BlockArray(x, boundaries=self.block_boundaries)
 
         # start the coroutines for each domain
         coroutines = np.empty_like(self.domains)

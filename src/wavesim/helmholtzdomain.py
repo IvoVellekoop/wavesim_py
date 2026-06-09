@@ -67,6 +67,7 @@ class Helmholtz(Domain):
                 self.periodic,
                 single_block,
                 boundary_widths,
+                self.backend,
             )
 
         if isinstance(permittivity, BlockArray):
@@ -98,13 +99,13 @@ class _HelmholtzDomainV:
         periodic: Sequence[bool],
         single_block: np.ndarray,
         boundary_widths,
+        backend: Backend,
     ):
         #
         # per domain data:
         #   - kernels
         #   - V_wrap
         #   - B_scat = 1 - V_scat
-        factory = permittivity.factory()
         ndim = permittivity.ndim
         shape = permittivity.shape
 
@@ -123,7 +124,7 @@ class _HelmholtzDomainV:
         # construct the Laplace kernel  (-kx², or finite domain representation) for each axis
         self.kernels = tuple(
             [
-                factory(_laplace_kernel(shape[d], periodic[d], pixel_size)).transpose(0, to=d, ndim=ndim)
+                backend.allocate(_laplace_kernel(shape[d], periodic[d], pixel_size)).transpose(0, to=d, ndim=ndim)
                 for d in range(ndim)
             ]
         )
@@ -135,7 +136,7 @@ class _HelmholtzDomainV:
         # one wrapping correction for each axis that has more than one block or that is not periodic
         # todo: check!
         # note: we assume all boundary widths are the same or zero for all axes
-        correction_count = sum(~single_block) + sum(np.logical_or(~single_block, ~periodic))
+        correction_count = sum(~single_block) + sum(np.logical_or(~single_block, ~np.asarray(periodic)))
         v_wrap = _make_wrap_matrix(pixel_size, np.max(boundary_widths))
         v_wrap_norm = 0.0 if v_wrap.size == 0 else np.linalg.norm(v_wrap, ord=2) * correction_count
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm)  # scale factor to reduce ||V|| to 0.95
@@ -154,7 +155,7 @@ class _HelmholtzDomainV:
 
         # scale V_wrap and pre-compute the transpose
         self.v_wrap = np.empty((ndim, 2), dtype=object)
-        self.v_wrap[:, 0] = factory(self.scale * v_wrap)
+        self.v_wrap[:, 0] = backend.allocate(self.scale * v_wrap)
         self.v_wrap[:, 1] = self.v_wrap[0, 0].transpose((1, 0))
 
         # allocate storage for wrap buffers (will be set by the DomainController)

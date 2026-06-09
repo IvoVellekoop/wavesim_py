@@ -25,8 +25,7 @@ def preconditioned_richardson(
         alpha (float): relaxation parameter for the Richardson iteration
         max_iterations (int): maximum number of iterations
         threshold (float): threshold for the residual norm
-        full_residuals (bool): when True, returns list of residuals for all iterations.
-                               Otherwise, returns final residual
+        full_residuals (bool): when True, returns list of residuals for all iterations. Otherwise, returns final residual
         callback (Callable): callback function that is called after each iteration.
             The callback function should accept the following arguments:
             - The domain
@@ -62,8 +61,8 @@ def preconditioned_richardson(
     preconditioner(domain, source, out=tmp)  # tmp = B(L+1)⁻¹y
     init_norm = tmp.norm_squared()  # |tmp|²
 
-    # save list of residuals if requested
-    residuals = [] if full_residuals else None
+    # save list of residuals
+    residuals = []
 
     for i in range(max_iterations):
         # x = x + α Γ⁻¹ (y - A x)
@@ -79,7 +78,7 @@ def preconditioned_richardson(
             if not continue_loop:
                 break
 
-        residuals.append(residual_norm) if full_residuals else None
+        residuals.append(residual_norm)
         if residual_norm < threshold:
             break
 
@@ -121,15 +120,15 @@ def preconditioned_iteration(
     medium, propagator = domain.medium, domain.propagator
 
     medium(x, out=tmp)  # [tmp] = B·x
-    scale(-domain.scale, source, offset=tmp, out=tmp)  # [tmp] = B·x + c·y
+    source.scale(-domain.scale, offset=tmp, out=tmp)  # [tmp] = B·x + c·y
     propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
-    subtract(x, tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)
+    x.subtract(tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)
     medium(tmp, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
 
     # optionally compute norm of residual of preconditioned system
     retval = tmp.norm_squared() if compute_norm2 else 0.0
 
-    scale(-alpha, tmp, offset=x, out=out)  # [out] = x - α B x + α B (L+1)⁻¹ (B·x + c·y)
+    tmp.scale(-alpha, offset=x, out=out)  # [out] = x - α B x + α B (L+1)⁻¹ (B·x + c·y)
     return retval
 
 
@@ -146,7 +145,7 @@ def forward(domain: Domain, x: Array, *, out: Array):
 
     domain.medium(x, out=out)  # (1-V) x
     domain.inverse_propagator(x, out=x)  # (L+1) x
-    mix(1.0 / domain.scale, x, -1.0 / domain.scale, out, out=out)  # c⁻¹ (L+V) x
+    x.mix(1.0 / domain.scale, -1.0 / domain.scale, out, out=out)  # c⁻¹ (L+V) x
 
 
 def preconditioned_operator(domain: Domain, x: Array, *, out: Array):
@@ -177,7 +176,7 @@ def preconditioned_operator(domain: Domain, x: Array, *, out: Array):
     domain.medium(x, out=x)  # B x
     domain.propagator(x, out=out)  # (L+1)⁻¹ B x
     domain.medium(out, out=out)  # B (L+1)⁻¹ B x
-    subtract(x, out, out=out)  # B - B (L+1)⁻¹ B x
+    x.subtract(out, out=out)  # B - B (L+1)⁻¹ B x
 
 
 def preconditioner(domain: Domain, x: Array, *, out: Array):
@@ -190,4 +189,4 @@ def preconditioner(domain: Domain, x: Array, *, out: Array):
     """
     domain.propagator(x, out=out)  # (L+1)⁻¹ x
     domain.medium(out, out=out)  # B (L+1)⁻¹ x
-    scale(domain.scale, out, out=out)  # c B (L+1)⁻¹ x
+    out.scale(domain.scale, out=out)  # c B (L+1)⁻¹ x

@@ -2,11 +2,11 @@ import pytest
 import numpy as np
 from random import choice
 
-from wavesim.engine import edges, pad, NumpyArray, BlockArray, block_edges
+from wavesim.engine import edges, pad, BlockArray, block_edges
 from wavesim.engine.array import Backend
 from wavesim.engine.blockarray import split_equally
 from wavesim.engine.cupyarray import CupyBackend
-from wavesim.engine.functions import BoundarySpecs, pad_zero
+from wavesim.engine.functions import BoundarySpecs, pad_interpolate, pad_zero, pad_linear_absorption
 from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.utilities.create_source import point_source, gaussian_beam, plane_wave
 from wavesim.utilities import add_absorbing_boundaries, all_close
@@ -100,6 +100,16 @@ def test_pad_zero(backend):
         pad(x, boundary, out=padded)  # try again, with pre-allocated output array
 
 
+@pytest.mark.parametrize("backend", backends)
+def test_pad_interpolate(backend):
+    x = backend.allocate((1, -1))
+    boundary = BoundarySpecs(widths=[(2, 3)], padding_function=pad_interpolate, flexible_widths=False)
+    padded, _ = pad(x, boundary, backend=backend)
+    assert padded.shape == (7,)
+    assert all_close(padded, np.array((1 / 3, 2 / 3, 1, -1, -2 / 3, -1 / 3, 0)))
+
+
+@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize(
     "boundary_widths, strength",
     [
@@ -107,15 +117,26 @@ def test_pad_zero(backend):
         (((3, 2), (2, 1), (1, 6)), 0.5),
     ],
 )
-def test_add_absorbing_boundaries(boundary_widths, strength):
-    permittivity = NumpyArray(np.ones((4, 4, 4)))
-    result, roi = add_absorbing_boundaries(permittivity, boundary_widths, strength)
-    if isinstance(boundary_widths, int):
-        boundary_widths = ((boundary_widths, boundary_widths),) * 3
-    assert result.shape == tuple(permittivity.shape + np.sum(boundary_widths, axis=1))
+def test_add_absorbing_boundaries(backend, boundary_widths, strength):
+    permittivity = backend.allocate(1, shape=(16, 14, 23))
+    boundary = BoundarySpecs(
+        widths=boundary_widths,
+        padding_function=pad_linear_absorption,
+        arguments={"strength": strength},
+        flexible_widths=False,
+    )
+    result, roi = pad(permittivity, boundary, backend=backend, is_complex=True)
     p = result.gather()
+    assert np.allclose(p[roi], permittivity)
     assert np.all(p.imag >= 0)
-    assert 0.8 * strength < p.imag.max() < strength
+    assert np.isclose(p.imag.max(), strength)
+    for d in range(p.ndim):
+        # check that the real part increases towards the center
+        # and the imaginary part decreases towards the center
+        assert np.all(np.diff(p.real[: boundary.widths[d, 0]]) > 0)
+        assert np.all(np.diff(p.real[-boundary.widths[d, 1] :]) > 0)
+        assert np.all(np.diff(p.imag[: boundary.widths[d, 0]]) < 0)
+        assert np.all(np.diff(p.imag[-boundary.widths[d, 1] :]) < 0)
 
 
 def test_construct_source_point():

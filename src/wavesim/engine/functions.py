@@ -31,6 +31,8 @@ class BoundarySpecs:
             A different function can be specified for each dimension by providing a sequence of functions.
         flexible_widths: If True, the widths of non-periodic boundaries can be automatically increased to enable an efficient fft.
         ndim: Number of dimensions. Only needed if widths, periodic, and padding_function are scalars.
+        arguments: Additional arguments to pass to the padding function.
+            This can be used to specify parameters for the padding function, such as the strength of the absorption in `pad_linear_absorption`.
     """
 
     def __init__(
@@ -41,10 +43,11 @@ class BoundarySpecs:
         padding_function: Callable | Sequence[Callable],
         flexible_widths: bool = True,
         ndim: int = -1,
+        arguments: dict | None = None,
     ):
-        w = np.asarray(widths)
-        p = np.asarray(periodic) if periodic is not None else None
-        fn = np.asarray(padding_function)
+        w = np.atleast_1d(widths)
+        p = np.atleast_1d(periodic) if periodic is not None else None
+        fn = np.atleast_1d(np.asarray(padding_function))
         ndim = ndim if ndim != -1 else len(w) if w.ndim > 0 else len(p) if p is not None else len(fn)
 
         # expand to 2D array of widths if needed, and validate the input
@@ -59,6 +62,7 @@ class BoundarySpecs:
         self.padding_function[:] = fn if fn.ndim > 0 else fn.item()
 
         self.flexible_widths = flexible_widths
+        self.padding_arguments = arguments if arguments is not None else {}
 
     def compute_padded_widths(self, shape: Sequence[int]) -> tuple[NDArray[np.integer], tuple[slice, ...]]:
         """Computes the widths of the array including the boundaries
@@ -134,7 +138,9 @@ def pad(
     for d, roi_slice in enumerate(roi_slices):
         if not boundary_specs.periodic[d]:
             fn = boundary_specs.padding_function[d]
-            fn(out[: roi_slice.start + margin], out[roi_slice.stop - margin :], margin, backend=backend)  # type: ignore # pyright bug
+            left = out[: roi_slice.start + margin]
+            right = out[roi_slice.stop - margin :]
+            fn(left, right, margin, backend=backend, **boundary_specs.padding_arguments)
         out = out.roll_axis()
 
     return out, roi_slices
@@ -167,12 +173,45 @@ def pad_interpolate(left: Array, right: Array, margin: int, backend: Backend | N
 
     # linearly interpolate from rightmost value to leftmost value (across array bounds)
     # the taper covers the range between the marins (so the endpoints 0 and 1 are excluded)
-    taper = backend.allocate(np.linspace(0.0, 1.0, left_width + right_width + 2, endpoint=False), is_complex=True)[1:]
+    taper = backend.allocate(np.linspace(0.0, 1.0, left_width + right_width + 1, endpoint=False), is_complex=True)[1:]
 
     # store first part at the right edge, and second part at the left edge
     right_value.lerp(left_value, taper, out=taper)
     right[margin:] = taper[:right_width]
     left[:-margin] = taper[right_width:]
+
+
+def pad_linear_absorption(
+    left: Array,
+    right: Array,
+    margin: int,
+    backend: Backend | None,
+    strength: float,
+    interpolate_permittivity: bool = True,
+):
+    """Pad with a linear absorption profile, which can help to reduce reflections from the boundaries.
+
+    The absorption strength is determined by the `strength` parameter, which is passed as an additional argument to the padding function.
+    The absorption profile is linearly increasing from 0 at the edge of the original array to `strength` at the outer edge of the padding.
+    """
+    if margin < 1:
+        raise ValueError("Margin must be at least 1 for pad_interpolate")
+    if backend is None:
+        raise ValueError("Backend must be specified for pad_interpolate")
+
+    if interpolate_permittivity:
+        # first interpolate the values at the edge of the original array to the outer edge of the padding, so that the absorption profile is applied to a smooth transition of values, rather than a sudden jump at the edge of the original array.
+        pad_interpolate(left, right, margin, backend)
+    else:
+        pad_repeat(left, right, margin, backend)
+
+    # linearly taper the values at the edge towards 1j * strength.
+    for x, flip in ((left, True), (right, False)):
+        width = x.shape[0] - margin
+        taper = np.linspace(0.0, 1.0, width, endpoint=False)
+        if flip:
+            taper = taper[::-1]
+        x.lerp(1j * strength, backend.allocate(taper), out=x)
 
 
 def edges(x: Array, widths: boundary_spec, empty_as_none: bool = False) -> NDArray[np.object_]:

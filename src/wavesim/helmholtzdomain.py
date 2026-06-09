@@ -346,14 +346,14 @@ def _numba_inverse_helmholtz_kernel(
 _cupy_helmholtz_kernel = cupy.ElementwiseKernel(
     "C x, R kernel_x, R kernel_y, R kernel_z, C shift",
     "C out",
-    "out = x / (1j*(kernel_x + kernel_y + kernel_z) + shift)",
+    "out = x / (thrust::complex<R>(0, kernel_x + kernel_y + kernel_z) + shift)",
     "helmholtz_kernel",
 )
 
 _cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
     "C x, R kernel_x, R kernel_y, R kernel_z, C shift",
     "C out",
-    "out = x * (1j*(kernel_x + kernel_y + kernel_z) + shift)",
+    "out = x * (thrust::complex<R>(0, kernel_x + kernel_y + kernel_z) + shift)",
     "inverse_helmholtz_kernel",
 )
 

@@ -187,3 +187,6 @@ sg_execution_times.rst
 
 
 /poetry.lock
+
+# Ignore light examples directory
+examples/light_examples/

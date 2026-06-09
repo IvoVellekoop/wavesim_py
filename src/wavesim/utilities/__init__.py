@@ -1,7 +1,9 @@
+from . import callbacks
 from . import create_medium
 from . import create_source
 from . import plotting
 from . import utilities
+from .callbacks import DisplayCallback
 from .create_medium import (
     random_permittivity, 
     sphere_permittivity, 
@@ -31,5 +33,6 @@ from .utilities import (
     relative_error,
     plot_fields,
     relative_error_check,
-    analytical_solution
+    analytical_solution,
+    get_staggered_coordinates
 )

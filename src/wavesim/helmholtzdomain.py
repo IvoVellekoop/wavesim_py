@@ -52,10 +52,11 @@ class Helmholtz(Domain):
         periodic: tuple[bool, bool, bool] = (False, False, False),
         boundary_width: int = 8,
     ):
+        self.wavelength = wavelength
+        self.k02 = (2.0 * np.pi / self.wavelength) ** 2
         super().__init__(
             shape=permittivity.shape,
             pixel_size=pixel_size,
-            wavelength=wavelength,
             allocator=permittivity.factory().to_complex(),
             periodic=periodic,
         )

@@ -14,7 +14,7 @@ class Domain(metaclass=ABCMeta):
     and for single or multi domain simulations.
 
     Domain provides an interface for algorithms to use, without knowing anything about the type of simulation
-     (e.g. Helmholtz or Maxwell), the domain size, decomposition, floating point accuracy, etc.
+     (e.g. Helmholtz, Maxwell or Acoustic), the domain size, decomposition, floating point accuracy, etc.
     """
 
     def __init__(
@@ -24,14 +24,11 @@ class Domain(metaclass=ABCMeta):
         shape: shape_like,
         allocator: Factory,
         periodic: Iterable[bool],
-        wavelength: float,
     ):
         self.pixel_size = float(pixel_size)
         self.shape = tuple(shape)
         self.allocator = allocator
         self.periodic = tuple(periodic)
-        self.wavelength = wavelength
-        self.k02 = (2.0 * np.pi / self.wavelength) ** 2
         self.scale = 0.0  # to be set by child classes
 
     @property
@@ -69,6 +66,15 @@ class Domain(metaclass=ABCMeta):
         """Returns the Fourier-space coordinates along the specified dimension"""
         # todo: make part of Array (include pixel size property)
         return (2 * np.pi * np.fft.fftfreq(self.shape[dim], self.pixel_size)).reshape(_shapes[dim])
+
+    def stagger_shift_f(self, dim):
+        """Returns the Fourier-domain half-grid shift operator S_d = exp(i * k_d * dx/2).
+
+        Used by the staggered grid formulation to shift velocity components
+        by half a pixel relative to the pressure grid.
+        """
+        k_d = self.coordinates_f(dim)
+        return np.exp(1j * k_d * self.pixel_size / 2.0)
 
     def coordinates(self, dim, coordinate_type: str = "linear"):
         """Returns the real-space coordinates along the specified dimension, starting at 0"""

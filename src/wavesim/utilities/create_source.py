@@ -27,7 +27,7 @@ def point_source(
     shape = (1, 1, 1, 1) if p else (1, 1, 1)
     int_pos = tuple(int(round(pp / pixel_size)) for pp in position[:p])
     if p:
-        int_pos = (position[0],) + int_pos
+        int_pos = (int(position[0]),) + int_pos
     return np.full(shape=shape, fill_value=amplitude, dtype=np.complex64), int_pos
 
 

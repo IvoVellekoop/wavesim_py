@@ -39,7 +39,8 @@ class Domain(metaclass=ABCMeta):
         return len(self.shape)
 
     def allocate(self, data: np.ndarray | scalar | None = None, **kwargs) -> Array:
-        return self.backend.allocate(data, shape=self.shape, **kwargs)
+        """Allocates a new vector for the simulation."""
+        return self.backend.allocate(data, shape=self.shape, is_complex=True, **kwargs)
 
     @abstractmethod
     def medium(self, x: Array, /, *, out: Array):

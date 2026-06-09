@@ -17,8 +17,7 @@ class CupyBackend(Backend):
     """The cupy backend for allocating new arrays"""
 
     def __init__(self, dtype):
-        self.dtype = dtype
-        self.cdtype = cp.complex128 if dtype == cp.float64 else cp.complex64
+        super().__init__(dtype)
 
     def allocate(
         self,

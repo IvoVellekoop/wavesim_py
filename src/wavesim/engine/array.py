@@ -20,7 +20,7 @@ class Array(ABC):
     def __init__(self, /, *, shape: shape_like, dtype: np.dtype):
         self.dtype = np.dtype(dtype)
         self.shape = tuple(shape)
-        self.is_complex =  np.issubdtype(dtype, np.complexfloating)
+        self.is_complex = np.issubdtype(dtype, np.complexfloating)
 
     def __repr__(self):
         return f"{self.__class__.__name__}(shape={self.shape}, dtype=<{self.dtype}>)"
@@ -351,6 +351,10 @@ class Backend(ABC):
     - cupy: single and double precision. Each Backend is associated with a specific GPU device.
     """
 
+    def __init__(self, dtype):
+        self.dtype = np.dtype(dtype)
+        self.cdtype = np.complex128 if self.dtype == np.float64 else np.complex64
+
     @abstractmethod
     def allocate(
         self,
@@ -370,6 +374,9 @@ class Backend(ABC):
             kwargs: optional parameters to change in the new array, such as shape (todo: or labels)
         """
         ...
+
+    def __repr__(self):
+        return f"{self.__class__.__name__}({self.dtype})"
 
 
 # endregion

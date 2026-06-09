@@ -42,13 +42,12 @@ class BoundarySpecs:
         periodic: Sequence[bool] | bool | None = None,
         padding_function: Callable | Sequence[Callable],
         flexible_widths: bool = True,
-        ndim: int = -1,
         arguments: dict | None = None,
     ):
         w = np.atleast_1d(widths)
         p = np.atleast_1d(periodic) if periodic is not None else None
         fn = np.atleast_1d(np.asarray(padding_function))
-        ndim = ndim if ndim != -1 else len(w) if w.ndim > 0 else len(p) if p is not None else len(fn)
+        ndim = max((len(w), len(p) if p is not None else 0, len(fn)))
 
         # expand to 2D array of widths if needed, and validate the input
         self.widths = np.zeros((ndim, 2), dtype=np.int64)
@@ -63,13 +62,14 @@ class BoundarySpecs:
 
         self.flexible_widths = flexible_widths
         self.padding_arguments = arguments if arguments is not None else {}
+        self.ndim = ndim
 
     def compute_padded_widths(self, shape: Sequence[int]) -> tuple[NDArray[np.integer], tuple[slice, ...]]:
         """Computes the widths of the array including the boundaries
 
         If `flexible_widths` is True, the widths of non-periodic boundaries are increased to a product of small prime factors to enable efficient FFTs.
         """
-        if len(shape) != self.widths.shape[0] and self.widths.shape[0] != 1:
+        if len(shape) != self.ndim and self.ndim != 1:
             raise ValueError(
                 f"Shape has {len(shape)} dimensions, but BoundarySpecs have {self.widths.shape[0]} dimensions"
             )
@@ -78,7 +78,7 @@ class BoundarySpecs:
         if self.flexible_widths:
             original_padded_widths = padded_widths.copy()
             for d in range(len(padded_widths)):
-                if not self.periodic[d]:
+                if not self.periodic[d % self.ndim]:
                     padded_widths[d] = scipy.fft.next_fast_len(padded_widths[d])
             extra_padding = padded_widths - original_padded_widths
         else:
@@ -142,7 +142,7 @@ def pad(
     # apply the padding functions for each dimension
     for d, roi_slice in enumerate(roi_slices):
         if roi_slice.stop > roi_slice.start:
-            fn = boundary_specs.padding_function[d]
+            fn = boundary_specs.padding_function[d % boundary_specs.ndim]
             left = out[: roi_slice.start + margin]
             right = out[roi_slice.stop - margin :]
             fn(left, right, margin, backend=backend, **boundary_specs.padding_arguments)

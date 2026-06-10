@@ -130,7 +130,7 @@ class _HelmholtzDomainV:
         # construct the Laplace kernel  (-kx², or finite domain representation) for each axis
         self.kernels = tuple(
             [
-                backend.allocate(_laplace_kernel(shape[d], periodic[d], pixel_size)).transpose(0, to=d, ndim=ndim)
+                backend.allocate(_laplace_kernel(shape[d], periodic[d], pixel_size)).roll_axis(d + 1, ndim=ndim)
                 for d in range(ndim)
             ]
         )

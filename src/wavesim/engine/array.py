@@ -86,14 +86,11 @@ class Array(ABC):
             selection: the slice to apply along the specified axis
             is_integer: whether the slice is an integer index
         """
-        # todo: simplify transpose -> moveaxis / rollaxis
-        to_axes = tuple(i for i in range(self.ndim))
-        from_axes = (axis,) + tuple(i for i in range(self.ndim) if i != axis)
-        retval = self.transpose(from_axes, to=to_axes)[selection]
-        if isinstance(selection, slice):
-            # transpose back if the dimension is not removed
-            retval = retval.transpose(to_axes, to=from_axes)
-        return retval
+        # roll the selected axis to the front and make the selection
+        retval = self.roll_axis(-axis)[selection]
+
+        # roll back to the original position
+        return retval.roll_axis(axis)
 
     @abstractmethod
     def copy_from(self, source):
@@ -128,12 +125,15 @@ class Array(ABC):
         """
         ...
 
-    def roll_axis(self, count: int = -1) -> "Array":
+    def roll_axis(self, count: int = -1, ndim: int | None = None) -> "Array":
         """Transposes the array by rolling all axes to the right (towards higher indices) by the specified count.
 
         Args:
             count: the number of times to roll the axes. When negative, rolls to the left (towards lower indices).
                 default is -1, which rolls the axes to the left by one position, 'selecting' the next axis of the array.
+            ndim: the total number of dimensions in the output array.
+                When larger than the the number of dimension in the input array,
+                new axes are added to the start of the array *before* rolling.
 
         This function can be used to quickly isolate an axis (putting it at the front),
         and then roll the axes back to their original order:
@@ -153,72 +153,24 @@ class Array(ABC):
             x[0] = 5  # example of modifying the first element along the d'th axis, which is now at the front after rolling
             x = x.roll_axis() # roll to the next axis (default count = -1)
         ```
-        In this case, make sure to call the function with the same count as the number of dimensions,
-        to roll all axes back to their original order at the end of the loop.
+
+        To extend a 1-d array to nd, and place the original axis at a specific position:
+        ```
+            # extend a 1-d array to 4-d, and place the original axis at position d
+            x_rolled = x.roll_axis(count=d+1, ndim=4)
+        ```
         """
         ...
 
     @abstractmethod
-    def transpose(
-        self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
-    ) -> "Array":
+    def transpose(self, axes: int | Sequence[int]) -> "Array":
         """Returns a view of the data with the axes transposed
 
         Args:
-            axes: selection of the axes from the source (self). When an integer, this is equivalent to (axes,).
-                Each of the old axes must be present exactly once, except for axes of size 1, which can be removed
-                The axes sequence can include 'np.newaxis' entries to indicate newly added broadcast axes (of size 1).
-            to: the new axes of the target array. When absent, this is equivalent to 0, 1, 2, 3, ndim-1
-            ndim: the total number of axes in the target array.
-                The 'to' array is extended with _leading_ broadcast axes (size 1) if necessary.
-                When absent, equals the number of elements in ``axes`` or the maximum value in ``to`` + 1,
-                whichever is higher
-
-        Example:
-                # transpose a 1-D array to an array with shape (∞, ∞, N, ∞) in three equivalent ways
-                xb1 = x.transpose((np.newaxis, np.newaxis, 0, np.newaxis))
-                xb2 = x.transpose(0, to=2, ndim=4)
-                xb3 = x.transpose((0, np.newaxis), to=(2,3))
+            axes: new order of the axes.
+                Each of the old axes must be present exactly once.
         """
         ...
-
-    def _parse_transpose(
-        self,
-        axes: int | Sequence[int | None],
-        to: int | Sequence[int] | np.typing.NDArray[np.integer] | None = None,
-        ndim: int | None = None,
-    ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
-        """Helper function to parse the arguments of the transpose function.
-
-        Returns:
-            tuple of:
-                from_axes: list of axes to select from the source array in order
-                new_axes: positions where to insert new broadcast axes (compatible with np.expand_dims).
-                    These are the positions in the array _after_ inserting the new axes, so it is not
-                    compatible with ``np.insert``
-                all_axes: same list as ``from_axis``, interleaved with ``np.newaxis`` at the new axes
-        """
-        # 'axes' contains a list of all axes in the source array
-        # 'ndim' of the output array can be specified, or is inferred from the axes and 'to' arguments
-        if not isinstance(axes, Sequence):
-            axes = (axes,)
-        if ndim is None:
-            ndim = np.max(to) + 1 if to is not None else len(axes)
-        elif ndim < self.ndim:  # type: ignore # failed to infer that ndim is not None
-            raise ValueError("ndim cannot be lower than the dimensionality of the source array (length of 'axes')")
-
-        # now place each of the axes in the correct order, and add broadcast axes if needed
-        full_from = np.full(ndim, np.newaxis)  # type: ignore # failed to infer that ndim is not None
-        if to is not None:
-            to = np.atleast_1d(np.asarray(to))
-            full_from[to] = axes
-        else:
-            full_from[-len(axes) :] = axes
-
-        from_axes = tuple(a for a in full_from if a is not None)
-        new_axes = tuple(i for i, a in enumerate(full_from) if a is None)
-        shape = tuple(self.shape[a] if a is not None else 1 for a in full_from)
-        return tuple(from_axes), tuple(new_axes), shape
 
     # region Functions that have a default implementation in terms of other functions
     def lerp(self, b: "Array | scalar", weight: "Array | scalar", /, *, out: "Array"):

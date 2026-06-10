@@ -8,62 +8,75 @@ from wavesim.engine.numpyarray import NumpyArray
 
 
 class SparseArray(Array):
-    """A sparse array that can be used to represent a sum of arrays at different positions.
-
-    Note: for the included arrays, a size of 1 is _not_ broadcast to the full shape.
-    Note: if the number of dimensions of the included arrays is less than the number of dimensions of the sparse array,
-        the missing dimensions are automatically added as new axes at the start of the array.
-    Note: if multiple of the arrays overlap, the behavior is undefined.
-        The user should remove any overlap before creating the SparseArray.
-        todo: add input check, or add support for overlapping arrays (by summing them up in the constructor)
-    """
-
     def __init__(
         self,
         data: Array | Sequence[Array],
         /,
         *,
         at: shape_like | Sequence[shape_like],
-        shape: shape_like,
-        dtype=None,
+        shape: shape_like | None = None,
+        dtype: np.dtype | None = None,
     ):
-        if isinstance(data, Array):
-            data = (data,)
-            at = (at,)  # type: ignore
-        else:
-            data = tuple(data)
-            if not all(isinstance(a, Array) for a in data):
-                raise TypeError("data must be an Array or a sequence of Arrays")
+        """A sparse array that can be used to represent a sum of arrays at different positions.
 
-        if len(data) != len(at):
-            raise ValueError("The number of arrays and positions must match")
-        self.data = data
+        Note: for the included arrays, a size of 1 is _not_ broadcast to the full shape.
+        Note: if the number of dimensions of the included arrays is less than the number of dimensions of the sparse array,
+            the missing dimensions are automatically added as new axes at the start of the array.
+        Note: if multiple of the arrays overlap, the behavior is undefined.
+            The user should remove any overlap before creating the SparseArray.
+            todo: add input check, or add support for overlapping arrays (by summing them up in the constructor)
+
+            Args:
+                data: An array or sequence of arrays to include in the sparse array.
+                    The arrays should all have the same data type, and the same number of dimensions
+                    (or fewer dimensions than the sparse array, in which case new axes are added at the start of the array).
+                at: A shape_like or sequence of shape_like, the positions of the arrays in the sparse array.
+                    Each shape_like should have the same number of dimensions as the sparse array.
+                shape: The shape of the sparse array. If None, the shape is chosen as the smallest bounding box that includes all arrays.
+                    If specified, the arrays should fit within the specified shape at their given positions.
+        """
+        self.data = list(np.atleast_1d(np.array(data)))
+        self.positions = np.atleast_2d(np.array(at))
         if len(self.data) == 0:
-            if dtype is None:
-                raise ValueError("dtype must be specified when data is empty")
-            self.positions = np.zeros((0, len(shape)), dtype=int)
+            if shape is None or dtype is None:
+                raise ValueError("Shape and dtype must be specified when data is empty")
+            self.positions = np.empty((0, len(shape)), dtype=int)
         else:
-            self.positions = np.asarray(at).reshape(-1, len(shape))
-            dtype = self.data[0].dtype if dtype is None else dtype
+            if len(self.data) != len(self.positions):
+                raise ValueError("The number of arrays and positions must match")
             if self.positions.dtype.kind != "i":
                 raise TypeError("Positions must be integers")
+            if any(not isinstance(a, Array) for a in self.data):
+                raise TypeError("All data must be WaveSim Arrays")
 
         # all arrays must have the same number of dimensions and data type
         # they should also fit within the specified shape
-        for a, pos in zip(self.data, self.positions):
-            if a.ndim != len(shape):
-                if a.ndim > len(shape):
-                    raise ValueError(
-                        f"Array of shape {a.shape} at position {pos} has too many dimensions for the specified shape {shape}"
-                    )
-                # add new axes at the start of the array
-                a = a.transpose(axes=[np.newaxis] * (len(shape) - a.ndim) + list(range(a.ndim)))
-            if any(pos < 0) or any(pos + a.shape > shape):  # noqa type inference bug
-                raise ValueError(
-                    f"Array of shape {a.shape} at position {pos} does not fit within the specified shape {shape}"
-                )
+        ndim = self.positions.shape[1]
+        inferred_shape = np.zeros(ndim, dtype=int)
+        # void is just a placeholder dtype when no arrays are provided, since the dtype is not actually used in that case
+        dtype: np.dtype = dtype if dtype is not None else self.data[0].dtype
+        for i in range(len(self.data)):
+            a = self.data[i]
+            pos = self.positions[i]
+            inferred_shape = np.maximum(inferred_shape, pos + a.shape)
             if a.dtype != dtype:
                 raise ValueError("All arrays must have the same data type")
+            if a.ndim > ndim:
+                raise ValueError(
+                    f"Array of shape {a.shape} at position {pos} has too many dimensions for the specified shape {shape}"
+                )
+            elif a.ndim < ndim:
+                # if the data block has fewer dimensions than the array shape add new axes at the start of the array
+                self.data[i] = a.roll_axis(0, ndim=ndim)
+
+        if shape is None:
+            shape = tuple(inferred_shape)
+        else:
+            shape = tuple(shape)
+            if np.any(inferred_shape > shape):
+                raise ValueError(
+                    f"The provided shape {shape} is too small to fit all arrays, which require at least {inferred_shape}"
+                )
 
         # check if the arrays overlap if so, split them up into non-overlapping parts
         # todo: make more efficient and/or allow skipping (e.g. not needed when slicing an existing SparseArray)
@@ -71,7 +84,7 @@ class SparseArray(Array):
             for j in range(i + 1, len(self.data)):
                 p1, p2 = self.positions[i], self.positions[j]
                 e1, e2 = self.data[i].shape + p1, self.data[j].shape + p2
-                for d in range(len(shape)):
+                for d in range(ndim):
                     if not (
                         p1[d] <= p2[d] < e1[d]
                         or p1[d] < e2[d] <= e1[d]
@@ -139,31 +152,27 @@ class SparseArray(Array):
             return value
         return SparseArray(data, at=at, shape=shape, dtype=self.dtype)
 
-    def roll_axis(self, count: int = -1) -> Array:
-        # transpose positions
-        positions = np.roll(self.positions, count, axis=0)
+    def roll_axis(self, count: int = -1, ndim: int | None = None) -> Array:
+        # pad and transpose shape and positions
+        shape = self.shape
+        pos = self.positions
+        if ndim is not None:
+            shape = (1,) * (ndim - len(shape)) + shape  # add new axes at the start of the shape
+            pos = np.pad(pos, ((0, 0), (ndim - len(self.shape), 0)))
+        positions = np.roll(pos, count, axis=1)
+        shape = np.roll(shape, count)
 
         # transpose the blocks themselves
-        data = tuple(d.roll_axis(count) for d in self.data)
+        data = tuple(d.roll_axis(count, ndim=ndim) for d in self.data)
 
-        # transpose shape
-        shape = np.roll(self.shape, count)
+        # transpose shape and posi
         return SparseArray(data, at=positions, shape=shape)
 
-    def transpose(
-        self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
-    ) -> Array:
-        from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
-
-        def transpose_position(p):
-            p = np.asarray(p)[from_axes]  # shuffle the axes
-            for i in new_axes:  # insert new axes (pos = 0)
-                p = np.insert(p, i, 0)
-            return tuple(p)
-
-        data = [a.transpose(axes, to=to, ndim=ndim) for a in self.data]
-        positions = [transpose_position(p) for p in self.positions]
-        return SparseArray(data, at=positions, shape=shape)
+    def transpose(self, axes: int | Sequence[int]) -> Array:
+        data = [a.transpose(axes) for a in self.data]
+        a = np.atleast_1d(axes)
+        positions = self.positions[:, a]
+        return SparseArray(data, at=positions, shape=np.asarray(self.shape)[a])
 
     def __add__(self, other: "SparseArray | None"):
         """Combines two sparse arrays into a new one containing the blocks of both arrays.
@@ -176,7 +185,8 @@ class SparseArray(Array):
             return self
         data = self.data + other.data
         positions = np.concat((self.positions, other.positions))
-        return SparseArray(data, at=positions, shape=self.shape)
+        shape = np.maximum(self.shape, other.shape)
+        return SparseArray(data, at=positions, shape=shape)  # type: ignore
 
     def __radd__(self, other: "SparseArray | None"):
         """Combines two sparse arrays into a new one containing the blocks of both arrays."""

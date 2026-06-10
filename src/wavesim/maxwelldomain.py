@@ -58,7 +58,7 @@ class Maxwell(Domain):
         # Apply shift and scale. Note that the permittivity needs to be scaled with k0² to get the potential
         permittivity.scale(-self.scale, offset=self.shift, out=permittivity)  # 1-V_scat
         # add leading singleton dimension for broadcasting over vector components
-        self.B_scat = permittivity.transpose(axes=(np.newaxis, 0, 1, 2))  # todo: use ndim instead
+        self.B_scat = permittivity.roll_axis(0, ndim=permittivity.ndim+1)
         self.scale = self.scale / self.k02  # we skipped multiplying the permittivity by k0²
 
         # Construct the propagator kernels, which are just the k-space coordinates (corrected for the finite domain?)

@@ -157,19 +157,17 @@ class NumpyArray(Array):
     def is_full(self):
         return True
 
-    def roll_axis(self, count: int = -1):
+    def roll_axis(self, count: int = -1, ndim: int | None = None) -> "NumpyArray":
         d = self.d
-        for _ in range(count % self.ndim):
+        if ndim is not None:
+            # add new axes at the start of the array until we have enough dimensions
+            d = np.expand_dims(d, tuple(range(ndim - d.ndim)))
+        for _ in range(count % d.ndim):
             d = np.moveaxis(d, -1, 0)  # take last axis and prepend to the beginning
         return NumpyArray(d)
 
-    def transpose(
-        self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
-    ) -> Array:
-
-        from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
-        d = np.expand_dims(self.d.transpose(from_axes), new_axes)
-        return NumpyArray(d, shape=shape)
+    def transpose(self, axes: int | Sequence[int]) -> Array:
+        return NumpyArray(self.d.transpose(axes))
 
     def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
         r_min = np.min(self.d.real)

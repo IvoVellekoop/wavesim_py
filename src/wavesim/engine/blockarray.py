@@ -137,28 +137,23 @@ class BlockArray(Array):
     def __iter__(self) -> Iterable[Array]:
         return self.blocks.flat  # type: ignore
 
-    def roll_axis(self, count: int = -1) -> Array:
+    def roll_axis(self, count: int = -1, ndim: int | None = None) -> Array:
         # transpose block structure
         blocks = self.blocks.copy()
-        for _ in range(count % self.ndim):
+        if ndim is not None:
+            # add new axes at the start of the block array
+            blocks = np.expand_dims(blocks, tuple(range(ndim - blocks.ndim)))
+        for _ in range(count % blocks.ndim):
             blocks = np.moveaxis(blocks, -1, 0)  # take last axis and prepend to the beginning
 
         # transpose the blocks themselves
-        for idx in np.nditer(blocks.shape):
-            blocks[idx] = blocks[idx].roll_axis(count)  # type: ignore
+        for idx in np.ndindex(blocks.shape):
+            blocks[idx] = blocks[idx].roll_axis(count, ndim=ndim)  # type: ignore
 
         return BlockArray(blocks)
 
-    def transpose(
-        self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
-    ) -> Array:
-        # return a new array with each contained block transposed.
-        # The block and position array themselves are not transposed
-        from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
-
-        new_blocks = block_map(self.blocks, lambda x: x.transpose(axes, to=to, ndim=ndim))
-        new_blocks = np.expand_dims(new_blocks.transpose(from_axes), new_axes)
-
+    def transpose(self, axes: int | Sequence[int]) -> Array:
+        new_blocks = block_map(self.blocks, lambda x: x.transpose(axes)).transpose(axes)
         return BlockArray(new_blocks)
 
     @overload
@@ -196,6 +191,10 @@ class BlockArray(Array):
             # find which blocks (and boundaries) to keep
             # remove blocks and boundaries that are completely outside the bounds
             keep = np.logical_and(s_start < b[1:], s_stop > b[:-1])
+            if sum(keep) == 0:
+                keep[0] = True  # keep at least one block to avoid empty block array (which is not supported)
+                s_start = 0
+                s_stop = 0
             blocks = blocks[keep]
             b = (b[:-1][keep][0], *b[1:][keep])
 

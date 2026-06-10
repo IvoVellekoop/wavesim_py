@@ -9,6 +9,7 @@ from wavesim.engine import (
     SparseArray,
     Array,
 )
+from wavesim.engine.numpyarray import NumpyArray
 from wavesim.utilities import all_close
 from . import backends
 
@@ -145,7 +146,7 @@ def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5)):
             yield (backend,) + vectors + (vectors[v],)
 
 
-@pytest.mark.parametrize("output", list(vectors(0)))
+@pytest.mark.parametrize("output", vectors(0))
 def test_mutable(output):
     """Tests if the array is mutable"""
     ax = output[1]
@@ -202,12 +203,36 @@ def test_lerp(input):
         pytest.skip(f"lerp not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
 
 
-@pytest.mark.parametrize("input", list(vectors(1)), ids=ids)
+@pytest.mark.parametrize("input", vectors(1), ids=ids)
 def test_scale(input):
     """Tests scaling an array"""
-    (x, ax), (_, az) = unpack(input)  # type: ignore
+    (x, ax), (_, az) = unpack(input)
     ax.scale(2.0, offset=3.0, out=az)
     assert all_close(2.0 * x + 3.0, az)
+
+
+@pytest.mark.parametrize("input", [None, *vectors(0, shape=(2, 3, 4))], ids=ids)
+def test_roll(input):
+    """Tests rolling an array along one axis"""
+    if input is None:
+        data = NumpyArray(np.random.uniform(size=(2, 3, 4)))
+        ax = SparseArray(data, at=(5, 8, 0))
+        x = ax.gather()
+    else:
+        ((x, ax),) = unpack(input)
+    # test rolling 3 times: should give back the original array
+    a_orig = ax
+    for _ in range(x.ndim):
+        ax = ax.roll_axis()
+        x = np.moveaxis(x, 0, -1)
+        assert all_close(ax, x)
+    assert all_close(ax, a_orig)
+
+    # test adding extra dimensions
+    assert all_close(ax.roll_axis(0, ndim=5), x.reshape(1, 1, *x.shape))
+
+    # test rolling with extra dimensions
+    assert all_close(ax.roll_axis(-2, ndim=5), x.reshape(1, 1, *x.shape).transpose(2, 3, 4, 0, 1))
 
 
 @pytest.mark.parametrize("input", vectors(1), ids=ids)
@@ -245,7 +270,8 @@ def test_slicing(input):
     # zero-size slice of size 1 array
     ax1 = ax[0:1, :, :]
     assert ax1.shape == (1, *ax.shape[1:])
-    assert ax1[:0, :, :].shape == (0, *ax.shape[1:])
+    empty = ax1[:0, :, :]
+    assert empty.shape == (0, *ax.shape[1:])
 
     # basic slicing
     assert all_close(ax, x)
@@ -275,52 +301,14 @@ def test_slicing(input):
 def test_transpose(input):
     ((x, ax),) = unpack(input)  # type: ignore
 
-    axes = [1, 0, 2]
-    ax_t = ax.transpose(axes=axes)
-    assert all_close(ax_t, x.transpose(axes))
-
-    # test adding broadcast axes during the transpose
-    axes2 = [1, np.newaxis, 0, np.newaxis, 2]
-    ax_t2 = ax.transpose(axes=axes2)
-    assert all_close(ax_t2.gather(), np.expand_dims(x.transpose(axes), (1, 3)))
-
-
-@pytest.mark.parametrize("input", vectors(0, shape=(12,)), ids=ids)
-def test_transpose_with_to_and_ndim(input):
-    # Test transpose with 'to' option
-    ((x, ax),) = unpack(input)  # type: ignore
-    ax_t = ax.transpose(axes=0, to=2)
-    assert all_close(ax_t, x.reshape((1, 1, -1)))
-    ax_t = ax.transpose(axes=0, to=2, ndim=4)
-    assert all_close(ax_t, x.reshape((1, 1, -1, 1)))
-
-    # # Test transpose with 'ndim' option only
-    # ax_t = ax.transpose(axes=(0, 1, 2), ndim=4)
-    # assert all_close(ax_t.gather(), array.reshape((12, 14, 35, 1)))
-    #
-    # # Test transpose with both 'to' and 'ndim' options
-    # ax_t = ax.transpose(axes=(0, 1, 2), to=(0, 3, 2), ndim=4)
-    # assert all_close(ax_t.gather(), array.transpose((0, 2, 1)).reshape((12, 1, 35, 14)))
-    # ax_t2 = ax.transpose(axes=(0, 1, 2), to=(0, 3, 2))
-    # assert all_close(ax_t2.gather(), ax_t.gather())
-
-
-@pytest.mark.parametrize("input", vectors(0), ids=ids)
-def test_broadcast_with_transpose(input):
-    ((x, ax),) = unpack(input)  # type: ignore
-
-    # Broadcast along new axes
-    ax_b = ax.transpose(axes=(0, 1, 2), to=(2, 3, 4), ndim=5)
-    assert all_close(ax_b.gather(), np.expand_dims(x, (0, 1)))
-
-    # Broadcast along existing and new axes
-    ax_b = ax.transpose(axes=(0, 1, np.newaxis, 2), to=(2, 3, 5, 6))
-    assert all_close(ax_b.gather(), np.expand_dims(x, (0, 1, 4, 5)))
+    for axes in ((0, 1, 2), (2, 1, 0), (1, 0, 2)):
+        axes = [1, 0, 2]
+        ax_t = ax.transpose(axes)
+        assert all_close(ax_t, x.transpose(axes))
 
 
 @pytest.mark.parametrize("input", vectors(2, shape=(30, 30)), ids=ids)
-@pytest.mark.parametrize("method", (0, 1))
-def test_broadcast(input, method):
+def test_broadcast(input):
     """
     broadcast x along dim 1, and y along dim 3
     broadcast z along both dims
@@ -333,12 +321,8 @@ def test_broadcast(input, method):
     assert ay_s.shape == (30,)
 
     # test transpose to add broadcast axes
-    if method == 0:
-        ax_t = ax_s.transpose(axes=(np.newaxis, 0))
-        ay_t = ay_s.transpose(axes=(0, np.newaxis))
-    else:
-        ax_t = ax_s.transpose(axes=0, to=1, ndim=2)
-        ay_t = ay_s.transpose(axes=0, to=0, ndim=2)
+    ax_t = ax_s.roll_axis(0, ndim=2)
+    ay_t = ay_s.roll_axis(1, ndim=2)
     assert ax_t.shape == (1, 30)
     assert ay_t.shape == (30, 1)
     assert all_close(x[:, 0].reshape(1, -1), ax_t)

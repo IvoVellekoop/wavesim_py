@@ -56,7 +56,7 @@ class DomainController:
                 if template is None:
                     continue  # no edge corrections needed since boundary_width is zero
 
-                block.edges_out[d, side] = backend.allocate(None, template.shape)
+                block.edges_out[d, side] = backend.allocate(None, template.shape, is_complex=True)
                 block.wrapping_in[d, 1 - side] = block.edges_out[d, side]  # todo: remove (always equal to edges_out)
 
                 # find the neighboring subdomain if it exists
@@ -67,7 +67,7 @@ class DomainController:
                 elif neighbor_idx[d] < 0 or neighbor_idx[d] >= self.domains.shape[d]:
                     continue  # at the edge: no neighbor in this direction
 
-                block.transfer_in[d, side] = backend.allocate(None, template.shape)
+                block.transfer_in[d, side] = backend.allocate(None, template.shape, is_complex=True)
 
                 # tell the neighbor where to store the transfer correction
                 neighbor = self.domains[tuple(neighbor_idx)]

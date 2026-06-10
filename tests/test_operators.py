@@ -89,8 +89,8 @@ def test_operators(params):
 def test_accretivity(params):
     """Checks norm and lower bound of real part for various operators
 
-     B (medium) should have real part between -0.05 and 1.0 (if we don't put the absorption in V0. If we do, the upper
-     limit may be 1.95)
+    B (medium) should have real part between -0.05 and 1.0 (if we don't put the absorption in V0. If we do, the upper
+    limit may be 1.95)
         The operator B-1 should have a norm of less than 0.95
 
     L + 1 (inverse propagator) should be accretive with a real part of at least 1.0

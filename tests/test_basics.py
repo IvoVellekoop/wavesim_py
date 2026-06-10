@@ -185,7 +185,9 @@ def test_basic_wrapping(backend: Backend):
     n_domains = (2, 1, 1)
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape, backend=backend)
-    permittivity = BlockArray(backend.allocate(1.0, shape=shape), boundaries=split_equally(shape, n_domains))
+    permittivity = BlockArray(
+        backend.allocate(1.0, shape=shape, is_complex=True), boundaries=split_equally(shape, n_domains)
+    )
 
     domain = Helmholtz(
         permittivity=permittivity,

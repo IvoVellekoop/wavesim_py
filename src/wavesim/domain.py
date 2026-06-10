@@ -37,9 +37,9 @@ class Domain(metaclass=ABCMeta):
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
         self.scale = 0.0  # to be set by child classes
 
-    def allocate(self, data: np.ndarray | scalar | None = None, **kwargs) -> Array:
+    def allocate(self, data: np.ndarray | scalar | None, is_complex=True, **kwargs) -> Array:
         """Allocates a new vector for the simulation."""
-        return self.backend.allocate(data, shape=self.vector_shape, is_complex=True, **kwargs)
+        return self.backend.allocate(data, shape=self.vector_shape, is_complex=is_complex, **kwargs)
 
     @abstractmethod
     def medium(self, x: Array, /, *, out: Array):

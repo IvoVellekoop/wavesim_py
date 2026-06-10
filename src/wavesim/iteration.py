@@ -49,7 +49,7 @@ def preconditioned_richardson(
 
     # Reset the field u to zero
     x = domain.allocate(0.0)
-    tmp = domain.allocate()
+    tmp = domain.allocate(None)
     callback_kwargs = dict(
         kwargs,
         tmp=tmp,

@@ -7,7 +7,7 @@ from wavesim.engine.index_utils import shape_like
 
 
 def point_source(
-    position: Sequence[float],
+    position: Sequence[float] | NDArray[np.number],
     pixel_size: float,
     amplitude: complex = 1.0,
 ) -> tuple[NDArray[np.number], tuple[int, ...]]:
@@ -71,8 +71,7 @@ def plane_wave(
     p = polarization_(position)
 
     # convert shape from micrometers to pixels
-    shape = (np.asarray(shape) / pixel_size).astype(int)
-    shape = (shape,) if isinstance(shape, int) or isinstance(shape, np.int64) else tuple(shape)
+    shape = tuple((np.atleast_1d(shape) / pixel_size).astype(int))
 
     source_values = np.ones(shape=shape[0], dtype=np.complex64)
     if theta is not None:
@@ -114,9 +113,9 @@ def gaussian_beam(
     source_plane: str,
     pixel_size: float,
     amplitude: complex = 1.0,
-    theta: float = None,
-    phi: float = None,
-    wavelength: float = None,
+    theta: float | None = None,
+    phi: float | None = None,
+    wavelength: float | None = None,
     alpha: float = 3,
     sigma: float = None,
 ):

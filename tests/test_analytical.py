@@ -31,7 +31,7 @@ def test_no_propagation(backend):
 
     # construct a domain with a random permittivity
     shape = (2, 3, 4)
-    x = random_vector(shape)
+    x = random_vector(shape, backend)
     wavelength = 0.7
     xg = x.gather()
     permittivity = random_permittivity(shape, backend)
@@ -112,6 +112,7 @@ def callback_1d(domain, iteration, x, /, *, residual_norm, max_iterations, thres
         plt.draw()
         plt.pause(0.001)
 
+
 @pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("shape", [[32, 1, 1], [7, 15, 1], [13, 25, 46]])
 @pytest.mark.parametrize("boundary_width", [0, 8])
@@ -122,7 +123,7 @@ def test_residual(backend, shape: tuple[int, ...], boundary_width: int):
     norm of preconditioned source = norm( B(L+1)⁻¹y )
     """
     # construct a random permittivity n²
-    permittivity = random_permittivity(shape)
+    permittivity = random_permittivity(shape, backend)
 
     # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
     permittivity, roi = add_absorbing_boundaries(permittivity, boundary_width, strength=1.0, backend=backend)
@@ -142,7 +143,7 @@ def test_residual(backend, shape: tuple[int, ...], boundary_width: int):
 
     # Reset the field u to zero
     x = domain.allocate(0)
-    out = domain.allocate()
+    out = domain.allocate(None)
 
     # compute initial residual
     source.add(x, out=x)

@@ -1,7 +1,5 @@
 """Tests the basic operations (mix, add, etc.) for the various engines"""
 
-from typing import Iterable
-
 import numpy as np
 import numpy.random
 import pytest
@@ -15,13 +13,7 @@ from wavesim.engine import (
     Array,
 )
 from wavesim.utilities import all_close
-
-backends: list[Backend] = [
-    NumpyBackend(np.float32),
-    CupyBackend(np.float32),
-    NumpyBackend(np.float64),
-    CupyBackend(np.float64),
-]
+from . import backends
 
 
 @pytest.mark.parametrize("backend", backends)

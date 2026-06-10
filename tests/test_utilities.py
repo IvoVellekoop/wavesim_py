@@ -9,23 +9,17 @@ from wavesim.engine.cupyarray import CupyBackend
 from wavesim.engine.functions import BoundarySpecs, pad_interpolate, pad_zero, pad_linear_absorption
 from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.utilities.create_source import point_source, gaussian_beam, plane_wave
-from wavesim.utilities import add_absorbing_boundaries, all_close
-from . import random_vector
-
-backends: list[Backend] = [
-    NumpyBackend(np.float32),
-    CupyBackend(np.float32),
-    NumpyBackend(np.float64),
-    CupyBackend(np.float64),
-]
+from wavesim.utilities import all_close
+from . import random_vector, backends
 
 """Test of the utility functions."""
 
 
+@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("size", [(5, 4, 6), (7, 15, 32), (3, 5, 6)])
 @pytest.mark.parametrize("n_domains", [(1, 2, 3), (3, 3, 3), (2, 4, 1)])
-def test_partition_combine(size, n_domains):
-    x = random_vector(size)
+def test_partition_combine(backend, size, n_domains):
+    x = random_vector(size, backend)
 
     partitions = BlockArray(x, boundaries=split_equally(x.shape, n_domains))
     combined = partitions.gather()
@@ -33,12 +27,13 @@ def test_partition_combine(size, n_domains):
     assert partitions.blocks.shape == n_domains
 
 
+@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("size", [(17, 15, 32), (13, 26, 11)])
 @pytest.mark.parametrize("n_domains", [(2, 5, 3)])
 @pytest.mark.parametrize("width", [1, 5])
-def test_partition_slice(size, n_domains, width):
+def test_partition_slice(backend, size, n_domains, width):
     # combining slicing and partitioning
-    x = random_vector(size)
+    x = random_vector(size, backend)
     x_sub = x[width:, width:-width, width:]
     partitions_sub1 = BlockArray(x_sub, boundaries=split_equally(x_sub.shape, n_domains))
     assert partitions_sub1.blocks.shape == n_domains
@@ -49,15 +44,17 @@ def test_partition_slice(size, n_domains, width):
     assert all_close(partitions_sub1, partitions_sub2)
 
 
+@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("n_domains", [(0, 0, 0), (4, 3, 3)])
-def test_partition_with_invalid_input(n_domains):
-    array = random_vector((3, 3, 3))
+def test_partition_with_invalid_input(backend, n_domains):
+    array = random_vector((3, 3, 3), backend)
     with pytest.raises(ValueError):
         BlockArray(array, boundaries=split_equally(array.shape, n_domains))
 
 
-def test_edges():
-    x = random_vector((5, 4, 6))
+@pytest.mark.parametrize("backend", backends)
+def test_edges(backend):
+    x = random_vector((5, 4, 6), backend)
     widths = ((1, 1), (0, 0), (2, 3))
     edges_ = edges(x, widths)
     for d, e in enumerate(edges_):
@@ -71,8 +68,9 @@ def test_edges():
             assert all_close(e[side], x[*slices])
 
 
-def test_block_edges():
-    x = random_vector((8, 4, 6))
+@pytest.mark.parametrize("backend", backends)
+def test_block_edges(backend):
+    x = random_vector((8, 4, 6), backend)
     bx = BlockArray(x, boundaries=[(2,), (), (1, 3)])
     assert bx.blocks.shape == (2, 1, 3)
     widths = ((1, 2), (0, 0), (1, 1))

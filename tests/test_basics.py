@@ -13,14 +13,7 @@ from wavesim.engine.cupyarray import CupyBackend
 from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import all_close, diff_kernel_1d, laplace_kernel_1d
-from . import random_vector, random_permittivity
-
-backends: list[Backend] = [
-    NumpyBackend(np.float32),
-    CupyBackend(np.float32),
-    NumpyBackend(np.float64),
-    CupyBackend(np.float64),
-]
+from . import random_vector, random_permittivity, backends
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
 
@@ -55,7 +48,7 @@ def test_basics(backend: Backend, shape: tuple[int, int, int], n_domains: tuple[
     """
 
     # construct the (multi-) domain operator
-    permittivity = random_permittivity(shape)
+    permittivity = random_permittivity(shape, backend)
     domain = construct_domain(permittivity, n_domains, periodic=(False, True, True), backend=backend)
     assert domain.shape == shape
     assert domain.pixel_size == 0.25
@@ -124,12 +117,12 @@ def test_propagator(backend, n_size, n_domains):
     """
 
     # construct the (multi-) domain operator
-    permittivity = random_permittivity(n_size)
+    permittivity = random_permittivity(n_size, backend)
     domain = construct_domain(permittivity, n_domains, periodic=(False, True, True), backend=backend)
 
     # assert that (L+1) (L+1)^-1 x = x
     x_orig = random_vector(n_size, backend=backend)
-    x = backend.allocate(None, n_size, is_complex=True)
+    x = domain.allocate(None)
     ulptol = 3 * np.sqrt(np.log2(x.size))  # tolerance for fft
     x.copy_from(x_orig)
     domain.propagator(x, out=x)
@@ -137,7 +130,7 @@ def test_propagator(backend, n_size, n_domains):
     assert all_close(x, x_orig, ulptol=ulptol)
 
     # also assert that (L+1)^-1 (L+1) x = x, use different slots for input and output
-    y = domain.allocate()
+    y = domain.allocate(None)
     x_orig = domain.allocate(x_orig.gather())
     domain.inverse_propagator(x_orig, out=y)
     domain.propagator(y, out=y)
@@ -214,7 +207,7 @@ def test_basic_wrapping(backend: Backend):
     assert left[-1] == 1.0
 
     # Apply the wrapping correction and check if the source is wrapped around
-    y = domain.allocate()
+    y = domain.allocate(None)
     domain.medium(x, out=y)
 
     # Check the incoming and outgoing edge transfers
@@ -267,7 +260,7 @@ def test_wrapped_propagator(backend):
     # shape = (128, 100, 93, 1)
     shape = (3 * 32 * 1024, 1, 1)
     boundary_width = 16
-    permittivity = random_permittivity(shape)
+    permittivity = random_permittivity(shape, backend)
     domain_single = construct_domain(
         permittivity, n_domains=None, periodic=True, boundary_width=boundary_width, backend=backend
     )
@@ -284,8 +277,8 @@ def test_wrapped_propagator(backend):
         # because scaling affects both the source and operators L and B
         u = domain.allocate(0.0)
         u.add(y, out=u)
-        L1 = domain.allocate()
-        B = domain.allocate()
+        L1 = domain.allocate(None)
+        B = domain.allocate(None)
         domain.inverse_propagator(u, out=L1)  # (L+1) y
         domain.medium(u, out=B)  # (1-V) y
         L1.subtract(B, out=L1)  # (L+V) y

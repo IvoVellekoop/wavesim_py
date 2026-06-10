@@ -5,11 +5,17 @@ from wavesim.domain import Domain
 from wavesim.engine.index_utils import shape_like
 from wavesim.iteration import forward, preconditioned_operator, preconditioner, preconditioned_iteration
 from wavesim.engine.numpyarray import NumpyBackend
+from wavesim.engine.cupyarray import CupyBackend
 
-default_backend = NumpyBackend(np.float32)
+backends: list[Backend] = [
+    NumpyBackend(np.float32),
+    CupyBackend(np.float32),
+    NumpyBackend(np.float64),
+    CupyBackend(np.float64),
+]
 
 
-def random_vector(shape: shape_like, backend: Backend = default_backend) -> Array:
+def random_vector(shape: shape_like, backend: Backend) -> Array:
     """Construct a random vector for testing operators"""
     scale = np.sqrt(0.5)
     return backend.allocate(
@@ -17,7 +23,7 @@ def random_vector(shape: shape_like, backend: Backend = default_backend) -> Arra
     )
 
 
-def random_permittivity(shape: shape_like, backend: Backend = default_backend) -> Array:
+def random_permittivity(shape: shape_like, backend: Backend) -> Array:
     """Construct a random permittivity (n^2) between 1 and 4 with a small positive imaginary part"""
     return backend.allocate(
         np.random.uniform(low=1.0, high=4.0, size=shape) + 1.0j * np.random.uniform(low=0.0, high=0.4, size=shape)
@@ -44,7 +50,7 @@ def domain_operator(domain: Domain, function: str, **kwargs):
 
     def operator_(x):
         a = domain.allocate(x)
-        out = domain.allocate()
+        out = domain.allocate(None)
         fn(a, out=out)
         return out
 

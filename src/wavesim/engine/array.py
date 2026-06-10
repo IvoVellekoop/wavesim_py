@@ -1,4 +1,3 @@
-import math
 from abc import ABC, abstractmethod
 from typing import Sequence, SupportsIndex, overload
 
@@ -82,7 +81,7 @@ class Array(ABC):
     @property
     def size(self):
         """Total number of elements"""
-        return math.prod(self.shape)
+        return np.prod(self.shape)
 
     def norm_squared(self) -> float:
         """Returns the squared norm of the array, defined as the sum of the squared absolute values of the elements."""
@@ -369,7 +368,7 @@ class Backend(ABC):
         self,
         data: np.ndarray | scalar | None,
         shape: shape_like | None = None,
-        is_complex: bool = False,
+        is_complex: bool | None = None,
         copy: bool = True,
     ) -> Array:
         """Allocate a new data array and initialize it with 'data'
@@ -380,6 +379,7 @@ class Backend(ABC):
                 This may be a scalar, a numpy array, or another Array object, or anything else that the backend supports.
                 When 'None' is passed, the array is not initialized.
             complex: whether to create a complex array.
+                When None, use the complexity of the input data, treating 'None' as real.
             kwargs: optional parameters to change in the new array, such as shape (todo: or labels)
         """
         ...

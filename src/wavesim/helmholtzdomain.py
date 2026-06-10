@@ -1,4 +1,4 @@
-from typing import Sequence
+from typing import Any, Sequence
 
 import numpy as np
 import numba
@@ -52,6 +52,7 @@ class Helmholtz(Domain):
         permittivity.scale(self.k02, out=permittivity)
         shifts, v_scat_norm = _center(permittivity)
         self.domains = np.zeros(block_shape(permittivity), dtype=object)
+        self.block_boundaries = permittivity.boundaries if isinstance(permittivity, BlockArray) else [] * self.ndim
 
         # compute how many wrapping/transfer corrections we have
         single_block = np.asarray(self.domains.shape) == 1  # dimensions along which there is only one subdomain
@@ -88,6 +89,11 @@ class Helmholtz(Domain):
 
     def inverse_propagator(self, x: Array, /, *, out: Array):
         self.domain_controller.inverse_propagator(x, out=out)
+
+    def allocate(self, data, **kwargs):
+        # todo: make flexible to allow different backends for different blocks
+        array = super().allocate(data, **kwargs)
+        return BlockArray(array, boundaries=self.block_boundaries)
 
 
 class _HelmholtzDomainV:

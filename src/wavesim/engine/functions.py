@@ -1,6 +1,6 @@
 from typing import Callable, Sequence, SupportsIndex
 import numpy as np
-import scipy
+from scipy.fft import next_fast_len
 from numpy.typing import NDArray
 
 from wavesim.engine.array import Array, Backend
@@ -79,7 +79,7 @@ class BoundarySpecs:
             original_padded_widths = padded_widths.copy()
             for d in range(len(padded_widths)):
                 if not self.periodic[d % self.ndim]:
-                    padded_widths[d] = scipy.fft.next_fast_len(padded_widths[d])
+                    padded_widths[d] = next_fast_len(padded_widths[d])
             extra_padding = padded_widths - original_padded_widths
         else:
             extra_padding = np.zeros_like(padded_widths)

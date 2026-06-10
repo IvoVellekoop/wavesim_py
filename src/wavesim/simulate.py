@@ -13,7 +13,7 @@ from .iteration import preconditioned_richardson
 
 
 def simulate(
-    permittivity: np.ndarray | NumpyArray,
+    permittivity: np.ndarray | Array,
     sources: Sequence[tuple[np.ndarray, Sequence[int]]],
     wavelength: float,
     pixel_size: float,

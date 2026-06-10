@@ -1,8 +1,10 @@
 import numpy as np
 import pytest
 
+from wavesim.engine.array import Backend
+from wavesim.engine.blockarray import split_equally
 from wavesim.helmholtzdomain import Helmholtz
-from . import domain_operator, random_vector, random_permittivity
+from . import domain_operator, random_vector, random_permittivity, backends
 from wavesim.utilities import all_close, full_matrix
 from wavesim.engine import BlockArray
 
@@ -34,27 +36,33 @@ parameters = [
 ]
 
 
-def construct_domain(n_size, n_domains, n_boundary, periodic=(False, False, True)):
+def construct_domain(n_size, n_domains, n_boundary, backend: Backend, periodic=(False, False, True)):
     """Construct a domain or multi-domain"""
-    permittivity = random_permittivity(n_size)
+    permittivity = random_permittivity(n_size, backend)
     if n_domains is not None:
-        permittivity = BlockArray(permittivity, n_domains=n_domains)
+        permittivity = BlockArray(permittivity, boundaries=split_equally(permittivity.shape, n_domains))
     return Helmholtz(
-        permittivity=permittivity, pixel_size=0.25, wavelength=1.0, periodic=periodic, boundary_width=n_boundary
+        permittivity=permittivity,
+        pixel_size=0.25,
+        wavelength=1.0,
+        periodic=periodic,
+        boundary_width=n_boundary,
+        backend=backend,
     )
 
 
+@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("params", parameters)
-def test_operators(params):
+def test_operators(backend, params):
     """Check that operator definitions are consistent:
     - forward = inverse_propagator - medium: A= L + 1 - B
     - preconditioned_operator = preconditioned(operator)
     - richardson = x + α (Γ⁻¹b - Γ⁻¹A x)
     """
     np.random.seed(1234)
-    domain = construct_domain(**params)
-    x_orig = random_vector(domain.shape)
-    x = clone(x_orig)
+    domain = construct_domain(**params, backend=backend)
+    x_orig = random_vector(domain.shape, backend)
+    x = backend.allocate(x_orig)
     B = domain_operator(domain, "medium")
     L1 = domain_operator(domain, "inverse_propagator")
     A = domain_operator(domain, "forward")
@@ -71,13 +79,13 @@ def test_operators(params):
     assert all_close(ΓAx, Γ(Ax))
 
     α = 0.1
-    b = random_vector(domain.shape)
+    b = random_vector(domain.shape, backend)
     Γb = Γ(b)
     M = domain_operator(domain, "richardson", source=b, alpha=α)
     assert all_close(M(0), -α * Γb.gather())
 
     # compute Richardson iteration x + α(Γb - ΓAx)
-    residual = domain.allocate()
+    residual = domain.allocate(None)
     Γb.scale(-1.0, out=residual)  # negative source term in the Helmholtz equation
     residual.subtract(ΓAx, out=residual)
     residual.scale(α, out=residual)
@@ -85,8 +93,9 @@ def test_operators(params):
     assert all_close(M(x), residual)  # x.to(residual.device) + α * residual)
 
 
+@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("params", parameters)
-def test_accretivity(params):
+def test_accretivity(backend, params):
     """Checks norm and lower bound of real part for various operators
 
     B (medium) should have real part between -0.05 and 1.0 (if we don't put the absorption in V0. If we do, the upper
@@ -98,7 +107,7 @@ def test_accretivity(params):
     A (forward) should be accretive with a real part of at least 0.0
     ΓA (preconditioned_operator) should be such that 1-ΓA is a contraction (a norm of less than 1.0)
     """
-    domain = construct_domain(**params)
+    domain = construct_domain(backend=backend, **params)
     source = domain.allocate(0)
     assert_accretive(domain_operator(domain, "medium"), "B", norm_max=0.96, norm_offset=1.0)
     assert_accretive(domain_operator(domain, "inverse_propagator"), "L + 1", real_min=1.0)

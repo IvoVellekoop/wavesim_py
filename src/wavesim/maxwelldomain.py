@@ -3,7 +3,8 @@ import numba
 import cupy
 
 from wavesim.engine import Backend, Array, NumpyArray, CupyArray
-from wavesim.engine.dispatcher import dispatch
+from wavesim.engine.cupyarray import CupyBackend
+from wavesim.engine.numpyarray import NumpyBackend
 from .domain import Domain
 
 
@@ -67,6 +68,26 @@ class Maxwell(Domain):
             kernels.append(backend.allocate(kernel))  # todo: add .real
         self.kernels = tuple(kernels)
 
+        # select the proper kernels for this backend
+        if isinstance(backend, NumpyBackend):
+            kk: tuple[NumpyArray, ...] = self.kernels  # type: ignore
+            self._maxwell_kernel = lambda x, out: _numba_maxwell_kernel(
+                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
+            )
+            self._inverse_maxwell_kernel = lambda x, out: _numba_inverse_maxwell_kernel(
+                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
+            )
+        elif isinstance(backend, CupyBackend):
+            kk: tuple[CupyArray, ...] = self.kernels  # type: ignore
+            self._maxwell_kernel = lambda x, out: _cupy_maxwell_kernel(
+                x.d[0], x.d[1], x.d[2], kk[0].d, kk[1].d, kk[2].d, self.shift, out.d[0], out.d[1], out.d[2]
+            )
+            self._inverse_maxwell_kernel = lambda x, out: _cupy_inverse_maxwell_kernel(
+                x.d[0], x.d[1], x.d[2], kk[0].d, kk[1].d, kk[2].d, self.shift, out.d[0], out.d[1], out.d[2]
+            )
+        else:
+            raise ValueError(f"Unsupported backend {type(backend)}")
+
     def propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x.
 
@@ -81,7 +102,7 @@ class Maxwell(Domain):
 
         axes = tuple(range(1, self.ndim + 1))
         x.fft(axes=axes, out=out)
-        maxwell_kernel(x, *self.kernels, self.shift, out=out)
+        self._maxwell_kernel(out, out=out)
         out.ifft(axes=axes, out=out)
 
     def inverse_propagator(self, x: Array, /, *, out: Array):
@@ -91,7 +112,7 @@ class Maxwell(Domain):
 
         axes = tuple(range(1, self.ndim + 1))
         x.fft(axes=axes, out=out)
-        inverse_maxwell_kernel(x, *self.kernels, self.shift, out=out)
+        self._inverse_maxwell_kernel(out, out=out)
         out.ifft(axes=axes, out=out)
 
     def medium(self, x: Array, /, *, out: Array):
@@ -104,52 +125,6 @@ class Maxwell(Domain):
         self.B_scat.multiply(x, out=out)
 
 
-@dispatch
-def maxwell_kernel(
-    x: NumpyArray, k_x: NumpyArray, k_y: NumpyArray, k_z: NumpyArray, shift: complex, /, *, out: NumpyArray
-):
-    """Applies the operator (L+1)^-1 x.
-
-    Args:
-        x: The input array. Must have shape (N_x, N_y, N_z).
-        k_x: The k-space coordinate along the x-axis. Must have shape (N_x, 1, 1). Includes scaling
-        k_y: The k-space coordinate along the y-axis. Must have shape (1, N_y, 1). Includes scaling
-        k_z: The k-space coordinate along the z-axis. Must have shape (1, 1, N_z). Includes scaling
-        shift: The shift term, includes both scaled k0^2 and +1.
-        out: The output array. Must have the same shape as x.
-    """
-    _numba_maxwell_kernel(x.d, k_x.d, k_y.d, k_z.d, shift, 1.0j / shift, out.d)
-
-
-@dispatch
-def maxwell_kernel(x: CupyArray, k_x: CupyArray, k_y: CupyArray, k_z: CupyArray, shift: complex, /, *, out: CupyArray):
-    _cupy_maxwell_kernel(x.d[0], x.d[1], x.d[2], k_x.d, k_y.d, k_z.d, shift, 1.0j / shift, out.d[0], out.d[1], out.d[2])
-
-
-@dispatch
-def inverse_maxwell_kernel(
-    x: NumpyArray, k_x: NumpyArray, k_y: NumpyArray, k_z: NumpyArray, shift: complex, /, *, out: NumpyArray
-):
-    """Applies the operator (L+1) x.
-
-    Args:
-        x: The input array. Must have shape (N_x, N_y, N_z).
-        k_x: The scaled Fourier-space coordinates along the x-axis. Must have shape (N_x, 1, 1).
-        k_y: The scaled Fourier-space coordinates along the y-axis. Must have shape (1, N_y, 1).
-        k_z: The scaled Fourier-space coordinates along the z-axis. Must have shape (1, 1, N_z).
-        shift: The shift term, includes both scaled k0^2 and +1.
-        out: The output array. Must have the same shape as x.
-    """
-    _numba_inverse_maxwell_kernel(x.d, k_x.d, k_y.d, k_z.d, shift, out.d)
-
-
-@dispatch
-def inverse_maxwell_kernel(
-    x: CupyArray, k_x: CupyArray, k_y: CupyArray, k_z: CupyArray, shift: complex, /, *, out: CupyArray
-):
-    _cupy_inverse_maxwell_kernel(x.d[0], x.d[1], x.d[2], k_x.d, k_y.d, k_z.d, shift, out.d[0], out.d[1], out.d[2])
-
-
 @numba.njit
 def _numba_maxwell_kernel(
     x: np.ndarray,
@@ -157,7 +132,6 @@ def _numba_maxwell_kernel(
     k_y: np.ndarray,
     k_z: np.ndarray,
     shift: complex,
-    ii_shift: complex,
     out: np.ndarray,
 ):
     """Applies the operator (L+1)⁻¹ E, which is the dyadic Green's function for vector field propagation
@@ -165,6 +139,7 @@ def _numba_maxwell_kernel(
 
     See `_cupy_maxwell_kernel` for the explanation of the formula.
     """
+    ii_shift = 1.0j / shift
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
     g = 1.0 / k2s
     divergence = ii_shift * (k_x * x[0] + k_y * x[1] + k_z * x[2])  # ikᵀ/shift
@@ -174,7 +149,7 @@ def _numba_maxwell_kernel(
 
 
 @cupy.fuse
-def _cupy_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, ii_shift, out_x, out_y, out_z):
+def _cupy_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, out_x, out_y, out_z):
     """Applies the operator (L+1)⁻¹ E, which is the dyadic Green's function for vector field propagation
     with the damping term included.
 
@@ -205,8 +180,10 @@ def _cupy_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, ii_shift, out_x, o
         k_y: The scaled Fourier-space coordinates along the y-axis. Must have shape (1, N_y, 1).
         k_z: The scaled Fourier-space coordinates along the z-axis. Must have shape (1, 1, N_z).
         shift: The shift term, includes both scaled k0^2 and +1.
-        ii_shift: Precomputed 1.0j / shift.
     """
+    ii_shift = (
+        1.0j / shift
+    )  # precompute this since it may be expensive to compute (todo: check compiled code to see if this is the case)
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift  # i(kᵀk)+shift
     g = 1.0 / k2s  # vector wave equation Green's function g=[i(kᵀk)+shift]⁻¹
     divergence = ii_shift * (k_x * x_x + k_y * x_y + k_z * x_z)  # [1.0j/ shift]kᵀ·E

@@ -44,23 +44,6 @@ class Array(ABC):
         """
         raise NotImplementedError(f"__getitem__ not implemented for {type(self)}")
 
-    # def slice(self, start: Iterable[int], stop: Iterable[int]) -> "Array":
-    #     """Return a view of the array with the specified slices.
-
-    #     The specified start and stop point must lie within the array boundaries,
-    #     except for broadcast axes, for which the start and stop points are ignored
-    #     and an axis of size 1 is returned.
-
-    #     Args:
-    #         start: start position for each axis
-    #         stop: stop position for each axis
-    #             The slices are all guaranteed lie inside the array boundaries:
-    #             0 ≤ start ≤ stop ≤ shape
-    #     """
-    #     start = np.fromiter((start_ if sz != 1 else 0 for start_, sz in zip(start, self.shape)), dtype=int)
-    #     stop = np.fromiter((stop_ if sz != 1 else 1 for stop_, sz in zip(stop, self.shape)), dtype=int)
-    #     return self._slice(start, stop)
-
     def __setitem__(self, slices: indexing_type, value):
         """Set the data of the array with the specified slices.
 
@@ -111,18 +94,6 @@ class Array(ABC):
             # transpose back if the dimension is not removed
             retval = retval.transpose(to_axes, to=from_axes)
         return retval
-
-    # @abstractmethod
-    # def _slice(self, start: np.ndarray, stop: np.ndarray) -> "Array":
-    #     """Returns a slice of the array.
-
-    #     Args:
-    #         start: start position for each axis
-    #         stop: stop position for each axis
-    #             The slices are all guaranteed lie inside the array boundaries:
-    #             0 ≤ start ≤ stop ≤ shape
-    #     """
-    #     ...
 
     @abstractmethod
     def copy_from(self, source):

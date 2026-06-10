@@ -5,7 +5,7 @@ from matplotlib import pyplot as plt
 
 from wavesim.engine import Array, SparseArray, Backend
 from wavesim.engine.cupyarray import CupyBackend
-from wavesim.engine.numpyarray import NumpyArray, NumpyBackend
+from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import add_absorbing_boundaries, all_close, analytical_solution, relative_error
 from wavesim.utilities.create_source import point_source
@@ -77,11 +77,11 @@ def test_no_propagation(backend):
     x_wavesim = 0
     for _ in range(500):
         x_wavesim = M(x_wavesim)
-    assert all_close(x_wavesim, x)
+    assert all_close(x_wavesim, x, rtol=1e-7)  # accuracy limited by iteration count
 
     # now use the run_algorithm function to do the same
-    x_wavesim = preconditioned_richardson(domain, y, threshold=1.0e-16)[0]
-    assert all_close(x_wavesim, x, plot=True)
+    x_wavesim = preconditioned_richardson(domain, y, threshold=1e-16 if backend.dtype == np.float32 else 1e-26)[0]
+    assert all_close(x_wavesim, x, plot=True, rtol=1e-8 if backend.dtype == np.float32 else 3e-12)
 
 
 def callback_1d(domain, iteration, x, /, *, residual_norm, max_iterations, threshold, **kwargs):

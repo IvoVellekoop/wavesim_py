@@ -198,15 +198,6 @@ def _numba_lerp(a, b, weight, out):
     out[:] = a + weight * (b - a)
 
 
-# @dispatch
-# def ifft_normalization(x: NumpyArray, norm: str, /, *, axes: tuple[int, ...], out: NumpyArray):
-#     """Perform an inverse FFT along the specified axis"""
-#     # todo: prevent new memory allocation
-#     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
-#         raise ValueError("Output array must have the same shape and dtype as the input array")
-#     out.d = scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out), norm=norm)
-
-
 if __name__ == "__main__":
     # Test the numba engine
     c_ = np.ones(2**12, dtype=np.float64)
@@ -217,7 +208,6 @@ if __name__ == "__main__":
     print(f"Using vectorized fused multiply-add:{'vfmadd' in asm}")
     print(f"Using inaccurate reciprocal:{'rcp' in asm}")
     print(f"Using inaccurate reciprocal square root:{'rsqrt' in asm}")
-    pass
 
 
 def raise_(x) -> scalar:

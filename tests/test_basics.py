@@ -32,7 +32,7 @@ def construct_domain(permittivity, n_domains, periodic, backend, boundary_width=
     """
     permittivity = backend.allocate(permittivity, copy=True)
     if n_domains is not None:
-        permittivity = BlockArray(permittivity, boundaries=split_equally(n_domains, permittivity.shape))
+        permittivity = BlockArray(permittivity, boundaries=split_equally(permittivity.shape, n_domains))
     return Helmholtz(
         permittivity=permittivity,
         periodic=periodic,
@@ -129,7 +129,7 @@ def test_propagator(backend, n_size, n_domains):
 
     # assert that (L+1) (L+1)^-1 x = x
     x_orig = random_vector(n_size, backend=backend)
-    x = backend.allocate(None, n_size)
+    x = backend.allocate(None, n_size, is_complex=True)
     ulptol = 3 * np.sqrt(np.log2(x.size))  # tolerance for fft
     x.copy_from(x_orig)
     domain.propagator(x, out=x)
@@ -185,7 +185,7 @@ def test_basic_wrapping(backend: Backend):
     n_domains = (2, 1, 1)
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape, backend=backend)
-    permittivity = BlockArray(backend.allocate(1.0, shape=shape), boundaries=split_equally(n_domains, shape))
+    permittivity = BlockArray(backend.allocate(1.0, shape=shape), boundaries=split_equally(shape, n_domains))
 
     domain = Helmholtz(
         permittivity=permittivity,
@@ -274,7 +274,7 @@ def test_wrapped_propagator(backend):
     )
     y = SparseArray.point(at=(0, 0, 0), shape=shape, backend=backend)
 
-    x:list[NDArray[np.complex128]] = []
+    x: list[NDArray[np.complex128]] = []
     for domain in [domain_single, domain_multi]:
         # evaluate L+1-B = L + Vscat + wrapping correction for the multi-domain,
         # and L+1-B = L + Vscat for the full domain
@@ -289,7 +289,7 @@ def test_wrapped_propagator(backend):
         L1.subtract(B, out=L1)  # (L+V) y
         x.append(L1.gather() / domain.scale)
 
-    boundaries = np.asarray(u.boundaries[0])
+    boundaries = np.asarray(u.boundaries[0])  # type: ignore # checker does not know that the last u is a BlockArray
     # plt.plot(x[0].real.squeeze(), label="single")
     # plt.plot(x[1].real.squeeze(), label="multi")
     # plt.plot(x[0].imag.squeeze(), label="single (imag)")

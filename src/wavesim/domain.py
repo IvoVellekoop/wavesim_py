@@ -14,33 +14,32 @@ class Domain(metaclass=ABCMeta):
     and for single or multi domain simulations.
 
     Domain provides an interface for algorithms to use, without knowing anything about the type of simulation
-     (e.g. Helmholtz or Maxwell), the domain size, decomposition, floating point accuracy, etc.
+    (e.g. Helmholtz or Maxwell), the domain size, decomposition, floating point accuracy, etc.
     """
 
     def __init__(
         self,
         *,
         pixel_size: float,
-        shape: shape_like,  # size of a data vector in the domain
+        domain_shape: shape_like,
+        vector_shape: shape_like,
         backend: Backend,
         periodic: tuple[bool, ...] | bool,
         wavelength: float,
     ):
         self.pixel_size = float(pixel_size)
-        self.shape = tuple(shape)
+        self.shape = tuple(domain_shape)
+        self.vector_shape = tuple(vector_shape)
+        self.ndim = len(self.shape)
         self.backend = backend
         self.periodic: tuple[bool, ...] = (periodic,) * len(shape) if np.isscalar(periodic) else tuple(periodic)  # type: ignore
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
         self.scale = 0.0  # to be set by child classes
 
-    @property
-    def ndim(self) -> int:
-        return len(self.shape)
-
     def allocate(self, data: np.ndarray | scalar | None = None, **kwargs) -> Array:
         """Allocates a new vector for the simulation."""
-        return self.backend.allocate(data, shape=self.shape, is_complex=True, **kwargs)
+        return self.backend.allocate(data, shape=self.vector_shape, is_complex=True, **kwargs)
 
     @abstractmethod
     def medium(self, x: Array, /, *, out: Array):

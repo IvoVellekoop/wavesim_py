@@ -38,7 +38,8 @@ class Helmholtz(Domain):
         backend: Backend,
     ):
         super().__init__(
-            shape=permittivity.shape,
+            domain_shape=permittivity.shape,
+            vector_shape=permittivity.shape,
             pixel_size=pixel_size,
             wavelength=wavelength,
             backend=backend,
@@ -74,7 +75,9 @@ class Helmholtz(Domain):
             block_boundaries = permittivity.boundaries
         else:
             block_boundaries = [] * self.ndim
-        self.domain_controller = DomainController(self.domains, self.periodic, boundary_widths, block_boundaries)
+        self.domain_controller = DomainController(
+            self.domains, self.periodic, boundary_widths, block_boundaries, self.backend
+        )
         self.scale = next(self.domains.flat).scale  # take scale factor of first domain (should be same for all domains)
 
     def medium(self, x: Array, /, *, out: Array):

@@ -33,13 +33,13 @@ class Maxwell(Domain):
         # This approach (as opposed to using the last index) optimizes memory access coalescing
         #
         super().__init__(
-            shape=permittivity.shape,
+            domain_shape=permittivity.shape,
+            vector_shape=(3, *permittivity.shape),
             pixel_size=pixel_size,
             wavelength=wavelength,
             backend=backend,
             periodic=periodic,
         )
-        self.vector_shape = (3, *permittivity.shape)
         if not permittivity.is_complex:
             raise ValueError(
                 "Permittivity must be a complex array. Without absorption, "

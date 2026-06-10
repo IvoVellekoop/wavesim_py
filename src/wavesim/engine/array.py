@@ -135,6 +135,15 @@ class Array(ABC):
         """
         ...
 
+    def copy_to(self, out: "Array"):
+        """Copy the data to the output array
+
+        By default, this just calls `out.copy_from(self)`.
+        However, array implementations may override it to enable copying to outputs
+        that don't 'know' about the input type. (see SparseArray for an example)
+        """
+        out.copy_from(self)
+
     @abstractmethod
     def gather(self) -> NDArray[np.number]:
         """Return the data as a numpy array"""

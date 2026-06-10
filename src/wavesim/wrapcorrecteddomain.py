@@ -8,13 +8,22 @@ from wavesim.engine import (
     edges,
     BlockArray,
 )
+from wavesim.engine.array import Backend
 
 
 class DomainController:
-    """Domain controller that implements multi-domain correction through the medium operator."""
+    """Domain controller that implements multi-domain correction through the medium operator.
+
+    todo: rewrite, allow per-GPU allocation again
+    """
 
     def __init__(
-        self, domains, periodic: tuple[bool, ...], edge_widths: np.ndarray, block_boundaries: Sequence[Sequence[int]]
+        self,
+        domains,
+        periodic: tuple[bool, ...],
+        edge_widths: np.ndarray,
+        block_boundaries: Sequence[Sequence[int]],
+        backend: Backend,
     ):
         """
 
@@ -25,6 +34,7 @@ class DomainController:
         self.domains = domains
         self.periodic = tuple(periodic)
         self.ndim = len(self.domains[0].shape)
+        self.backend = backend
         self.edge_widths = edge_widths
         self.block_boundaries = block_boundaries
 
@@ -46,7 +56,7 @@ class DomainController:
                 if template is None:
                     continue  # no edge corrections needed since boundary_width is zero
 
-                block.edges_out[d, side] = empty_like(template)
+                block.edges_out[d, side] = backend.allocate(None, template.shape)
                 block.wrapping_in[d, 1 - side] = block.edges_out[d, side]  # todo: remove (always equal to edges_out)
 
                 # find the neighboring subdomain if it exists
@@ -57,21 +67,21 @@ class DomainController:
                 elif neighbor_idx[d] < 0 or neighbor_idx[d] >= self.domains.shape[d]:
                     continue  # at the edge: no neighbor in this direction
 
-                block.transfer_in[d, side] = empty_like(template)
+                block.transfer_in[d, side] = backend.allocate(None, template.shape)
 
                 # tell the neighbor where to store the transfer correction
                 neighbor = self.domains[tuple(neighbor_idx)]
                 neighbor.transfer_out[d, 1 - side] = block.transfer_in[d, side]
 
-    def medium(self, x: Array, out: BlockArray):
+    def medium(self, x: Array, out: Array):
         """Apply the medium operator, allow for multi-domain correction."""
         self._apply_all_domains("medium", x, out)
 
-    def propagator(self, x: Array, out: BlockArray):
+    def propagator(self, x: Array, out: Array):
         """Apply the propagator, allow for multi-domain correction."""
         self._apply_all_domains("propagator", x, out)
 
-    def _apply_all_domains(self, coroutine_name, x: Array, out: BlockArray):
+    def _apply_all_domains(self, coroutine_name, x: Array, out: Array):
         # handle data that is not split yet (or sparse)
         if self.domains.size > 1 and not isinstance(x, BlockArray):
             x = BlockArray(x, boundaries=self.block_boundaries)

@@ -12,7 +12,7 @@ from wavesim.engine.blockarray import split_equally
 from wavesim.engine.cupyarray import CupyBackend
 from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.helmholtzdomain import Helmholtz
-from wavesim.utilities import all_close, diff_kernel_1d, laplace_kernel_1d
+from wavesim.utilities import all_close, laplace_kernel_1d
 from . import random_vector, random_permittivity, backends
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
@@ -87,17 +87,6 @@ def test_laplace_kernel(pixel_size, size):
     correct_kernel = -((2 * np.pi * np.fft.fftfreq(size, pixel_size)) ** 2)
     # a small difference is possible because the correct kernel assumes periodic boundaries, so it is not 100% correct for the non-periodic case.
     assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01, atol=1e-4)
-
-
-@pytest.mark.parametrize("pixel_size", [1.0, 0.25])
-@pytest.mark.parametrize("size", [1024, 1025])
-def test_diff_kernel(pixel_size, size):
-    kernel = diff_kernel_1d(pixel_size, size)
-    kernel = np.fft.fft(kernel, axis=0)
-    correct_kernel = 1j * 2 * np.pi * np.fft.fftfreq(size, pixel_size)
-    # disregard the highest frequencies (center few elements)
-    selection = slice(1, size // 2 - 10)
-    assert all_close(kernel[selection], correct_kernel[selection], rtol=0.01)
 
 
 @pytest.mark.parametrize("backend", backends)

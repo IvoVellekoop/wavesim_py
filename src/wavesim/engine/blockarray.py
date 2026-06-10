@@ -1,4 +1,4 @@
-from typing import Any, Callable, Sequence, Iterable, Generator, SupportsIndex, overload
+from typing import Any, Callable, Sequence, Iterable, Generator, SupportsIndex, TypeVarTuple, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -293,10 +293,13 @@ class BlockArray(Array):
         return BlockArray(blocks)
 
 
-def blocked(block_array: BlockArray, *args: Array | scalar) -> Generator[Any, None, None]:
+T = TypeVarTuple("T")
+
+
+def blocked(block_array: BlockArray, *args: *T) -> Generator[tuple[BlockArray, *T], None, None]:
     """An iterator for block-wise iteration over a set of BlockArrays.
 
-    The first argument _must_ be a blockarray The blocks are defined such that they are all within one subblock for all arrays,
+    The first argument _must_ be a blockarray. The blocks are defined such that they are all within one subblock for all arrays,
     i.e. the slices do not cross a subblock boundary for any of the input arrays
     """
     for a in args:
@@ -321,7 +324,7 @@ def blocked(block_array: BlockArray, *args: Array | scalar) -> Generator[Any, No
             else:
                 parts += (a,)
 
-        yield parts
+        yield parts  # type: ignore
 
 
 # def blocked(args: tuple[Array | scalar, ...]) -> Generator[Any, None, None]:

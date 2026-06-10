@@ -1,10 +1,11 @@
-from typing import Sequence
+from typing import Any, Sequence, Generator
 from numba import njit
 
 import numpy as np
 from numpy.typing import NDArray
 import scipy
 
+from wavesim.engine import blockarray
 from wavesim.engine.array import Backend, scalar, Array
 from wavesim.engine.index_utils import shape_like
 
@@ -100,24 +101,30 @@ class NumpyArray(Array):
         return complex(np.vdot(self.d, other.d))  # type: ignore
 
     def divide(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
-        np.divide(self.d, _get_value(b), out=out.d)
+        for out_, a_, b_ in blocked(out, self, b):
+            np.divide(a_, b_, out=out_)
 
     def add(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
-        np.add(self.d, _get_value(b), out=out.d)
+        for out_, a_, b_ in blocked(out, self, b):
+            np.add(a_, b_, out=out_)
 
     def subtract(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
-        np.subtract(self.d, _get_value(b), out=out.d)
+        for out_, a_, b_ in blocked(out, self, b):
+            np.subtract(a_, b_, out=out_)
 
     def mix(self, alpha: scalar, beta: scalar, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
         """Computes out->α·a + β·b."""
-        _numba_mix(alpha, _get_value(self), beta, _get_value(b), out.d)
+        for out_, a_, alpha_, beta_, b_ in blocked(out, self, alpha, beta, b):
+            _numba_mix(alpha_, a_, beta_, b_, out_)
 
     def lerp(self, b: "NumpyArray | scalar", weight: "NumpyArray | scalar", /, *, out: "NumpyArray"):
         """Computes out->a + weight·(b-a)."""
-        _numba_lerp(_get_value(self), _get_value(b), _get_value(weight), out.d)
+        for out_, a_, b_, weight_ in blocked(out, self, b, weight):
+            _numba_lerp(a_, b_, weight_, out_)
 
     def multiply(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
-        np.multiply(self.d, _get_value(b), out=out.d)
+        for out_, a_, b_ in blocked(out, self, b):
+            np.multiply(a_, b_, out=out_)
 
     def matmul(self, matrix: "NumpyArray", /, *, axis: int, out: "NumpyArray"):
         """Matrix multiplication along one axis.
@@ -135,11 +142,15 @@ class NumpyArray(Array):
     def fft(self, /, *, axes: tuple[int, ...], out: "NumpyArray"):
         """Perform an FFT along the specified axis"""
         # todo: prevent new memory allocation
+        if not isinstance(out, NumpyArray):
+            raise TypeError("Output must be a NumpyArray")
         out.d = scipy.fft.fftn(self.d, axes=axes, overwrite_x=(self is out))
 
     def ifft(self, /, *, axes: tuple[int, ...], out: "NumpyArray"):
         """Perform an inverse FFT along the specified axis"""
         # todo: prevent new memory allocation
+        if not isinstance(out, NumpyArray):
+            raise TypeError("Output must be a NumpyArray")
         out.d = scipy.fft.ifftn(self.d, axes=axes, overwrite_x=(self is out))
 
     @property
@@ -209,5 +220,20 @@ if __name__ == "__main__":
     pass
 
 
-def _get_value(x: NumpyArray | scalar) -> np.ndarray | scalar:
-    return x.d if isinstance(x, NumpyArray) else x
+def raise_(x) -> scalar:
+    raise ValueError(f"Invalid input type {x}")
+
+
+def blocked(
+    *args: Array | scalar,
+) -> Generator[tuple[NDArray[np.number], *tuple[scalar | NDArray[np.number], ...]], Any, Any]:
+    """Helper to allow writing to a BlockArray output and to allow mixing scalar and Array inputs"""
+    out = args[0]
+    if isinstance(out, NumpyArray):
+        yield tuple((a.d if isinstance(a, NumpyArray) else raise_(a)) if isinstance(a, Array) else a for a in args)  # type: ignore
+    elif isinstance(out, blockarray.BlockArray):
+        all_blocks = list(blockarray.blocked(out, *args[1:]))
+        for blocks in all_blocks:
+            yield tuple(b.d if isinstance(b, NumpyArray) else b for b in blocks)  # type: ignore
+    else:
+        raise ValueError("Output array must be a NumpyArray")

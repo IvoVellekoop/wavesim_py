@@ -52,7 +52,7 @@ class Helmholtz(Domain):
         permittivity.scale(self.k02, out=permittivity)
         shifts, v_scat_norm = _center(permittivity)
         self.domains = np.zeros(block_shape(permittivity), dtype=object)
-        self.block_boundaries = permittivity.boundaries if isinstance(permittivity, BlockArray) else [] * self.ndim
+        self.block_boundaries = permittivity.boundaries if isinstance(permittivity, BlockArray) else ((),) * self.ndim
 
         # compute how many wrapping/transfer corrections we have
         single_block = np.asarray(self.domains.shape) == 1  # dimensions along which there is only one subdomain
@@ -72,12 +72,8 @@ class Helmholtz(Domain):
                 self.backend,
             )
 
-        if isinstance(permittivity, BlockArray):
-            block_boundaries = permittivity.boundaries
-        else:
-            block_boundaries = [] * self.ndim
         self.domain_controller = DomainController(
-            self.domains, self.periodic, boundary_widths, block_boundaries, self.backend
+            self.domains, self.periodic, boundary_widths, self.block_boundaries, self.backend
         )
         self.scale = next(self.domains.flat).scale  # take scale factor of first domain (should be same for all domains)
 

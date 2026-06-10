@@ -6,10 +6,7 @@ import pytest
 
 from wavesim.engine import (
     BlockArray,
-    NumpyBackend,
-    CupyBackend,
     SparseArray,
-    Backend,
     Array,
 )
 from wavesim.utilities import all_close
@@ -136,6 +133,11 @@ def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5)):
         ) + tuple(
             backend.allocate(d) for d in data[1:-1]
         ) + (b3,)
+
+        # only the output vector is a BlockArray
+        d0 = backend.allocate(data[0])
+        b4 = BlockArray(d0, boundaries=boundaries[: data.ndim - 1])
+        yield (backend,) + tuple(backend.allocate(d) for d in data[:-1]) + (b4,)
 
         # output vector is one of the input vectors
         for v in range(input_count - 1):
@@ -376,6 +378,30 @@ def test_sparse(backend):
     assert all_close(sg[0:2, 5:8], a1)
     assert all_close(sg[3, 5:7], a2)
     assert all_close(sg[0, 0], 6)
+
+
+@pytest.mark.parametrize("backend", backends)
+def test_block_array(backend):
+    """Regressions tests for BlockArray, which is used for multi-domain simulations. We test the following cases:
+    - constructing a BlockArray without splitting.
+    """
+    # construct a block array
+    a1 = backend.allocate(None, shape=(2, 3, 4))
+    b = BlockArray(a1, boundaries=((), (), ()))
+    assert b.blocks.shape == (1, 1, 1)
+
+
+@pytest.mark.parametrize("backend", backends)
+def test_sparse_to_block(backend):
+    """Tests adding a sparse array to a block array."""
+    a1 = backend.allocate(((1.0, 2.0, 3.0), (4.0, 5.0, 6.0)))
+    a2 = backend.allocate(((1.0, 2.0),))
+    s = SparseArray((a1, a2), at=((0, 5), (3, 5)), shape=(4, 8))
+
+    a1 = backend.allocate(0, shape=(4, 8))
+    b = BlockArray(a1, boundaries=((1,), (1,)))
+    s.add(b, out=b)
+    assert all_close(s, b)
 
 
 @pytest.mark.parametrize("backend", backends)

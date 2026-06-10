@@ -81,7 +81,7 @@ def test_no_propagation(backend):
 
     # now use the run_algorithm function to do the same
     x_wavesim = preconditioned_richardson(domain, y, threshold=1.0e-16)[0]
-    assert all_close(x_wavesim, x)
+    assert all_close(x_wavesim, x, plot=True)
 
 
 def callback_1d(domain, iteration, x, /, *, residual_norm, max_iterations, threshold, **kwargs):

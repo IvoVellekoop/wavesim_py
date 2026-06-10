@@ -1,13 +1,14 @@
 import cupy as cp
 import cupyx.scipy.fft as cufft
 from cupy import cuda
-from typing import Sequence
+from typing import Any, Generator, Sequence
 import numpy as np
 from numpy.typing import NDArray
 
 from wavesim.engine.array import Backend, scalar, Array
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.index_utils import shape_like
+import wavesim.engine.blockarray as blockarray
 import logging
 
 logger = logging.getLogger(__name__)
@@ -125,30 +126,36 @@ class CupyArray(Array):
             raise ValueError(f"Cannot copy from source of type {type(source)}")
 
     def inner_product(self, other: "CupyArray", /) -> complex:
-        retval = cp.vdot(self.d, other.d)
+        retval = cp.vdot(self.d, _get_value(other, self.d.dtype))  # type: ignore
         return retval.real if self is other else retval  # remove small imaginary part if present
 
     def divide(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
-        cp.divide(self.d, _get_value(b, out.dtype), out=out.d)
+        for out_, a_, b_ in blocked(out.dtype, out, self, b):
+            cp.divide(a_, b_, out=out_)
 
     def add(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
-        cp.add(self.d, _get_value(b, out.dtype), out=out.d)
+        for out_, a_, b_ in blocked(out.dtype, out, self, b):
+            cp.add(a_, b_, out=out_)
 
     def subtract(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
-        cp.subtract(self.d, _get_value(b, out.dtype), out=out.d)
+        for out_, a_, b_ in blocked(out.dtype, out, self, b):
+            cp.subtract(a_, b_, out=out_)
 
     def mix(
         self, alpha: "CupyArray | scalar", beta: "CupyArray | scalar", b: "CupyArray | scalar", /, *, out: "CupyArray"
     ):
         """Computes out->α·a + β·b."""
-        _cupy_mix(_get_value(alpha, out.dtype), self.d, _get_value(beta, out.dtype), _get_value(b, out.dtype), out.d)
+        for out_, a_, alpha_, beta_, b_ in blocked(out.dtype, out, self, alpha, beta, b):
+            _cupy_mix(alpha_, a_, beta_, b_, out_)
 
     def lerp(self, b: "CupyArray | scalar", weight: "CupyArray | scalar", /, *, out: "CupyArray"):
         """Computes out->a + weight·(b-a)."""
-        _cupy_lerp(self.d, _get_value(b, out.dtype), _get_value(weight, out.dtype), out.d)
+        for out_, a_, b_, weight_ in blocked(out.dtype, out, self, b, weight):
+            _cupy_lerp(a_, b_, weight_, out_)
 
     def multiply(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
-        cp.multiply(self.d, _get_value(b, out.dtype), out=out.d)
+        for out_, a_, b_ in blocked(out.dtype, out, self, b):
+            cp.multiply(a_, b_, out=out_)
 
     def matmul(self, matrix: "CupyArray", /, *, axis: int, out: "CupyArray"):
         """Matrix multiplication along one axis.
@@ -159,16 +166,21 @@ class CupyArray(Array):
         """
         # create a view of both input and output, where the axis over which we multiply are
         # moved to second last axis
+
         d_in = cp.moveaxis(self.d, axis, self.d.ndim - 2)
         d_out = cp.moveaxis(out.d, axis, self.d.ndim - 2)
         cp.matmul(matrix.d, d_in, out=d_out)
 
     def fft(self, /, *, axes: tuple[int, ...], out: "CupyArray"):
         """Perform an FFT along the specified axes"""
+        if not isinstance(out, CupyArray):
+            raise TypeError("Output must be a CupyArray")
         out.d = cufft.fftn(self.d, axes=axes, overwrite_x=(self is out))
 
     def ifft(self, /, *, axes: tuple[int, ...], out: "CupyArray"):
         """Perform an inverse FFT along the specified axes"""
+        if not isinstance(out, CupyArray):
+            raise TypeError("Output must be a CupyArray")
         out.d = cufft.ifftn(self.d, axes=axes, overwrite_x=(self is out))
 
     @property
@@ -225,21 +237,26 @@ _cupy_lerp = cp.ElementwiseKernel(
 )
 
 
-# @dispatch
-# def ifft_normalization(x: CupyArray, norm: str, /, *, axes: tuple[int, ...], out: CupyArray):
-#     """Perform an inverse FFT along the specified axis"""
-#     if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
-#         raise ValueError("Output array must have the same shape and dtype as the input array")
-#     out.d = cufft.ifftn(x.d, axes=axes, norm=norm, overwrite_x=(x is out))
-
-
-def _get_value(x: CupyArray | scalar, dtype) -> np.ndarray | scalar:
+def _get_value(x: "CupyArray | scalar", dtype):
     if isinstance(x, CupyArray):
-        if x.dtype != dtype:
-            # allow upcasting from real to complex, needs to have same precision (float32 to complex64, float64 to complex128)
-            if not (x.dtype, dtype) in [(np.float32, np.complex64), (np.float64, np.complex128)]:
-                raise ValueError(f"Array dtype {x.dtype} does not match expected dtype {dtype}")
         return x.d
-    else:
-        # converts scalar and float to cupy scalars, and checks that the dtype is compatible with the output array
+    elif np.isscalar(x):
         return cp.asarray(x, dtype=dtype)
+    else:
+        raise ValueError(f"Expected a CupyArray or scalar, got {type(x)}")
+
+
+def blocked(
+    dtype,
+    *args: Array | scalar,
+) -> Generator[tuple[cp.ndarray, *tuple[scalar | cp.ndarray, ...]], Any, Any]:
+    """Helper to allow writing to a BlockArray output and to allow mixing scalar and Array inputs"""
+    out = args[0]
+    if isinstance(out, CupyArray):
+        yield tuple((_get_value(a, dtype) for a in args))  # type: ignore
+    elif isinstance(out, blockarray.BlockArray):
+        all_blocks = list(blockarray.blocked(out, *args[1:]))
+        for blocks in all_blocks:
+            yield tuple(_get_value(b, dtype) for b in blocks)  # type: ignore
+    else:
+        raise ValueError("Output array must be a CupyArray")

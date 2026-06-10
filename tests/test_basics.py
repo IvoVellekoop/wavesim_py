@@ -276,7 +276,7 @@ def test_wrapped_propagator(backend):
         # Note that we need to compensate for scaling squared,
         # because scaling affects both the source and operators L and B
         u = domain.allocate(0.0)
-        u.add(y, out=u)
+        y.add(u, out=u)
         L1 = domain.allocate(None)
         B = domain.allocate(None)
         domain.inverse_propagator(u, out=L1)  # (L+1) y

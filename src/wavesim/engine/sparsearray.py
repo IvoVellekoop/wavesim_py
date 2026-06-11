@@ -54,7 +54,7 @@ class SparseArray(Array):
         ndim = self.positions.shape[1]
         inferred_shape = np.zeros(ndim, dtype=int)
         # void is just a placeholder dtype when no arrays are provided, since the dtype is not actually used in that case
-        dtype: np.dtype = dtype if dtype is not None else self.data[0].dtype
+        dtype = dtype or self.data[0].dtype
         for i in range(len(self.data)):
             a = self.data[i]
             pos = self.positions[i]
@@ -126,25 +126,19 @@ class SparseArray(Array):
             sub_pos = []
             skip = False
             for s_start, s_stop, s_int, p, sa in zip(start, stop, is_integer, pos, a.shape):
+                rel_start = np.maximum(s_start - p, 0)
+                rel_stop = np.minimum((s_stop - p), sa)
+                if rel_start >= rel_stop:  # slice is out of bounds, skip the block completely
+                    skip = True
+                    break
                 if s_int:
-                    if s_start - p < 0 or s_start - p >= sa:  # slice is out of bounds, skip the block completely
-                        skip = True
-                        break
                     sub_slices.append(s_start - p)  # block-relative position of the slice
-                    # sub_pos.append(0)  # new absolute position of the slice
                 else:
-                    rel_start = np.maximum(s_start - p, 0) if s_start is not None else 0
-                    rel_stop = np.minimum((s_stop - p), sa) if s_stop is not None else sa
-                    if rel_start >= rel_stop:  # slice is out of bounds, skip the block completely
-                        skip = True
-                        break
                     sub_slices.append(slice(rel_start, rel_stop))  # block-relative position of the slice
                     sub_pos.append(p - s_start + rel_start)  # new absolute position of the slice
-            if skip:
-                break
-
-            data.append(a[*sub_slices])
-            at.append(tuple(sub_pos))
+            if not skip:
+                data.append(a[*sub_slices])
+                at.append(tuple(sub_pos))
 
         shape = tuple(int(s_stop - s_start) for s_start, s_stop, s_int in zip(start, stop, is_integer) if not s_int)
         if not shape:

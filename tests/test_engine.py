@@ -11,7 +11,7 @@ from wavesim.engine import (
 )
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.utilities import all_close
-from . import backends
+from . import backends, random_vector
 
 
 @pytest.mark.parametrize("backend", backends)
@@ -352,16 +352,23 @@ def test_sparse(backend):
     assert all_close(sg[3, 5:7], a2)
 
     a3 = backend.allocate(6.0, shape=(1, 1))
-    s3 = SparseArray(a3, at=(0, 0), shape=(4, 8))
+    s3 = SparseArray(a3, at=(0, 0), shape=(5, 9))
     assert len(s3.data) == 1
-    print("adding")
-    s = s + s3
+    s = s + s3  # add arrays with different shape -> should get shape of lagest
     assert len(s.data) == 3
-    print("gather")
-    sg = s.gather()
-    assert all_close(sg[0:2, 5:8], a1)
-    assert all_close(sg[3, 5:7], a2)
-    assert all_close(sg[0, 0], 6)
+    assert s.shape == (5, 9)
+
+    for data in [s, s.gather()]:
+        assert all_close(data[0:2, 5:8], a1)
+        assert all_close(data[3, 5:7], a2)
+        assert all_close(data[0, 0], 6)
+
+    # empty sparse array
+    r = random_vector(shape=s.shape, backend=backend)
+    r_out = backend.allocate(None, s.shape, is_complex=True)
+    s_empty = SparseArray([], at=[], shape=r.shape, dtype=r.dtype)
+    s_empty.add(r, out=r_out)
+    assert all_close(r, r_out)
 
 
 @pytest.mark.parametrize("backend", backends)

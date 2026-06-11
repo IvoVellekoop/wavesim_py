@@ -127,14 +127,6 @@ class _HelmholtzDomainV:
                 if any(boundary_widths[d]) == 0:
                     raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
 
-        # construct the Laplace kernel  (-kx², or finite domain representation) for each axis
-        self.kernels = tuple(
-            [
-                backend.allocate(_laplace_kernel(shape[d], periodic[d], pixel_size)).roll_axis(d + 1, ndim=ndim)
-                for d in range(ndim)
-            ]
-        )
-
         # compute the wrapping correction matrix V_wrap and adjust scale
         # for the operator norm of the wrapping correction matrices
         # also compute the number of corrections applied:
@@ -147,17 +139,21 @@ class _HelmholtzDomainV:
         v_wrap_norm = 0.0 if v_wrap.size == 0 else np.linalg.norm(v_wrap, ord=2) * correction_count
         self.scale = -0.95j / (v_scat_norm + v_wrap_norm)  # scale factor to reduce ||V|| to 0.95
 
-        # scale and shift the kernels and V, and compute B_scat
+        # scale and shift V, and compute B_scat
         # this is the optimal shift needed to reduce ||V||  (also known as k0²)
         # shift -> scale * shift + 1
         self.shift = complex(shift * self.scale + 1.0)
         permittivity.scale(-self.scale, offset=self.shift, out=permittivity)
         self.B_scat = permittivity
 
+        # construct the Laplace kernel  (-kx², or finite domain representation) for each axis
         # Scale the kernel components. The sum of these components equals -scale·(kx²+ky²+kz²) / 1j
         # (note: we need to multiply back the factor 1j in the kernel)
-        for d, k in enumerate(self.kernels):
-            k.scale((self.scale / 1j).real, out=k)
+        sr = (self.scale / 1j).real
+        self.kernels = tuple(
+            backend.allocate(sr * _laplace_kernel(shape[d], periodic[d], pixel_size)).roll_axis(d + 1, ndim=ndim)
+            for d in range(ndim)
+        )
 
         # scale V_wrap and pre-compute the transpose
         self.v_wrap = np.empty((ndim, 2), dtype=object)
@@ -252,14 +248,14 @@ class _HelmholtzDomainV:
         yield False  # done
 
 
-def _laplace_kernel(length: int, periodic: bool, pixel_size: float) -> np.ndarray:
+def _laplace_kernel(length: int, periodic: bool, pixel_size: float) -> NDArray[np.float64]:
     """This function is called by the DomainController to compute the Fourier-space Laplace kernel for each block.
 
     It is called twice, first with scale = 1.0 to compute the kernel for computing the norm of V_wrap,
     and then with the actual scale that is used for the Helmholtz equation.
     """
     if periodic:
-        kernel_1d = -np.fft.fftfreq(length, d=pixel_size / (2.0 * np.pi)) ** 2
+        kernel_1d = -np.fft.fftfreq(length, d=pixel_size / (2.0 * np.pi)).astype(np.float64) ** 2
     else:
         kernel_1d = laplace_kernel_1d(pixel_size, length)
         kernel_1d = np.fft.fft(kernel_1d).real

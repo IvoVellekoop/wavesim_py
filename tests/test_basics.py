@@ -40,11 +40,11 @@ def test_basics(backend: Backend, shape: tuple[int, int, int], n_domains: tuple[
 
     # construct the (multi-) domain operator
     permittivity = random_permittivity(shape, backend)
-    domain = construct_domain(permittivity, n_domains, periodic=(False, True, True), backend=backend)
+    domain = construct_domain(permittivity, n_domains, periodic=True, backend=backend)
     assert domain.roi_shape == shape
     assert domain.pixel_size == (0.25, 0.25, 0.25)
     assert domain.wavelength == 1.0
-    assert domain.periodic == (False, True, True)
+    assert domain.periodic == (True, True, True)
 
     # test coordinates
     for dim in range(3):
@@ -98,7 +98,7 @@ def test_propagator(backend, n_size, n_domains):
 
     # construct the (multi-) domain operator
     permittivity = random_permittivity(n_size, backend)
-    domain = construct_domain(permittivity, n_domains, periodic=(False, True, True), backend=backend)
+    domain = construct_domain(permittivity, n_domains, periodic=(True, True, True), backend=backend)
 
     # assert that (L+1) (L+1)^-1 x = x
     x_orig = random_vector(n_size, backend=backend)

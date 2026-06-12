@@ -47,7 +47,7 @@ class Helmholtz(Domain):
 
         # Construct the propagator kernels, which are just the scaled k-space coordinates
         # todo: cleaner to compute _laplace kernel using the coordinates_f?
-        k_scale = (1.0j * self.scale).real
+        k_scale = -(1.0j * self.scale).real
         self.kernels = tuple(
             self.backend.allocate(
                 k_scale * _laplace_kernel(self.full_shape[d], self.periodic[d], self.pixel_size[d])

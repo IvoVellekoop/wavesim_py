@@ -1,8 +1,8 @@
 from typing import Sequence, SupportsIndex, overload
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
-from wavesim.engine.array import Array, scalar, Backend
+from wavesim.engine.array import Array, scalar, Backend, array_index, array_slices
 from wavesim.engine.index_utils import shape_like, slices_to_pos
 from wavesim.engine.numpyarray import NumpyArray
 
@@ -13,7 +13,7 @@ class SparseArray(Array):
         data: Array | Sequence[Array],
         /,
         *,
-        at: shape_like | Sequence[shape_like],
+        at: ArrayLike,
         shape: shape_like | None = None,
         dtype: np.dtype | None = None,
     ):
@@ -35,13 +35,13 @@ class SparseArray(Array):
                 shape: The shape of the sparse array. If None, the shape is chosen as the smallest bounding box that includes all arrays.
                     If specified, the arrays should fit within the specified shape at their given positions.
         """
-        self.data = list(np.atleast_1d(np.array(data)))
-        self.positions = np.atleast_2d(np.array(at))
+        self.data = [data] if isinstance(data, Array) else list(data)
         if len(self.data) == 0:
             if shape is None or dtype is None:
                 raise ValueError("Shape and dtype must be specified when data is empty")
             self.positions = np.empty((0, len(shape)), dtype=int)
         else:
+            self.positions = np.atleast_2d(at)
             if len(self.data) != len(self.positions):
                 raise ValueError("The number of arrays and positions must match")
             if self.positions.dtype.kind != "i":
@@ -50,10 +50,10 @@ class SparseArray(Array):
                 raise TypeError("All data must be WaveSim Arrays")
 
         # all arrays must have the same number of dimensions and data type
-        # they should also fit within the specified shape
+        # they should also fit within the specified shape (if given)
+        # if the data block has fewer dimensions than the array shape add new axes at the start of the array
         ndim = self.positions.shape[1]
         inferred_shape = np.zeros(ndim, dtype=int)
-        # void is just a placeholder dtype when no arrays are provided, since the dtype is not actually used in that case
         dtype = dtype or self.data[0].dtype
         for i in range(len(self.data)):
             a = self.data[i]
@@ -62,12 +62,9 @@ class SparseArray(Array):
             if a.dtype != dtype:
                 raise ValueError("All arrays must have the same data type")
             if a.ndim > ndim:
-                raise ValueError(
-                    f"Array of shape {a.shape} at position {pos} has too many dimensions for the specified shape {shape}"
-                )
+                raise ValueError(f"Array of shape {a.shape} at {pos} has too many dimensions (expecting {ndim})")
             elif a.ndim < ndim:
-                # if the data block has fewer dimensions than the array shape add new axes at the start of the array
-                self.data[i] = a.roll_axis(0, ndim=ndim)
+                self.data[i] = a.roll_axis(0, ndim=ndim)  # todo: not tested
 
         if shape is None:
             shape = tuple(inferred_shape)
@@ -107,15 +104,12 @@ class SparseArray(Array):
         return result.gather()
 
     @overload
-    def __getitem__(self, key: SupportsIndex | tuple[SupportsIndex, ...]) -> scalar: ...
+    def __getitem__(self, key: array_index) -> scalar: ...
 
     @overload
-    def __getitem__(
-        self,
-        key: slice | SupportsIndex | tuple[slice | SupportsIndex, ...],
-    ) -> "Array": ...
+    def __getitem__(self, key: array_slices) -> "Array": ...
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: array_slices) -> "Array | scalar":
         data = []
         at = []
         start, stop, is_integer = slices_to_pos(key, shape=self.shape)
@@ -162,7 +156,7 @@ class SparseArray(Array):
         # transpose shape and posi
         return SparseArray(data, at=positions, shape=shape)
 
-    def transpose(self, axes: int | Sequence[int]) -> Array:
+    def transpose(self, axes: Sequence[int]) -> Array:  # todo: not tested
         data = [a.transpose(axes) for a in self.data]
         a = np.atleast_1d(axes)
         positions = self.positions[:, a]
@@ -175,20 +169,20 @@ class SparseArray(Array):
         Args:
             other: The other sparse array to add. If None, returns self. This is useful for summing a list of sparse arrays using sum() or functools.reduce().
         """
-        if other is None:
+        if other is None:  # todo: not tested
             return self
         data = self.data + other.data
         positions = np.concat((self.positions, other.positions))
         shape = np.maximum(self.shape, other.shape)
         return SparseArray(data, at=positions, shape=shape)  # type: ignore
 
-    def __radd__(self, other: "SparseArray | None"):
+    def __radd__(self, other: "SparseArray | None"):  # todo: not tested
         """Combines two sparse arrays into a new one containing the blocks of both arrays."""
         if other is None:
             return self
         return other.__add__(self)
 
-    def inner_product(self, other: Array) -> complex:
+    def inner_product(self, other: Array) -> complex:  # todo: not tested
         inner = 0.0
         for a_, b_ in blocked(self, other):
             inner += a_.inner_product(b_)
@@ -201,7 +195,7 @@ class SparseArray(Array):
         # first handle the non-sparse part β·b, then add the sparse parts
         if not isinstance(b, Array):
             if isinstance(beta, Array):
-                beta.multiply(b, out=out)
+                beta.multiply(b, out=out)  # todo: not tested
             else:
                 out.copy_from(beta * b)  # both scalar
         else:
@@ -234,7 +228,7 @@ class SparseArray(Array):
         if isinstance(b, Array):
             b.scale(-1, out=out)
         else:
-            out.copy_from(-b)
+            out.copy_from(-b)  # todo: not tested
         for a_, out_ in blocked(self, out):
             a_.add(out_, out=out_)
 
@@ -251,9 +245,6 @@ class SparseArray(Array):
         for a_, out_ in blocked(self, out):
             out_.copy_from(a_)
 
-    def factory(self) -> Backend:
-        raise NotImplementedError("SparseArray does not support cloning")
-
     @staticmethod
     def point(*, value: scalar = 1.0, at: shape_like, shape: shape_like, backend: Backend):
         """Creates a sparse array containing a single point."""
@@ -268,20 +259,3 @@ def blocked(*args):
     for a, pos in zip(args[0].data, args[0].positions):
         slices = tuple(slice(p, p + s) if sa != 1 else slice(None) for p, s, sa in zip(pos, a.shape, args[0].shape))
         yield a, *tuple(b[slices] if isinstance(b, Array) else b for b in args[1:])
-
-
-if __name__ == "__main__":
-    # test the SparseArray implementation
-    from wavesim.engine.numpyarray import NumpyBackend
-
-    backend = NumpyBackend(np.float32)
-    a = backend.allocate(1.0, shape=(2, 2))
-    a[0, 0] = 2.0
-    sparse = SparseArray(a, at=[(1, 0)], shape=(5, 4))
-    print(sparse.gather())
-    sliced = sparse[0:2, 0:2]
-    print(sliced.gather())
-    sliced2 = sparse[1, :]
-    print(sliced2.gather())
-    sliced3 = sparse[-1, 1:-1]
-    print(sliced3.gather())

@@ -4,7 +4,7 @@ from typing import Sequence, SupportsIndex, overload
 import numpy as np
 from numpy.typing import NDArray
 
-from .index_utils import shape_like, indexing_type
+from .index_utils import shape_like, array_index, array_slices
 
 # Define type aliases for better readability
 scalar = np.number | int | float | complex
@@ -25,13 +25,10 @@ class Array(ABC):
         return f"{self.__class__.__name__}(shape={self.shape}, dtype=<{self.dtype}>)"
 
     @overload
-    def __getitem__(self, key: SupportsIndex | tuple[SupportsIndex, ...]) -> scalar: ...
+    def __getitem__(self, key: array_index) -> scalar: ...
 
     @overload
-    def __getitem__(
-        self,
-        key: slice | SupportsIndex | tuple[slice | SupportsIndex, ...],
-    ) -> "Array": ...
+    def __getitem__(self, key: array_slices) -> "Array": ...
 
     def __getitem__(self, key) -> "Array | scalar":
         """Return a view of the array with the specified slices.
@@ -44,7 +41,7 @@ class Array(ABC):
         """
         raise NotImplementedError(f"__getitem__ not implemented for {type(self)}")
 
-    def __setitem__(self, slices: indexing_type, value):
+    def __setitem__(self, slices: array_slices, value):
         """Set the data of the array with the specified slices.
 
         The slice indices are numpy-style.
@@ -53,7 +50,7 @@ class Array(ABC):
             slices = (slices,)
         if all(not isinstance(s, slice) for s in slices):
             # convert integer indices to slices, to avoid collapsing the dimension
-            slices = tuple(slice(s, s + 1) for s in slices)  # type: ignore # pyright bug?
+            slices = tuple(slice(s, s + 1) for s in slices)  # type: ignore # type checker cannot see that 'slices' are all ints here
         self[slices].copy_from(value)
 
     @property
@@ -182,7 +179,7 @@ class Array(ABC):
         """
         if isinstance(weight, Array):
             raise NotImplementedError("lerp with array weights is not implemented by the default implementation")
-        self.mix(1.0 - weight, b, weight, out=out)
+        self.mix(1.0 - weight, b, weight, out=out)  # todo: not tested
 
     def add(self, b: "Array | scalar", /, *, out: "Array"):
         """Computes self + b
@@ -190,8 +187,7 @@ class Array(ABC):
         This function is implemented in terms of the mix function by default,
         but can be overridden by backends for better performance.
         """
-        self.mix(1.0, b, 1.0, out=out)
-        raise NotImplementedError(f"add not implemented for arrays of type ({type(self)}, {type(b)})->{type(out)}")
+        self.mix(1.0, b, 1.0, out=out)  # todo: not tested
 
     def subtract(self, b: "Array | scalar", /, *, out: "Array"):
         """Computes self - b
@@ -199,7 +195,7 @@ class Array(ABC):
         This function is implemented in terms of the mix function by default,
         but can be overridden by backends for better performance.
         """
-        self.mix(1.0, -1.0, b, out=out)
+        self.mix(1.0, -1.0, b, out=out)  # todo: not tested
 
     def scale(self, alpha: scalar, /, *, offset: "Array | scalar" = 0.0, out: "Array"):
         """Computes out = α·self + offset
@@ -215,7 +211,7 @@ class Array(ABC):
         This function is implemented in terms of the mix function by default,
         but can be overridden by backends for better performance.
         """
-        self.mix(b, 0.0, 0.0, out=out)
+        self.mix(b, 0.0, 0.0, out=out)  # todo: not tested
 
     @abstractmethod
     def mix(self, alpha: "Array | scalar", beta: "Array | scalar", b: "Array | scalar", /, *, out: "Array"):
@@ -266,11 +262,11 @@ class Array(ABC):
         """
         raise NotImplementedError(f"enclosing_circle not implemented for {self}")
 
-    def fft(self, /, *, axes: tuple[int, ...], out: "Array"):  # noqa unused arguments
+    def fft(self, /, *, axes: tuple[int, ...], out: "Array"):
         """Perform an FFT along the specified axis"""
         raise NotImplementedError(f"fft not implemented for {type(self)}->{type(out)}")
 
-    def ifft(self, /, *, axes: tuple[int, ...], out: "Array"):  # noqa unused arguments
+    def ifft(self, /, *, axes: tuple[int, ...], out: "Array"):
         """Perform an inverse FFT along the specified axis"""
         raise NotImplementedError(f"ifft not implemented for {type(self)}->{type(out)}")
 

@@ -75,7 +75,7 @@ class BoundarySpecs:
             )
 
         padded_widths = np.asarray(shape, dtype=np.int64) + self.widths.sum(axis=-1)
-        if self.flexible_widths:
+        if self.flexible_widths:  # todo: not tested
             original_padded_widths = padded_widths.copy()
             for d in range(len(padded_widths)):
                 if not self.periodic[d % self.ndim]:
@@ -156,7 +156,7 @@ def pad_zero(left: Array, right: Array, margin: int, backend: Backend | None):
     pass  # no need to do anything, since the output arrays are already initialized to zero
 
 
-def pad_repeat(left: Array, right: Array, margin: int, backend: Backend | None):
+def pad_repeat(left: Array, right: Array, margin: int, backend: Backend | None):  # todo: not tested
     """Pad by repeating the edge values. The output arrays are already allocated and passed as arguments."""
     if margin < 1:
         raise ValueError("Margin must be at least 1 for pad_repeat")

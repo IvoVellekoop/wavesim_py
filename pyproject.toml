@@ -33,6 +33,7 @@ line-length = 120
 [project.optional-dependencies]
 dev = [
     "pytest>=8.2.2",
+    "pytest-cov>=4.0.0",
     "matplotlib>=3.0",
 ]
 docs = [

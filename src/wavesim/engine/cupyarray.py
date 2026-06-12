@@ -1,11 +1,11 @@
 import cupy as cp
 import cupyx.scipy.fft as cufft
 from cupy import cuda
-from typing import Any, Generator, Sequence
+from typing import Any, Generator, Sequence, overload
 import numpy as np
 from numpy.typing import NDArray
 
-from wavesim.engine.array import Backend, scalar, Array
+from wavesim.engine.array import Backend, scalar, Array, array_index, array_slices
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.index_utils import shape_like
 import wavesim.engine.blockarray as blockarray
@@ -55,7 +55,7 @@ class CupyArray(Array):
     ):
         """Constructs a new CupyArray.
         Args:
-            data: numpy array to copy into the new array
+            data: data to fill the array with (scalar, numpy array, or Array)
             device: cuda device (from cupy) or integer enumeration of the device to place the array on.
                 If None, the currently active device is used.
             shape: shape of the array, only used when data is a scalar, ignored otherwise.
@@ -64,33 +64,34 @@ class CupyArray(Array):
                 if True, the data is copied into the new array. This value is ignored for scalars.
         """
         if isinstance(data, CupyArray):
-            data = data.d
+            data = data.d  # todo: not tested. remove?
         with cp.cuda.Device(device) as device:
             if data is None:
-                if shape is None:
-                    raise ValueError("Shape must be specified when data is a scalar")
-                if dtype is None:
-                    raise ValueError("dtype must be specified when data is None")
+                if shape is None or dtype is None:
+                    raise ValueError("Shape and dtype must be specified when data is None")
                 self.d = cp.empty(shape, dtype=dtype)
             elif np.isscalar(data):
                 if shape is None:
                     raise ValueError("Shape must be specified when data is a scalar")
                 self.d = cp.full(shape, data, dtype=dtype)
             elif isinstance(data, cp.ndarray):
-                if data.device == device:  # type: ignore # type checker fails to recognize that data is a cupy array here
-                    self.d = data.copy() if copy else data  # type: ignore
-                else:
-                    self.d = cp.empty_like(data)
-                    cp.copyto(self.d, data)
+                # todo: not tested (copying CupyArray, across devices or on same device)
+                self.d = data.copy() if (copy or data.device != device) else data  # type: ignore
             elif isinstance(data, Array):
-                data = data.gather()
+                data = data.gather()  # todo: not tested. (remove?)
                 self.d = cp.array(data, dtype=dtype) if copy else cp.asarray(data, dtype=dtype)
             else:
                 self.d = cp.array(data, dtype=dtype) if copy else cp.asarray(data, dtype=dtype)
 
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
-    def __getitem__(self, slices):  # don't type hint (already done in array.py)
+    @overload
+    def __getitem__(self, key: array_index) -> scalar: ...
+
+    @overload
+    def __getitem__(self, key: array_slices) -> "Array": ...
+
+    def __getitem__(self, key: array_slices) -> "Array | scalar":
         """Return a view of the array with the specified slices.
 
         Args:
@@ -99,27 +100,28 @@ class CupyArray(Array):
         Raises:
             IndexError: if the slice is out of bounds
         """
-        data = self.d[slices]
-        if cp.isscalar(data):
-            return data
+        data = self.d[key]
+        if data.ndim == 0:
+            return data.item()  # cupy returns a scalar array
         else:
-            return CupyArray(self.d[slices])
+            return CupyArray(self.d[key])
 
     def gather(self) -> NDArray[np.number]:
         return self.d.get()
 
     def copy_from(self, source):
+        # todo: think what should be part of copy_from, allocate, or constructor
         if isinstance(source, CupyArray):
             cp.copyto(self.d, source.d)
         elif np.isscalar(source):
             self.d.fill(source)
         elif isinstance(source, cp.ndarray):
-            cp.copyto(self.d, source)
+            cp.copyto(self.d, source)  # todo: not tested.
         elif isinstance(source, NumpyArray):
             return self.copy_from(source.d)
         elif isinstance(source, np.ndarray):
             logger.warning(
-                "Allocating temporary array on GPU to copy from numpy array. This may cause a significant slowdown."
+                "Allocating temporary array on GPU to copy from array. This may cause a significant slowdown."
             )
             cp.copyto(self.d, cp.asarray(source, dtype=self.d.dtype))
         else:
@@ -130,7 +132,7 @@ class CupyArray(Array):
         return retval.real if self is other else retval  # remove small imaginary part if present
 
     def divide(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
-        for out_, a_, b_ in blocked(out.dtype, out, self, b):
+        for out_, a_, b_ in blocked(out.dtype, out, self, b):  # todo: not tested
             cp.divide(a_, b_, out=out_)
 
     def add(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
@@ -196,7 +198,7 @@ class CupyArray(Array):
             d = cp.moveaxis(d, -1, 0)  # take last axis and prepend to the beginning
         return CupyArray(d)
 
-    def transpose(self, axes: int | Sequence[int]) -> Array:
+    def transpose(self, axes: Sequence[int]) -> Array:
         return CupyArray(self.d.transpose(axes))
 
     def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:

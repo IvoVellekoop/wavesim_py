@@ -49,7 +49,7 @@ class Domain(metaclass=ABCMeta):
             x: The input array
             out: The output array
         """
-        pass
+        ...
 
     @abstractmethod
     def propagator(self, x: Array, /, *, out: Array):
@@ -73,10 +73,10 @@ class Domain(metaclass=ABCMeta):
     def coordinates(self, dim, coordinate_type: str = "linear"):
         """Returns the real-space coordinates along the specified dimension, starting at 0"""
         x = self.pixel_size * np.arange(self.shape[dim])
-        if coordinate_type == "periodic":
+        if coordinate_type == "periodic":  # todo: not tested
             x -= self.pixel_size * (self.shape[dim] // 2)
             x = np.fft.ifftshift(x)
-        elif coordinate_type == "centered":
+        elif coordinate_type == "centered":  # todo: not tested
             x -= self.pixel_size * (self.shape[dim] // 2)
         elif coordinate_type == "linear":
             pass

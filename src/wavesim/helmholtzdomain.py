@@ -132,7 +132,6 @@ class _HelmholtzDomainV:
         # also compute the number of corrections applied:
         # one transfer correction each axis that has more than one block
         # one wrapping correction for each axis that has more than one block or that is not periodic
-        # todo: check!
         # note: we assume all boundary widths are the same or zero for all axes
         correction_count = sum(~single_block) + sum(np.logical_or(~single_block, ~np.asarray(periodic)))
         v_wrap = _make_wrap_matrix(pixel_size, np.max(boundary_widths))
@@ -238,7 +237,7 @@ class _HelmholtzDomainV:
         and can be used to evaluate the residue of the solution.
         """
         if not x.is_full:
-            x.copy_to(out)
+            x.copy_to(out)  # todo: not tested
             x = out
 
         axes = tuple(range(x.ndim))

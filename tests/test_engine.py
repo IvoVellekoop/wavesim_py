@@ -182,6 +182,17 @@ def test_multiply(input):
         pytest.skip(f"multiply not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
 
 
+@pytest.mark.parametrize("input", vectors(2), ids=ids)
+def test_divide(input):
+    """Tests pointwise division of two arrays"""
+    (x, ax), (y, ay), (_, az) = unpack(input)  # type: ignore
+    try:
+        ax.divide(ay, out=az)
+        assert all_close(x / y, az)
+    except NotImplementedError:
+        pytest.skip(f"divide not implemented for data types {type(ax)}, {type(ay)}, {type(az)}.")
+
+
 @pytest.mark.parametrize("alpha", [1.0, 0.5, 0.0])
 @pytest.mark.parametrize("beta", [1.0, 0.2, -1.0, 0.0])
 @pytest.mark.parametrize("input", vectors(2), ids=ids)
@@ -267,27 +278,30 @@ def test_slicing(input):
     # zero-size slice
     assert ax[:0, :, :].shape == (0, *ax.shape[1:])
 
-    # zero-size slice of size 1 array
-    ax1 = ax[0:1, :, :]
-    assert ax1.shape == (1, *ax.shape[1:])
-    empty = ax1[:0, :, :]
-    assert empty.shape == (0, *ax.shape[1:])
-
     # basic slicing
     assert all_close(ax, x)
+    assert ax[0:1, :, :].shape == (1, *ax.shape[1:])
     assert all_close(ax[1, 2, 1:], x[1, 2, 1:])
     assert all_close(ax[:, 2:, 3:], x[:, 2:, 3:])
+
+    # selecting a single element
+    assert not isinstance(ax[1, 2, 3], Array)
+    assert ax[1, 2, 3] == x[1, 2, 3]
 
     # slicing with negative indices
     assert all_close(ax[-1, -2, -1:], x[-1, -2, -1:])
     assert all_close(ax[:, -2:, -3:], x[:, -2:, -3:])
 
-    # step size not 1
-    # assert all_close(x[1:, 2:, ::2], ax[1:, 2:, ::2])
-    # assert all_close(x[1:2, 2:3, 3:4:5], ax[1:2, 2:3, 3:4:5])
-    # assert all_close(x[1:2:3, 2:3:4, 3:4:5], ax[1:2:3, 2:3:4, 3:4:5])
+    # slice extends beyond array bounds
+    assert all_close(ax[1:100, :, :], x[1:])
 
-    # _ax objects
+    # zeros slice (start > stop)
+    assert ax[5:2, :, :].shape == (0, *ax.shape[1:])
+
+    # zero slice (start > shape)
+    assert ax[100:101, :, :].shape == (0, *ax.shape[1:])
+
+    # slice along axis
     assert all_close(ax.slice_along_axis(0, np.s_[1:2]), x[1:2, :])
     assert all_close(ax.slice_along_axis(1, np.s_[1:2]), x[:, 1:2])
     assert all_close(ax.slice_along_axis(1, 2), x[:, 2])
@@ -295,6 +309,10 @@ def test_slicing(input):
     # test if slices are writable
     ax[0, 1:, 1:2] = -2.0
     assert all_close(ax[0, 1:, 1:2], -2)
+
+    # test indexing out of bounds
+    with pytest.raises(IndexError):
+        ax[100, :, :]
 
 
 @pytest.mark.parametrize("input", vectors(0), ids=ids)

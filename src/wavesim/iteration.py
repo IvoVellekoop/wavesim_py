@@ -73,7 +73,7 @@ def preconditioned_richardson(
         )
 
         # callback
-        if callback:
+        if callback:  # todo: not tested
             continue_loop = callback(domain, i + 1, x, residual_norm=residual_norm, **callback_kwargs)
             if not continue_loop:
                 break
@@ -83,10 +83,10 @@ def preconditioned_richardson(
             break
 
     if callback:
-        callback(domain, -1, x, residual_norm=residual_norm, **callback_kwargs)  # noqa
+        callback(domain, -1, x, residual_norm=residual_norm, **callback_kwargs)  # todo: not tested
 
     # return u and u_iter cropped to roi, residual arrays, and state object with information on run
-    return x.gather(), i + 1, residuals if full_residuals else residual_norm  # noqa
+    return x.gather(), i + 1, residuals if full_residuals else residual_norm
 
 
 def preconditioned_iteration(
@@ -154,7 +154,7 @@ def preconditioned_operator(domain: Domain, x: Array, *, out: Array):
     Where Γ⁻¹ = c B (L+1)⁻¹
 
     Note: the scale factor c that makes A accretive and V a contraction is
-       included in the preconditioner. The Richardson step size is _not_.
+        included in the preconditioner. The Richardson step size is _not_.
 
     Operator A is the original non-scaled operator, and we have (L+V) = c A
     Then:

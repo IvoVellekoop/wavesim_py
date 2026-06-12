@@ -5,7 +5,7 @@ from wavesim.engine.blockarray import split_equally
 from wavesim.engine.cupyarray import CupyBackend
 from wavesim.engine.numpyarray import NumpyBackend
 
-from .engine import BlockArray, NumpyArray, SparseArray, Array
+from .engine import BlockArray, SparseArray, Array
 from .utilities import add_absorbing_boundaries
 from .helmholtzdomain import Helmholtz
 from .maxwelldomain import Maxwell

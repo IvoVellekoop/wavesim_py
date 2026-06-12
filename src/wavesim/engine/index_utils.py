@@ -4,27 +4,18 @@ import numpy as np
 from numpy.typing import NDArray
 
 shape_like = Sequence[int] | NDArray[np.integer]
-indexing_type = slice | int | tuple[slice | int, ...]
-
-
-def roi_start(slices: tuple[slice, ...]) -> tuple[int, ...]:
-    """Get the start positions of the slices in a tuple of slices.
-
-    Args:
-        slices: a single integer or slice, a tuple of integer/slice objects
-        tuple of start positions for each axis
-    """
-    return tuple(s.start for s in slices)
+array_index = SupportsIndex | tuple[SupportsIndex, ...]
+array_slices = slice | SupportsIndex | tuple[slice | SupportsIndex, ...]
 
 
 def slices_to_pos(
-    slices: indexing_type, shape: shape_like
+    slices: array_slices, shape: shape_like
 ) -> tuple[NDArray[np.integer], NDArray[np.integer], NDArray[np.bool_]]:
     """Convert a tuple of slices to start and end position
 
-    This function processes integer indices, slices with positive, negative and None entries.
-    Note that integer indices are converted to size-1 slices,
-    which differs from the numpy behavior (which collapses the axis for integer indices)
+    This function processes integer indices, slices with positive, negative and None entries
+    and returns start and end positions for each dimensions,
+    and a boolean array indicating which dimensions were indexed with integers (which should be squeezed in the output field).
 
     Args:
         slices: a single integer or slice, a tuple of integer/slice objects.
@@ -41,54 +32,39 @@ def slices_to_pos(
     if ndim > len(shape):  # type: ignore
         raise ValueError(f"The number of slices should be less than or equal to the dimensionality of the array {ndim}")
 
-    slice_start = np.zeros(ndim, dtype=int)
-    slice_stop = np.ones(ndim, dtype=int)
-    is_integer = np.zeros(ndim, dtype=bool)
-    for d, s in enumerate(slices):
-        if shape[d] == 1:
-            # Special case for broadcasting that allows us to select a region in a broadcast array.
-            # Regardless of the slice, always return a 1-element slice (which can be broadcast to any size)
-            # unless the slice size is 0, which means we should return an empty slice.
-            zero_size_slice = isinstance(s, slice) and (s.start or 0) == s.stop  # handle s.start=None as s.start=0
-            slice_start[d] = 0
-            slice_stop[d] = 0 if zero_size_slice else 1
-            continue
-        if isinstance(s, slice):
-            if s.step is not None and s.step != 1:
-                raise NotImplementedError("Slices with step != 1 are not supported")
-            slice_start[d] = _process_index(s.start, shape=shape[d], default=0)
-            slice_stop[d] = _process_index(s.stop, shape=shape[d], default=shape[d])
-            is_integer[d] = False
-            if slice_stop[d] < slice_start[d]:
-                raise IndexError(f"Invalid slice {s} for shape {shape}")
-        else:  # int
-            slice_start[d] = _process_index(s, shape=shape[d], default=shape[d])
-            slice_stop[d] = slice_start[d] + 1
-            is_integer[d] = True
-        if slice_start[d] < 0 or slice_stop[d] > shape[d] + 1:
-            raise IndexError(f"Slice {s} out of bounds for shape {shape}")
+    is_integer = np.fromiter((not isinstance(s, slice) for s in slices), dtype=bool)
+    slice_start = np.fromiter((s if is_int else (s.start or 0) for is_int, s in zip(is_integer, slices)), dtype=int)  # type: ignore
+    slice_stop = np.fromiter(((s if is_int else (s.stop if s.stop is not None else ss)) for is_int, s, ss in zip(is_integer, slices, shape)), dtype=int)  # type: ignore
 
+    # treat out of bound slices:
+    # truncate slices that are out of bounds to the array shape
+    # convert negative indices to positions counted from the end of the array
+    # make zero slice if start > stop
+    npshape = np.array(shape, dtype=int)
+    slice_start = np.where(slice_start < 0, slice_start + npshape, slice_start)
+    slice_stop = np.minimum(slice_stop, npshape)
+    slice_stop = np.where(slice_stop < 0, slice_stop + npshape, slice_stop)
+    slice_stop += is_integer  # for integer indices, the stop position is start + 1
+    slice_start = np.minimum(slice_start, slice_stop)  # zero-sized arrays if start > stop
+    if slice_start.min() < 0 or slice_stop.min() < 0:
+        if any(slice_start[is_integer] < 0) or any(slice_stop[is_integer] < 0):
+            # integer index out ouf bounds: raise error
+            raise IndexError(f"Index out of bounds for shape {shape}")
+        else:
+            # slice out of bounds: make slice empty
+            slice_start = np.maximum(slice_start, 0)
+            slice_stop = np.maximum(slice_stop, 0)
+    if (np.maximum(slice_start, slice_stop) - npshape).max() > 0:
+        if any(slice_start[is_integer] >= npshape[is_integer]) or any(slice_stop[is_integer] > npshape[is_integer]):
+            raise IndexError(f"Index out of bounds for shape {shape}")
+        else:
+            slice_start = np.minimum(slice_start, npshape - 1)
+            slice_stop = np.minimum(slice_stop, npshape - 1)
+
+    # Special case for broadcasting that allows us to select a region in a broadcast array.
+    # If the input array has length 1 along this dimension, also return an 1-element slice
+    #  (which can be broadcast to any size), unless the slice size is 0, which means we should return an empty slice.
+    broadcast = np.logical_and(slice_stop - slice_start > 0, npshape == 1)
+    slice_start[broadcast] = 0
+    slice_stop[broadcast] = 1
     return slice_start, slice_stop, is_integer
-
-
-def _process_index(index: int | None, shape: int, default: int) -> int:
-    if index is None:
-        return default
-    ii = int(index)
-    if ii < 0:
-        ii += shape
-    return ii
-
-
-def pos_to_slices(start: shape_like | int, stop: shape_like) -> tuple[slice, ...]:
-    """Create a tuple of slices that selects a block of an array.
-
-    Args:
-        start: The start position of the block, use '0' as shorthand for ``(0,) * len(stop)``
-        stop: The end position of the block.
-    """
-    if isinstance(start, int):
-        start = (start,) * len(stop)
-    elif len(start) != len(stop):
-        raise ValueError(f"Start and stop must have the same length, got {len(start)} and {len(stop)}")
-    return tuple(slice(f, l) for f, l in zip(start, stop))

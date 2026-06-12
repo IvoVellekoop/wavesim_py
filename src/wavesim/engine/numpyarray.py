@@ -1,4 +1,4 @@
-from typing import Any, Sequence, Generator
+from typing import Any, Sequence, Generator, overload
 from numba import njit
 
 import numpy as np
@@ -6,7 +6,7 @@ from numpy.typing import NDArray
 import scipy
 
 from wavesim.engine import blockarray
-from wavesim.engine.array import Backend, scalar, Array
+from wavesim.engine.array import Backend, scalar, Array, array_index, array_slices
 from wavesim.engine.index_utils import shape_like
 
 
@@ -69,7 +69,13 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
-    def __getitem__(self, slices):  # don't type hint (already done in array.py)
+    @overload
+    def __getitem__(self, key: array_index) -> scalar: ...
+
+    @overload
+    def __getitem__(self, key: array_slices) -> "Array": ...
+
+    def __getitem__(self, key: array_slices) -> "Array | scalar":
         """Return a view of the array with the specified slices.
 
         Args:
@@ -78,7 +84,7 @@ class NumpyArray(Array):
         Raises:
             IndexError: if the slice is out of bounds
         """
-        data = self.d[slices]
+        data = self.d[key]
         if np.isscalar(data):
             return data  # type: ignore
         else:
@@ -100,7 +106,7 @@ class NumpyArray(Array):
     def inner_product(self, other: "NumpyArray") -> complex:
         return complex(np.vdot(self.d, other.d))  # type: ignore
 
-    def divide(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+    def divide(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):  # todo: not tested
         for out_, a_, b_ in blocked(out, self, b):
             np.divide(a_, b_, out=out_)
 
@@ -166,7 +172,7 @@ class NumpyArray(Array):
             d = np.moveaxis(d, -1, 0)  # take last axis and prepend to the beginning
         return NumpyArray(d)
 
-    def transpose(self, axes: int | Sequence[int]) -> Array:
+    def transpose(self, axes: Sequence[int]) -> Array:
         return NumpyArray(self.d.transpose(axes))
 
     def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:

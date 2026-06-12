@@ -9,7 +9,7 @@ from .domain import Domain
 
 
 class Maxwell(Domain):
-    """
+    r"""
     Time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials.
 
     This solves systems of the form :math:`\nabla \times \nabla \times E + k^2(r) E = -S`
@@ -51,21 +51,21 @@ class Maxwell(Domain):
         if center_radius_override is None:
             center, radius = permittivity.enclosing_circle(enforce_gain_free=True)
         else:
-            center, radius = center_radius_override
+            center, radius = center_radius_override  # todo: not tested
         self.scale = -0.95j / radius
         self.shift = self.scale * center + 1.0
 
         # Apply shift and scale. Note that the permittivity needs to be scaled with k0² to get the potential
         permittivity.scale(-self.scale, offset=self.shift, out=permittivity)  # 1-V_scat
         # add leading singleton dimension for broadcasting over vector components
-        self.B_scat = permittivity.roll_axis(0, ndim=permittivity.ndim+1)
+        self.B_scat = permittivity.roll_axis(0, ndim=permittivity.ndim + 1)
         self.scale = self.scale / self.k02  # we skipped multiplying the permittivity by k0²
 
         # Construct the propagator kernels, which are just the k-space coordinates (corrected for the finite domain?)
         kernels = []
         for d in range(self.ndim):
-            kernel = np.sqrt(1.0j * self.scale) * self.coordinates_f(d)
-            kernels.append(backend.allocate(kernel))  # todo: add .real
+            kernel = np.sqrt(1.0j * self.scale).real * self.coordinates_f(d)
+            kernels.append(backend.allocate(kernel))
         self.kernels = tuple(kernels)
 
         # select the proper kernels for this backend
@@ -105,7 +105,7 @@ class Maxwell(Domain):
         self._maxwell_kernel(out, out=out)
         out.ifft(axes=axes, out=out)
 
-    def inverse_propagator(self, x: Array, /, *, out: Array):
+    def inverse_propagator(self, x: Array, /, *, out: Array):  # todo: whole function not tested
         if not x.is_full:
             x.copy_to(out)
             x = out

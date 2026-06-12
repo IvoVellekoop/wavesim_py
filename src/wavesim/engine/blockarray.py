@@ -3,7 +3,7 @@ from typing import Any, Callable, Sequence, Iterable, Generator, SupportsIndex, 
 import numpy as np
 from numpy.typing import NDArray
 
-from wavesim.engine.array import scalar, Array
+from wavesim.engine.array import scalar, Array, array_index, array_slices
 from wavesim.engine.index_utils import slices_to_pos
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.sparsearray import SparseArray
@@ -17,7 +17,7 @@ class BlockArray(Array):
 
     @property
     def is_full(self):
-        return all(b.is_full for b in self.blocks.flat)  # type: ignore
+        return all(b.is_full for b in self.blocks.flat)  # type: ignore  # todo: not tested
 
     def __init__(self, x: Array | NDArray[np.generic], /, *, boundaries: Sequence[Sequence[int]] | None = None):
         """Construct a new BlockArray (a partitioned array).
@@ -74,14 +74,14 @@ class BlockArray(Array):
     def copy_from(self, source):
         """Copies data from another Array, numpy array or scalar into this BlockArray."""
         if isinstance(source, np.ndarray):
-            source = NumpyArray(source, copy=False)
+            source = NumpyArray(source, copy=False)  # todo: not tested (remove?)
 
         for block, value_ in blocked(self, source):
             block.copy_from(value_)
 
     def copy_to(self, out: Array):
         """Copies data from this BlockArray into another Array."""
-        for block, out_ in blocked(self, out):
+        for block, out_ in blocked(self, out):  # todo: not tested
             out_.copy_from(block)
 
     def inner_product(self, other: Array) -> complex:
@@ -125,17 +125,14 @@ class BlockArray(Array):
             a_.multiply(b_, out=out_)
 
     def divide(self, b: Array | scalar, /, *, out: Array):
-        for a_, b_, out_ in blocked(self, b, out):
+        for a_, b_, out_ in blocked(self, b, out):  # todo: not tested
             a_.divide(b_, out=out_)
 
     def matmul(self, matrix: Array, /, *, axis: int, out: Array):
-        if isinstance(matrix, BlockArray) or not matrix.is_full:
+        if isinstance(matrix, BlockArray) or not matrix.is_full:  # todo: not tested
             raise NotImplementedError("Matrix must be a full array")
         for x_, out_ in blocked(self, out):
             x_.matmul(matrix, axis=axis, out=out_)
-
-    def __iter__(self) -> Iterable[Array]:
-        return self.blocks.flat  # type: ignore
 
     def roll_axis(self, count: int = -1, ndim: int | None = None) -> Array:
         # transpose block structure
@@ -152,31 +149,32 @@ class BlockArray(Array):
 
         return BlockArray(blocks)
 
-    def transpose(self, axes: int | Sequence[int]) -> Array:
+    def transpose(self, axes: Sequence[int]) -> Array:
         new_blocks = block_map(self.blocks, lambda x: x.transpose(axes)).transpose(axes)
         return BlockArray(new_blocks)
 
     @overload
-    def __getitem__(self, key: SupportsIndex | tuple[SupportsIndex, ...]) -> scalar: ...
+    def __getitem__(self, key: array_index) -> scalar: ...
 
     @overload
-    def __getitem__(
-        self,
-        key: slice | SupportsIndex | tuple[slice | SupportsIndex, ...],
-    ) -> "Array": ...
+    def __getitem__(self, key: array_slices) -> "Array": ...
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: array_slices) -> "Array | scalar":
         """Get a slice of the array.
 
         The slice indices are numpy-style. Ellipsis is not supported
         """
+        # todo: not tested edge cases:
+        # - slice extends beyond array bounds
+        # - slice with negative indices
+        # - slice exactly at the boundary between blocks
+        # - slice exactly at boundary +1 or -1
+        # - slice edge exactly shape
         blocks = self.blocks.copy()
         start, stop, is_integer = slices_to_pos(key, shape=self.shape)
-        shape = tuple(int(s_stop - s_start) for s_start, s_stop, s_int in zip(start, stop, is_integer) if not s_int)
-        # if the number of slices is less than the number of dimensions, we need to add the remaining dimensions
-        shape = shape + self.shape[len(shape) :]
-        if shape and np.prod(shape) == 0:
-            # empty slice
+        shape = (stop - start)[~is_integer] ???
+        if np.prod(shape) == 0 and len(shape) > 0:
+            # returning an empty slice
             return SparseArray([], at=[], shape=shape, dtype=self.dtype)
 
         removed_axes_count = 0
@@ -190,19 +188,20 @@ class BlockArray(Array):
 
             # find which blocks (and boundaries) to keep
             # remove blocks and boundaries that are completely outside the bounds
+            # at least one block will be kept since we verified that the slice is not empty
             keep = np.logical_and(s_start < b[1:], s_stop > b[:-1])
-            if sum(keep) == 0:
-                keep[0] = True  # keep at least one block to avoid empty block array (which is not supported)
-                s_start = 0
-                s_stop = 0
             blocks = blocks[keep]
             b = (b[:-1][keep][0], *b[1:][keep])
 
             # clip blocks that are partially inside the bounds
             if s_is_integer:
+                part = int(s_start - b[0])
+                if blocks.ndim == 1:
+                    # returning a scalar
+                    return blocks[0][part]
+
                 # remove the block dimension since we are slicing an integer index
                 blocks = blocks[0]
-                part = int(s_start - b[0])
                 for i in np.ndindex(blocks.shape):
                     blocks[*i] = blocks[*i].slice_along_axis(d - removed_axes_count, part)
                 removed_axes_count += 1
@@ -223,18 +222,17 @@ class BlockArray(Array):
             # proceed to the next dimension
             blocks = np.moveaxis(blocks, 0, -1)
 
-        # todo: construct BlockArray directly using known boundaries and shape
-        if not shape:
-            # selecting a single element, return a scalar
-            value: scalar = blocks  # type: ignore
-            return value
+        # there is only one block left, we can return it directly without creating a new BlockArray
+        # or we are selecting a single element, we can return it as scalar
         if blocks.size == 1:
-            value: scalar = blocks.item()
+            value: Array = blocks.item()
             return value
 
         # if the number of slices is less than ndim, we still need to rotate the remaining axes
         for d in range(d + 1, self.ndim):
             blocks = np.moveaxis(blocks, 0, -1)
+
+        # todo: performance enhancement:construct BlockArray directly using known boundaries and shape
         return BlockArray(blocks)
 
     @staticmethod
@@ -274,22 +272,6 @@ class BlockArray(Array):
             boundaries.append(tuple(int(b) for b in np.cumsum(shape_along_dim)))
 
         return tuple(b[:-1] for b in boundaries), tuple(b[-1] for b in boundaries), dtype
-
-    @staticmethod
-    def new(blocks: NDArray[np.generic]) -> Array:
-        """Create a new BlockArray from an array of blocks.
-
-        The data is not copied.
-        If there is only one block, the block is returned directly.
-
-        Args:
-            blocks: The blocks to use for the new BlockArray.
-        """
-        if blocks.size == 1:
-            return blocks.item()
-        elif blocks.size == 0:
-            raise ValueError("Cannot create a BlockArray with no blocks")
-        return BlockArray(blocks)
 
 
 T = TypeVarTuple("T")
@@ -374,18 +356,23 @@ def _as_ndarray(x):
         return x
 
 
-def block_iter(*args) -> Generator[tuple[Array, ...], None, None]:
-    """Iterates over all blocks of the input BlockArrays, returning the corresponding blocks for each input array.
-    Instead of BlockArrays, also accepts Arrays, which are treated as BlockArrays with one block,
-    and numpy object arrays holding Arrays.
+def block_iter(*args: Array | NDArray[np.object_]) -> Generator[tuple[Array, ...], None, None]:
+    """Iterates over all blocks of the input BlockArrays
+
+    This generator is used to iterate over all blocks in one or more BlockArrays.
+    All inputs should have the same number of blocks along each dimension.
+    The function then returns the corresponding blocks for each input array (like `zip` for BlockArrays).
+
+    Args:
+        *args: One or more BlockArrays, or n-dimensional numpy object arrays holding Arrays.
+            Alternatively, also accepts Arrays, which are treated as BlockArrays with one block.
+    Returns:
+        A generator that yields tuples of blocks, one from each input array, for all blocks in the BlockArrays.
+        Note that if there is only a single input array, the generator will yield tuples of length 1.
     """
-    # arguments are BlockArray, Array or NDArray[Array]
-    args = [_as_ndarray(x) for x in args]
-    for idx in np.ndindex(args[0].shape):
-        if len(args) == 1:
-            yield args[0][idx]  # type: ignore # todo adapt signature or remove this special case
-        else:
-            yield tuple(a[idx] for a in args)  # type: ignore
+    arrays = [_as_ndarray(x) for x in args]
+    for idx in np.ndindex(arrays[0].shape):
+        yield tuple(a[idx] for a in arrays)  # type: ignore # type checker does not know that numpy array holds Arrays here
 
 
 def block_enumerate(*args) -> Generator[tuple[Any, ...], None, None]:

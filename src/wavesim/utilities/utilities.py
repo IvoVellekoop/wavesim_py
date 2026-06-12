@@ -185,7 +185,7 @@ def full_matrix(operator):
     """Converts operator to a 2D square matrix of size np.prod(d) x np.prod(d)
 
     :param operator: Operator to convert to a matrix. This function must be able to accept a 0 scalar, and
-                     return a vector of the size and data type of the domain.
+        return a vector of the size and data type of the domain.
     """
     # apply the operator to 0 so that we can get size and data type
     test = operator(0.0)

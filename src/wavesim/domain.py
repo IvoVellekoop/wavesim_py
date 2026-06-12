@@ -29,10 +29,11 @@ class Domain(metaclass=ABCMeta):
 
         # copy some properties from the medium for easy access
         self.backend = medium.backend
-        self.shape = medium.shape
-        self.ndim = len(self.shape)
+        self.roi_shape = medium.roi_shape
+        self.full_shape = medium.full_shape
+        self.ndim = len(self.roi_shape)
         self.pixel_size = medium.pixel_size
-        self.periodic = medium.boundaries.periodic
+        self.periodic = medium.periodic
         self.scale = 0.0  # to be set in the constructor (copied from medium)
         self.shift = 0.0j
 
@@ -69,6 +70,6 @@ class Domain(metaclass=ABCMeta):
         # todo: make part of Array (include pixel size property)
         return self._medium.coordinates_f(dim)
 
-    def coordinates(self, dim, coordinate_type: str = "linear"):
+    def coordinates(self, dim, coordinate_type: str = "linear", crop: bool = True):
         """Returns the real-space coordinates along the specified dimension, starting at 0"""
-        return self._medium.coordinates(dim, coordinate_type=coordinate_type)
+        return self._medium.coordinates(dim, coordinate_type=coordinate_type, crop=crop)

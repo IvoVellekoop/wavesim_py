@@ -27,12 +27,12 @@ class BoundarySpecs:
         widths: The widths of the boundaries along each dimension.
         periodic: A sequence of booleans indicating whether the boundaries along each dimension are periodic.
             If None, all boundaries with zero widths are assumed to be periodic.
+        flexible_widths: If True, the widths of non-periodic boundaries can be automatically increased to enable an efficient fft.
         padding_function: The function to use for padding non-periodic boundaries. For built-in functions, see `pad_zero_pad` and `pad_linear_absorption`.
             A different function can be specified for each dimension by providing a sequence of functions.
-        flexible_widths: If True, the widths of non-periodic boundaries can be automatically increased to enable an efficient fft.
-        ndim: Number of dimensions. Only needed if widths, periodic, and padding_function are scalars.
-        **kwargs: Additional arguments to pass to the padding function.
-            This can be used to specify parameters for the padding function, such as the strength of the absorption in `pad_linear_absorption`.
+        strength: The strength of the absorption, specified in the same units as the permittivity.
+            Note: this strongly affects the convergence speed of the simulation!
+        This is passed as an additional argument to the padding function, and it is the responsibility of the padding function to use it appropriately.
     """
 
     def __init__(
@@ -42,7 +42,7 @@ class BoundarySpecs:
         periodic: Sequence[bool] | bool | NDArray[np.bool_] | None = None,
         padding_function: Callable | Sequence[Callable],
         flexible_widths: bool = True,
-        **kwargs,
+        strength: float = 1.0,
     ):
         w = np.atleast_1d(widths)
         p = np.atleast_1d(periodic) if periodic is not None else None
@@ -53,15 +53,14 @@ class BoundarySpecs:
         self.widths = np.zeros((ndim, 2), dtype=np.int64)
         self.widths[:, :] = w
 
-        self.periodic = np.zeros(ndim, dtype=np.bool_)
-        self.periodic[:] = p if p is not None else np.all(self.widths == 0, axis=-1)
-        self.widths[self.periodic] = 0  # ensure periodic boundaries have zero width
+        self.periodic = tuple(p if p is not None else np.all(self.widths == 0, axis=-1))
+        self.widths[self.periodic,] = 0  # ensure periodic boundaries have zero width
 
         self.padding_function = np.empty(ndim, dtype=np.object_)
         self.padding_function[:] = fn if fn.ndim > 0 else fn.item()
 
-        self.flexible_widths = flexible_widths
-        self.padding_arguments = kwargs
+        self.flexible_widths = bool(flexible_widths)
+        self.strength = float(strength)
         self.ndim = ndim
 
     def compute_padded_widths(self, shape: Sequence[int]) -> tuple[tuple[int, ...], tuple[slice, ...]]:
@@ -69,16 +68,12 @@ class BoundarySpecs:
 
         If `flexible_widths` is True, the widths of non-periodic boundaries are increased to a product of small prime factors to enable efficient FFTs.
         """
-        if len(shape) != self.ndim and self.ndim != 1:
-            raise ValueError(
-                f"Shape has {len(shape)} dimensions, but BoundarySpecs have {self.widths.shape[0]} dimensions"
-            )
-
         padded_widths = np.asarray(shape, dtype=np.int64) + self.widths.sum(axis=-1)
         if self.flexible_widths:  # todo: not tested
             original_padded_widths = padded_widths.copy()
             for d in range(len(padded_widths)):
-                if not self.periodic[d % self.ndim]:
+                is_periodic = self.periodic[d] if len(self.periodic) > 1 else not self.periodic[0]  # type: ignore
+                if not is_periodic:
                     padded_widths[d] = next_fast_len(padded_widths[d])
             extra_padding = padded_widths - original_padded_widths
         else:
@@ -145,18 +140,18 @@ def pad(
             fn = boundary_specs.padding_function[d % boundary_specs.ndim]
             left = out[: roi_slice.start + margin]
             right = out[roi_slice.stop - margin :]
-            fn(left, right, margin, backend=backend, **boundary_specs.padding_arguments)
+            fn(left, right, margin, backend=backend, strength=boundary_specs.strength)
         out = out.roll_axis()
 
     return out, roi_slices
 
 
-def pad_zero(left: Array, right: Array, margin: int, backend: Backend | None):
+def pad_zero(left: Array, right: Array, margin: int, backend: Backend | None, strength: float):
     """Pad with zeros. The output arrays are already allocated and passed as arguments."""
     pass  # no need to do anything, since the output arrays are already initialized to zero
 
 
-def pad_repeat(left: Array, right: Array, margin: int, backend: Backend | None):  # todo: not tested
+def pad_repeat(left: Array, right: Array, margin: int, backend: Backend | None, strength: float):  # todo: not tested
     """Pad by repeating the edge values. The output arrays are already allocated and passed as arguments."""
     if margin < 1:
         raise ValueError("Margin must be at least 1 for pad_repeat")
@@ -164,7 +159,7 @@ def pad_repeat(left: Array, right: Array, margin: int, backend: Backend | None):
     right[margin:] = right[margin - 1]
 
 
-def pad_interpolate(left: Array, right: Array, margin: int, backend: Backend | None):
+def pad_interpolate(left: Array, right: Array, margin: int, backend: Backend | None, strength: float):
     """Pad by linear interpolation between the edge values."""
     if margin < 1:
         raise ValueError("Margin must be at least 1 for pad_interpolate")
@@ -186,14 +181,7 @@ def pad_interpolate(left: Array, right: Array, margin: int, backend: Backend | N
     right_value.lerp(left_value, taper[right_width:], out=left[:-margin])
 
 
-def pad_linear_absorption(
-    left: Array,
-    right: Array,
-    margin: int,
-    backend: Backend | None,
-    strength: float,
-    interpolate_permittivity: bool = True,
-):
+def pad_linear_absorption(left: Array, right: Array, margin: int, backend: Backend | None, strength: float):
     """Pad with a linear absorption profile, which can help to reduce reflections from the boundaries.
 
     The absorption strength is determined by the `strength` parameter, which is passed as an additional argument to the padding function.
@@ -204,11 +192,8 @@ def pad_linear_absorption(
     if backend is None:
         raise ValueError("Backend must be specified for pad_interpolate")
 
-    if interpolate_permittivity:
-        # first interpolate the values at the edge of the original array to the outer edge of the padding, so that the absorption profile is applied to a smooth transition of values, rather than a sudden jump at the edge of the original array.
-        pad_interpolate(left, right, margin, backend)
-    else:
-        pad_repeat(left, right, margin, backend)
+    # first interpolate the values at the edge of the original array to the outer edge of the padding, so that the absorption profile is applied to a smooth transition of values, rather than a sudden jump at the edge of the original array.
+    pad_interpolate(left, right, margin, backend, strength)
 
     # linearly taper the values at the edge towards 1j * strength.
     # todo: check if the modified linear profile (with 0.21, 0.66) indeed gives better results

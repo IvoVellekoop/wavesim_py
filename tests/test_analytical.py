@@ -5,6 +5,7 @@ from matplotlib import pyplot as plt
 
 from wavesim.engine import Array, SparseArray, Backend
 from wavesim.engine.cupyarray import CupyBackend
+from wavesim.engine.medium import Medium
 from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import add_absorbing_boundaries, all_close, analytical_solution, relative_error
@@ -36,22 +37,25 @@ def test_no_propagation(backend):
     xg = x.gather()
     permittivity = random_permittivity(shape, backend)
     k2 = (2 * np.pi / wavelength) ** 2 * permittivity.gather()  # -(2 π n / λ)²
-    domain = Helmholtz(
+    medium = Medium(
         permittivity=permittivity,
         pixel_size=0.25,
-        wavelength=wavelength,
         periodic=True,
-        boundary_width=0,
+        boundary_widths=0,
         backend=backend,
     )
+    domain = Helmholtz(
+        permittivity=medium,
+        wavelength=wavelength,
+    )
     # manually disable the propagator
-    L1 = domain.domains[0, 0, 0].shift
+    L1 = domain.shift
 
-    def propagator_replacement(data: Array, *, out: Array):
+    def propagator_replacement(data: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x, with L only containing shift."""
         data.scale(1.0 / L1, out=out)
 
-    def inverse_propagator_replacement(data: Array, *, out: Array):
+    def inverse_propagator_replacement(data: Array, /, *, out: Array):
         """Applies the operator (L+1) x, with L only containing shift"""
         data.scale(L1, out=out)
 
@@ -61,7 +65,7 @@ def test_no_propagation(backend):
     # When running the algorithm, we are now solving the system (2 π n / λ)² x = y
 
     # first check if all operators are correct
-    B = domain.domains[0, 0, 0].shift - k2 * domain.scale
+    B = domain.shift - k2 * domain.scale
     alpha = 0.75
     assert all_close(domain_operator(domain, "inverse_propagator")(x), xg * L1)
     assert all_close(domain_operator(domain, "propagator")(x), xg / L1)
@@ -124,19 +128,17 @@ def test_residual(backend, shape: tuple[int, ...], boundary_width: int):
     """
     # construct a random permittivity n²
     permittivity = random_permittivity(shape, backend)
-
-    # return permittivity (n²) with boundaries, and edge_widths in format (ax0, ax1, ax2)
-    permittivity, roi = add_absorbing_boundaries(permittivity, boundary_width, strength=1.0, backend=backend)
-
-    # construct a simulation
-    domain = Helmholtz(
+    medium = Medium(
         permittivity=permittivity,
         pixel_size=0.25,
-        wavelength=1.0,
-        periodic=(True, True, True),
-        boundary_width=boundary_width,
+        periodic=True,
+        boundary_widths=boundary_width,
+        boundary_strength=1.0,
         backend=backend,
     )
+
+    # construct a simulation
+    domain = Helmholtz(permittivity=medium, wavelength=1.0)
 
     # construct a source term
     source = SparseArray.point(at=np.array(shape) // 2, shape=shape, backend=backend)
@@ -197,5 +199,5 @@ def test_1d_analytical(n_domains: tuple[int, int, int], use_gpu):
     c = pixel_size * np.arange(n_size[0])
     c = c - c[source_position[0]]
     u_ref = analytical_solution(c, wavelength)
+    assert all_close(u, u_ref, plot=True, rtol=4e-2)  # todo: error is too high
     assert relative_error(u, u_ref) < 1.0e-3
-    assert all_close(u, u_ref, rtol=4e-2)  # todo: error is too high

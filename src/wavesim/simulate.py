@@ -60,32 +60,34 @@ def simulate(
         residual_norm: float, norm of the residual at convergence
     """
 
-    # Validate input
+    # Validate and convert input
     if not isinstance(permittivity, np.ndarray) and not isinstance(permittivity, Array):
         raise TypeError("permittivity must be a numpy array or WaveSim Array")
     if pixel_size >= wavelength / 2:
         raise ValueError("Pixel size must be < wavelength/2")
+    boundary_width_integer = (np.asarray(boundary_width) / pixel_size).astype(int)
 
+    # construct backend
     backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
-    boundary_width_integer = (np.asarray(boundary_width) / pixel_size).astype(int)  # Boundary width in pixels
-    boundaries = BoundarySpecs(
-        boundary_width_integer, padding_function=pad_linear_absorption, periodic=periodic, strength=1.0
+
+    # construct the medium with absorbing boundaries
+    medium = Medium(
+        permittivity, boundary_widths=boundary_width_integer, periodic=periodic, pixel_size=pixel_size, backend=backend
     )
-    medium = Medium(permittivity, boundaries=boundaries, pixel_size=pixel_size, backend=backend)
+
     roi = medium.roi_slices  # region of interest (with absorbing boundaries)
 
     # Create a SparseArray for the sources
     top_left = [s.start for s in roi]
-    shape = medium.shape
+    shape = medium.full_shape
 
     # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
-    if any(
-        len(s[1]) == 4 for s in sources
-    ):  # sources[i][0] is the source data and sources[i][1] is the source position
+    if any(len(s[1]) == 4 for s in sources):
         vectorial = True  # Solve time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials
         # Add polarization dimension to the following variables
         top_left = [0] + top_left
         shape = (3,) + shape
+        roi = (slice(None),) + roi
     else:
         vectorial = False  # Solve the Helmholtz equation
     data = [backend.allocate(s[0]) for s in sources]
@@ -99,15 +101,8 @@ def simulate(
 
     if vectorial:
         domain = Maxwell(permittivity=medium, wavelength=wavelength)
-        roi = (slice(None),) + medium.roi_slices  # add leading singleton dimension for polarization
     else:
-        domain = Helmholtz(
-            permittivity=permittivity_array,
-            pixel_size=pixel_size,
-            wavelength=wavelength,
-            periodic=periodic,
-            backend=backend,
-        )
+        domain = Helmholtz(permittivity=medium, wavelength=wavelength)
 
     u, iterations, residual_norm = preconditioned_richardson(
         domain,

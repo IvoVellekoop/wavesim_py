@@ -9,8 +9,8 @@ from wavesim.engine import (
 )
 from wavesim.engine.array import Backend
 from wavesim.engine.blockarray import split_equally
-from wavesim.engine.cupyarray import CupyBackend
-from wavesim.engine.numpyarray import NumpyBackend
+from wavesim.engine.functions import BoundarySpecs, pad_interpolate
+from wavesim.engine.medium import Medium
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import all_close, laplace_kernel_1d
 from . import random_vector, random_permittivity, backends
@@ -23,17 +23,8 @@ def construct_domain(permittivity, n_domains, periodic, backend, boundary_width=
 
     The permittivity data is copied so that the original data can still be used for testing.
     """
-    permittivity = backend.allocate(permittivity, copy=True)
-    if n_domains is not None:
-        permittivity = BlockArray(permittivity, boundaries=split_equally(permittivity.shape, n_domains))
-    return Helmholtz(
-        permittivity=permittivity,
-        periodic=periodic,
-        boundary_width=boundary_width,
-        pixel_size=0.25,
-        wavelength=1.0,
-        backend=backend,
-    )
+    medium = Medium(permittivity, boundary_widths=boundary_width, periodic=periodic, backend=backend, pixel_size=0.25)
+    return Helmholtz(permittivity=medium, boundary_width=boundary_width, wavelength=1.0)
 
 
 @pytest.mark.parametrize("backend", backends)
@@ -50,8 +41,8 @@ def test_basics(backend: Backend, shape: tuple[int, int, int], n_domains: tuple[
     # construct the (multi-) domain operator
     permittivity = random_permittivity(shape, backend)
     domain = construct_domain(permittivity, n_domains, periodic=(False, True, True), backend=backend)
-    assert domain.shape == shape
-    assert domain.pixel_size == 0.25
+    assert domain.roi_shape == shape
+    assert domain.pixel_size == (0.25, 0.25, 0.25)
     assert domain.wavelength == 1.0
     assert domain.periodic == (False, True, True)
 
@@ -66,10 +57,10 @@ def test_basics(backend: Backend, shape: tuple[int, int, int], n_domains: tuple[
         assert coordinates_f[0, 0, 0] == 0
 
         if shape[dim] > 1:
-            assert all_close(coordinates.flatten()[1] - coordinates.flatten()[0], domain.pixel_size)
+            assert all_close(coordinates.flatten()[1] - coordinates.flatten()[0], domain.pixel_size[dim])
             assert all_close(
                 coordinates_f.flatten()[1] - coordinates_f.flatten()[0],
-                2.0 * np.pi / (shape[dim] * domain.pixel_size),
+                2.0 * np.pi / (shape[dim] * domain.pixel_size[dim]),
             )
 
     # perform some very basic checks
@@ -144,11 +135,9 @@ def test_propagator(backend, n_size, n_domains):
             domain.inverse_propagator(x, out=x)
             result = x
             laplace_kernel = (
-                -(k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size**2
+                -(k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size[0] ** 2
             )  # -∇² [negative of laplace kernel]
-            correct_result = (
-                domain.scale * laplace_kernel + domain.domains[0, 0, 0].shift
-            ) * plane_wave  # L+1 =  scale·(-∇²) + 1.
+            correct_result = (domain.scale * laplace_kernel + domain.shift) * plane_wave  # L+1 =  scale·(-∇²) + 1.
             # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
             # the Fourier-space kernel
             assert all_close(result, correct_result, rtol=0.01)
@@ -170,14 +159,11 @@ def test_basic_wrapping(backend: Backend):
     permittivity = BlockArray(
         backend.allocate(1.0, shape=shape, is_complex=True), boundaries=split_equally(shape, n_domains)
     )
-
+    medium = Medium(permittivity, boundary_widths=0, periodic=(False, True, True), backend=backend, pixel_size=0.25)
     domain = Helmholtz(
-        permittivity=permittivity,
-        pixel_size=0.25,
+        permittivity=medium,
         wavelength=1.0,
         boundary_width=n_boundary,
-        periodic=(False, True, True),
-        backend=backend,
     )
 
     # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly

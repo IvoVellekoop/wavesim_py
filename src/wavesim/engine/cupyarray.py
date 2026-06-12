@@ -229,8 +229,8 @@ _cupy_mix = cp.ElementwiseKernel(
 )
 
 _cupy_lerp = cp.ElementwiseKernel(
-    "T a, T b, T weight",
-    "T out",
+    "A a, B b, C weight",
+    "D out",
     "out = a + weight * (b - a)",
     "lerp",
     no_return=True,

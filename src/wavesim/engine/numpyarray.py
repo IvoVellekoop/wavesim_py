@@ -100,6 +100,8 @@ class NumpyArray(Array):
             self.d.fill(source)
         elif isinstance(source, np.ndarray):
             np.copyto(self.d, source)
+        elif isinstance(source, Array):
+            source.copy_to(self)
         else:
             raise ValueError(f"Cannot copy from source of type {type(source)}")
 

@@ -18,6 +18,7 @@ from wavesim.engine import (
     Backend,
 )
 from wavesim.engine.cupyarray import CupyBackend
+from wavesim.engine.medium import Medium
 from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.utilities import laplace_kernel_1d
 from wavesim.wrapcorrecteddomain import DomainController
@@ -31,66 +32,106 @@ class Helmholtz(Domain):
     def __init__(
         self,
         *,
-        permittivity: Array,
-        pixel_size: float,
-        periodic: tuple[bool, ...] | bool = False,
+        permittivity: Medium,
         wavelength: float,
         boundary_width: int = 8,  # todo: rename (this is the width of the domain transfer region)
-        backend: Backend,
     ):
         super().__init__(
-            domain_shape=permittivity.shape,
-            vector_shape=permittivity.shape,
-            pixel_size=pixel_size,
-            wavelength=wavelength,
-            backend=backend,
-            periodic=periodic,
+            medium=permittivity,
+            vector_shape=permittivity.full_shape,
         )
-        if not permittivity.is_complex:
-            raise ValueError("Permittivity must be a complex array including absorption at some of the points")
+
+        self.wavelength = wavelength
+        self.k02 = (2.0 * np.pi / self.wavelength) ** 2
+        self.scale, self.shift = self._medium._scale(base_scale=-0.95j, pre_multiplier=self.k02)
+
+        # Construct the propagator kernels, which are just the scaled k-space coordinates
+        # todo: cleaner to compute _laplace kernel using the coordinates_f?
+        k_scale = (1.0j * self.scale).real
+        self.kernels = tuple(
+            self.backend.allocate(
+                k_scale * _laplace_kernel(self.full_shape[d], self.periodic[d], self.pixel_size[d])
+            ).roll_axis(d + 1, ndim=self.ndim)
+            for d in range(self.ndim)
+        )
+
+        # select the proper kernels for this backend
+        if isinstance(self.backend, NumpyBackend):
+            kk: tuple[NumpyArray, ...] = self.kernels  # type: ignore
+            self._helmholtz_kernel = lambda x, out: _numba_helmholtz_kernel(
+                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
+            )
+            self._inverse_helmholtz_kernel = lambda x, out: _numba_inverse_helmholtz_kernel(
+                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
+            )
+        elif isinstance(self.backend, CupyBackend):
+            kk: tuple[CupyArray, ...] = self.kernels  # type: ignore
+            self._helmholtz_kernel = lambda x, out: _cupy_helmholtz_kernel(
+                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
+            )
+            self._inverse_helmholtz_kernel = lambda x, out: _cupy_inverse_helmholtz_kernel(
+                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
+            )
+        else:
+            raise ValueError(f"Unsupported backend {type(self.backend)}")
 
         # todo: more efficient to scale permittivity once, now it is scaled with k02 first and then with self.scale
-        permittivity.scale(self.k02, out=permittivity)
-        shifts, v_scat_norm = _center(permittivity)
-        self.domains = np.zeros(block_shape(permittivity), dtype=object)
-        self.block_boundaries = permittivity.boundaries if isinstance(permittivity, BlockArray) else ((),) * self.ndim
+        # permittivity.scale(self.k02, out=permittivity)
+        # shifts, v_scat_norm = _center(permittivity)
+        # self.domains = np.zeros(block_shape(permittivity), dtype=object)
+        # self.block_boundaries = permittivity.boundaries if isinstance(permittivity, BlockArray) else ((),) * self.ndim
 
-        # compute how many wrapping/transfer corrections we have
-        single_block = np.asarray(self.domains.shape) == 1  # dimensions along which there is only one subdomain
-        no_correction = [bool(s == 1 and p) for p, s in zip(self.periodic, self.domains.shape)]
-        boundary_widths = np.full((self.ndim, 2), boundary_width)
-        boundary_widths[no_correction, :] = 0
+        # # compute how many wrapping/transfer corrections we have
+        # single_block = np.asarray(self.domains.shape) == 1  # dimensions along which there is only one subdomain
+        # no_correction = [bool(s == 1 and p) for p, s in zip(self.periodic, self.domains.shape)]
+        # boundary_widths = np.full((self.ndim, 2), boundary_width)
+        # boundary_widths[no_correction, :] = 0
 
-        for idx, block in block_enumerate(permittivity):
-            self.domains[idx] = _HelmholtzDomainV(
-                block,
-                pixel_size,
-                shifts[idx],  # type: ignore # this is a complex number but the type checker thinks it is an array
-                v_scat_norm,
-                self.periodic,
-                single_block,
-                boundary_widths,
-                self.backend,
-            )
+        # for idx, block in block_enumerate(permittivity):
+        #     self.domains[idx] = _HelmholtzDomainV(
+        #         block,
+        #         pixel_size,
+        #         shifts[idx],  # type: ignore # this is a complex number but the type checker thinks it is an array
+        #         v_scat_norm,
+        #         self.periodic,
+        #         single_block,
+        #         boundary_widths,
+        #         self.backend,
+        #     )
 
-        self.domain_controller = DomainController(
-            self.domains, self.periodic, boundary_widths, self.block_boundaries, self.backend
-        )
-        self.scale = next(self.domains.flat).scale  # take scale factor of first domain (should be same for all domains)
+        # self.domain_controller = DomainController(
+        #     self.domains, self.periodic, boundary_widths, self.block_boundaries, self.backend
+        # )
+        # self.scale = next(self.domains.flat).scale  # take scale factor of first domain (should be same for all domains)
 
     def medium(self, x: Array, /, *, out: Array):
-        self.domain_controller.medium(x, out=out)
+        self._medium.apply(x, out=out)
 
     def propagator(self, x: Array, /, *, out: Array):
-        self.domain_controller.propagator(x, out=out)
+        """Applies the operator (L+1)^-1 x."""
+        if not x.is_full:
+            x.copy_to(out)
+            x = out
+
+        axes = tuple(range(x.ndim))
+        x.fft(axes=axes, out=out)
+        self._helmholtz_kernel(out, out=out)
+        out.ifft(axes=axes, out=out)
 
     def inverse_propagator(self, x: Array, /, *, out: Array):
-        self.domain_controller.inverse_propagator(x, out=out)
+        """Applies the operator (L+1) x .
 
-    def allocate(self, data, **kwargs):
-        # todo: make flexible to allow different backends for different blocks
-        array = super().allocate(data, **kwargs)
-        return BlockArray(array, boundaries=self.block_boundaries)
+        This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,
+        and can be used to evaluate the residue of the solution.
+        """
+        if not x.is_full:
+            x.copy_to(out)  # todo: not tested
+            x = out
+
+        axes = tuple(range(x.ndim))
+        x.fft(axes=axes, out=out)
+        self._inverse_helmholtz_kernel(out, out=out)
+        out.ifft(axes=axes, out=out)
 
 
 class _HelmholtzDomainV:
@@ -136,23 +177,6 @@ class _HelmholtzDomainV:
         correction_count = sum(~single_block) + sum(np.logical_or(~single_block, ~np.asarray(periodic)))
         v_wrap = _make_wrap_matrix(pixel_size, np.max(boundary_widths))
         v_wrap_norm = 0.0 if v_wrap.size == 0 else np.linalg.norm(v_wrap, ord=2) * correction_count
-        self.scale = -0.95j / (v_scat_norm + v_wrap_norm)  # scale factor to reduce ||V|| to 0.95
-
-        # scale and shift V, and compute B_scat
-        # this is the optimal shift needed to reduce ||V||  (also known as k0²)
-        # shift -> scale * shift + 1
-        self.shift = complex(shift * self.scale + 1.0)
-        permittivity.scale(-self.scale, offset=self.shift, out=permittivity)
-        self.B_scat = permittivity
-
-        # construct the Laplace kernel  (-kx², or finite domain representation) for each axis
-        # Scale the kernel components. The sum of these components equals -scale·(kx²+ky²+kz²) / 1j
-        # (note: we need to multiply back the factor 1j in the kernel)
-        sr = (self.scale / 1j).real
-        self.kernels = tuple(
-            backend.allocate(sr * _laplace_kernel(shape[d], periodic[d], pixel_size)).roll_axis(d + 1, ndim=ndim)
-            for d in range(ndim)
-        )
 
         # scale V_wrap and pre-compute the transpose
         self.v_wrap = np.empty((ndim, 2), dtype=object)
@@ -165,26 +189,6 @@ class _HelmholtzDomainV:
         self.transfer_out = np.empty((ndim, 2), dtype=object)
         self.wrapping_in = np.empty((ndim, 2), dtype=object)
         self.boundary_widths = boundary_widths
-
-        # select the proper kernels for this backend
-        if isinstance(backend, NumpyBackend):
-            kk: tuple[NumpyArray, ...] = self.kernels  # type: ignore
-            self._helmholtz_kernel = lambda x, out: _numba_helmholtz_kernel(
-                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
-            )
-            self._inverse_helmholtz_kernel = lambda x, out: _numba_inverse_helmholtz_kernel(
-                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
-            )
-        elif isinstance(backend, CupyBackend):
-            kk: tuple[CupyArray, ...] = self.kernels  # type: ignore
-            self._helmholtz_kernel = lambda x, out: _cupy_helmholtz_kernel(
-                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
-            )
-            self._inverse_helmholtz_kernel = lambda x, out: _cupy_inverse_helmholtz_kernel(
-                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
-            )
-        else:
-            raise ValueError(f"Unsupported backend {type(backend)}")
 
     def medium(self, x: Array, /, *, out: Array):
         """Applies the operator 1-V_scat.

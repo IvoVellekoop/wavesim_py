@@ -61,7 +61,7 @@ def test_operators(backend, params):
     """
     np.random.seed(1234)
     domain = construct_domain(**params, backend=backend)
-    x_orig = random_vector(domain.shape, backend)
+    x_orig = random_vector(domain.roi_shape, backend)
     x = backend.allocate(x_orig)
     B = domain_operator(domain, "medium")
     L1 = domain_operator(domain, "inverse_propagator")
@@ -79,7 +79,7 @@ def test_operators(backend, params):
     assert all_close(ΓAx, Γ(Ax))
 
     α = 0.1
-    b = random_vector(domain.shape, backend)
+    b = random_vector(domain.roi_shape, backend)
     Γb = Γ(b)
     M = domain_operator(domain, "richardson", source=b, alpha=α)
     assert all_close(M(0), -α * Γb.gather())

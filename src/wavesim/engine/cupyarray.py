@@ -132,7 +132,7 @@ class CupyArray(Array):
         return retval.real if self is other else retval  # remove small imaginary part if present
 
     def divide(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
-        for out_, a_, b_ in blocked(out.dtype, out, self, b):  # todo: not tested
+        for out_, a_, b_ in blocked(out.dtype, out, self, b):
             cp.divide(a_, b_, out=out_)
 
     def add(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):

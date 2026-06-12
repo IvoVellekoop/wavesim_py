@@ -72,7 +72,7 @@ class Array(ABC):
         """Returns the inner product of this array with another array, defined as the sum of the products of the elements."""
         ...
 
-    def slice_along_axis(self, axis: int, selection: slice | int) -> "Array":
+    def slice_along_axis(self, axis: int, selection: slice | int) -> "Array | scalar":
         """Returns a slice of the array along one axis.
 
         This is a helper function for slicing the array along one axis, which is used in the implementation of the __getitem__ method.
@@ -87,7 +87,10 @@ class Array(ABC):
         retval = self.roll_axis(-axis)[selection]
 
         # roll back to the original position
-        return retval.roll_axis(axis)
+        if isinstance(retval, Array):
+            return retval.roll_axis(axis)
+        else:
+            return retval
 
     @abstractmethod
     def copy_from(self, source):

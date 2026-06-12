@@ -106,7 +106,7 @@ class NumpyArray(Array):
     def inner_product(self, other: "NumpyArray") -> complex:
         return complex(np.vdot(self.d, other.d))  # type: ignore
 
-    def divide(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):  # todo: not tested
+    def divide(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
         for out_, a_, b_ in blocked(out, self, b):
             np.divide(a_, b_, out=out_)
 

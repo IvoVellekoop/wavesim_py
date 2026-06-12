@@ -112,29 +112,23 @@ class SparseArray(Array):
     def __getitem__(self, key: array_slices) -> "Array | scalar":
         data = []
         at = []
-        start, stop, is_integer = slices_to_pos(key, shape=self.shape)
+        indices = np.array(slices_to_pos(key, shape=self.shape))
 
         # for each of blocks, select the appropriate subvolume
         for a, pos in zip(self.data, self.positions):
-            sub_slices = []
-            sub_pos = []
-            skip = False
-            for s_start, s_stop, s_int, p, sa in zip(start, stop, is_integer, pos, a.shape):
-                rel_start = np.maximum(s_start - p, 0)
-                rel_stop = np.minimum((s_stop - p), sa)
-                if rel_start >= rel_stop:  # slice is out of bounds, skip the block completely
-                    skip = True
-                    break
-                if s_int:
-                    sub_slices.append(s_start - p)  # block-relative position of the slice
-                else:
-                    sub_slices.append(slice(rel_start, rel_stop))  # block-relative position of the slice
-                    sub_pos.append(p - s_start + rel_start)  # new absolute position of the slice
-            if not skip:
-                data.append(a[*sub_slices])
-                at.append(tuple(sub_pos))
+            rel_start = np.maximum(indices[:, 0] - pos, 0)
+            rel_stop = np.minimum(indices[:, 1] - pos, a.shape)
+            if np.any(rel_start >= rel_stop):  # slice is out of bounds, skip the block completely
+                continue
+            sub_slices = tuple(
+                slice(start, stop) if is_slice else start
+                for start, stop, is_slice in zip(rel_start, rel_stop, indices[:, 2])
+            )
+            sub_pos = np.maximum(pos - indices[:, 0], 0)[indices[:, 2] != 0]
+            data.append(a[*sub_slices])
+            at.append(sub_pos)
 
-        shape = tuple(int(s_stop - s_start) for s_start, s_stop, s_int in zip(start, stop, is_integer) if not s_int)
+        shape = tuple(int(s_stop - s_start) for s_start, s_stop, s_is_slice in indices if s_is_slice)
         if not shape:
             value: scalar = data[0] if data else 0.0
             return value
@@ -153,8 +147,8 @@ class SparseArray(Array):
         # transpose the blocks themselves
         data = tuple(d.roll_axis(count, ndim=ndim) for d in self.data)
 
-        # transpose shape and posi
-        return SparseArray(data, at=positions, shape=shape)
+        # transpose shape and position
+        return SparseArray(data, at=positions, shape=shape, dtype=self.dtype)
 
     def transpose(self, axes: Sequence[int]) -> Array:  # todo: not tested
         data = [a.transpose(axes) for a in self.data]

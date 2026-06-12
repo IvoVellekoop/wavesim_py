@@ -125,7 +125,7 @@ class BlockArray(Array):
             a_.multiply(b_, out=out_)
 
     def divide(self, b: Array | scalar, /, *, out: Array):
-        for a_, b_, out_ in blocked(self, b, out):  # todo: not tested
+        for a_, b_, out_ in blocked(self, b, out):
             a_.divide(b_, out=out_)
 
     def matmul(self, matrix: Array, /, *, axis: int, out: Array):
@@ -171,17 +171,14 @@ class BlockArray(Array):
         # - slice exactly at boundary +1 or -1
         # - slice edge exactly shape
         blocks = self.blocks.copy()
-        start, stop, is_integer = slices_to_pos(key, shape=self.shape)
-        shape = (stop - start)[~is_integer] ???
+        indices = slices_to_pos(key, shape=self.shape)
+        shape = tuple(stop - start for start, stop, is_slice in indices if is_slice)
         if np.prod(shape) == 0 and len(shape) > 0:
             # returning an empty slice
             return SparseArray([], at=[], shape=shape, dtype=self.dtype)
 
         removed_axes_count = 0
-        for d in range(len(start)):
-            s_start = start[d]
-            s_stop = stop[d]
-            s_is_integer = is_integer[d]
+        for d, (s_start, s_stop, s_is_slice) in enumerate(indices):
             # get the block boundaries along this dimension, including the start and end of the array
             # todo: store precomputed boundaries_ex in the BlockArray to avoid recomputing them for every slice
             b = np.array([0, *self.boundaries[d], self.shape[d]])
@@ -194,7 +191,7 @@ class BlockArray(Array):
             b = (b[:-1][keep][0], *b[1:][keep])
 
             # clip blocks that are partially inside the bounds
-            if s_is_integer:
+            if not s_is_slice:
                 part = int(s_start - b[0])
                 if blocks.ndim == 1:
                     # returning a scalar

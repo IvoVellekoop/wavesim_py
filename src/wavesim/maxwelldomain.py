@@ -4,6 +4,7 @@ import cupy
 
 from wavesim.engine import Backend, Array, NumpyArray, CupyArray
 from wavesim.engine.cupyarray import CupyBackend
+from wavesim.engine.medium import Medium
 from wavesim.engine.numpyarray import NumpyBackend
 from .domain import Domain
 
@@ -15,61 +16,28 @@ class Maxwell(Domain):
     This solves systems of the form :math:`\nabla \times \nabla \times E + k^2(r) E = -S`
 
     This basic form has no special treatment for boundaries; these are treated as periodic in all directions.
+    Note: we use the first axis in the arrays for indexing the vector components (0=x, 1=y, 2=z).
     """
 
     def __init__(
         self,
         *,
-        permittivity: Array,
-        pixel_size: float,
-        periodic: tuple[bool, ...] | bool,
+        permittivity: Medium,
         wavelength: float,
-        center_radius_override: tuple[complex, float] | None = None,
-        backend: Backend,
     ):
-        """ """
-
-        # construct allocator for simulation vectors with 3 vector elements.
-        # We use the first index for indexing the vector components (0=x, 1=y, 2=z)
-        # This approach (as opposed to using the last index) optimizes memory access coalescing
-        #
-        super().__init__(
-            domain_shape=permittivity.shape,
-            vector_shape=(3, *permittivity.shape),
-            pixel_size=pixel_size,
-            wavelength=wavelength,
-            backend=backend,
-            periodic=periodic,
-        )
-        if not permittivity.is_complex:
-            raise ValueError(
-                "Permittivity must be a complex array. Without absorption, "
-                "the Maxwell operator is not damped and the iterative solvers will not converge."
-            )
-
+        super().__init__(medium=permittivity, vector_shape=(3, *permittivity.shape))
         # Determine optimum shift to reduce ||V|| and scale so that ||V|| = 0.95
-        if center_radius_override is None:
-            center, radius = permittivity.enclosing_circle(enforce_gain_free=True)
-        else:
-            center, radius = center_radius_override  # todo: not tested
-        self.scale = -0.95j / radius
-        self.shift = self.scale * center + 1.0
 
-        # Apply shift and scale. Note that the permittivity needs to be scaled with k0² to get the potential
-        permittivity.scale(-self.scale, offset=self.shift, out=permittivity)  # 1-V_scat
-        # add leading singleton dimension for broadcasting over vector components
-        self.B_scat = permittivity.roll_axis(0, ndim=permittivity.ndim + 1)
-        self.scale = self.scale / self.k02  # we skipped multiplying the permittivity by k0²
+        self.wavelength = wavelength
+        self.k02 = (2.0 * np.pi / self.wavelength) ** 2
+        self.scale, self.shift = self._medium._scale(base_scale=-0.95j, pre_multiplier=self.k02)
 
-        # Construct the propagator kernels, which are just the k-space coordinates (corrected for the finite domain?)
-        kernels = []
-        for d in range(self.ndim):
-            kernel = np.sqrt(1.0j * self.scale).real * self.coordinates_f(d)
-            kernels.append(backend.allocate(kernel))
-        self.kernels = tuple(kernels)
+        # Construct the propagator kernels, which are just the scaled k-space coordinates
+        k_scale = np.sqrt((1.0j * self.scale).real)
+        self.kernels = tuple(self.backend.allocate(k_scale * self.coordinates_f(d)) for d in range(self.ndim))
 
         # select the proper kernels for this backend
-        if isinstance(backend, NumpyBackend):
+        if isinstance(self.backend, NumpyBackend):
             kk: tuple[NumpyArray, ...] = self.kernels  # type: ignore
             self._maxwell_kernel = lambda x, out: _numba_maxwell_kernel(
                 x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
@@ -77,7 +45,7 @@ class Maxwell(Domain):
             self._inverse_maxwell_kernel = lambda x, out: _numba_inverse_maxwell_kernel(
                 x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
             )
-        elif isinstance(backend, CupyBackend):
+        elif isinstance(self.backend, CupyBackend):
             kk: tuple[CupyArray, ...] = self.kernels  # type: ignore
             self._maxwell_kernel = lambda x, out: _cupy_maxwell_kernel(
                 x.d[0], x.d[1], x.d[2], kk[0].d, kk[1].d, kk[2].d, self.shift, out.d[0], out.d[1], out.d[2]
@@ -86,7 +54,7 @@ class Maxwell(Domain):
                 x.d[0], x.d[1], x.d[2], kk[0].d, kk[1].d, kk[2].d, self.shift, out.d[0], out.d[1], out.d[2]
             )
         else:
-            raise ValueError(f"Unsupported backend {type(backend)}")
+            raise ValueError(f"Unsupported backend {type(self.backend)}")
 
     def propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x.
@@ -122,7 +90,7 @@ class Maxwell(Domain):
             x: The input array. Must have shape (N_x, N_y, N_z).
             out: The output array. Must have the same shape as x.
         """
-        self.B_scat.multiply(x, out=out)
+        self._medium.apply(x, out=out)
 
 
 @numba.njit

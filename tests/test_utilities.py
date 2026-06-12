@@ -120,7 +120,7 @@ def test_add_absorbing_boundaries(backend, boundary_widths, strength):
     boundary = BoundarySpecs(
         widths=boundary_widths,
         padding_function=pad_linear_absorption,
-        arguments={"strength": strength},
+        strength=strength,
         flexible_widths=False,  # only for testing. In practice, flexible widths should be used to ensure efficient FFTs
     )
     result, roi = pad(permittivity, boundary, backend=backend, is_complex=True)

@@ -31,7 +31,7 @@ class BoundarySpecs:
             A different function can be specified for each dimension by providing a sequence of functions.
         flexible_widths: If True, the widths of non-periodic boundaries can be automatically increased to enable an efficient fft.
         ndim: Number of dimensions. Only needed if widths, periodic, and padding_function are scalars.
-        arguments: Additional arguments to pass to the padding function.
+        **kwargs: Additional arguments to pass to the padding function.
             This can be used to specify parameters for the padding function, such as the strength of the absorption in `pad_linear_absorption`.
     """
 
@@ -39,10 +39,10 @@ class BoundarySpecs:
         self,
         widths: boundary_spec,
         *,
-        periodic: Sequence[bool] | bool | None = None,
+        periodic: Sequence[bool] | bool | NDArray[np.bool_] | None = None,
         padding_function: Callable | Sequence[Callable],
         flexible_widths: bool = True,
-        arguments: dict | None = None,
+        **kwargs,
     ):
         w = np.atleast_1d(widths)
         p = np.atleast_1d(periodic) if periodic is not None else None
@@ -61,10 +61,10 @@ class BoundarySpecs:
         self.padding_function[:] = fn if fn.ndim > 0 else fn.item()
 
         self.flexible_widths = flexible_widths
-        self.padding_arguments = arguments if arguments is not None else {}
+        self.padding_arguments = kwargs
         self.ndim = ndim
 
-    def compute_padded_widths(self, shape: Sequence[int]) -> tuple[NDArray[np.integer], tuple[slice, ...]]:
+    def compute_padded_widths(self, shape: Sequence[int]) -> tuple[tuple[int, ...], tuple[slice, ...]]:
         """Computes the widths of the array including the boundaries
 
         If `flexible_widths` is True, the widths of non-periodic boundaries are increased to a product of small prime factors to enable efficient FFTs.
@@ -89,7 +89,7 @@ class BoundarySpecs:
         p_right = padded_widths - self.widths[:, 1] - (extra_padding + 1) // 2
         roi_slices = tuple(slice(l, r) for l, r in zip(p_left, p_right))
 
-        return padded_widths, roi_slices
+        return tuple(padded_widths), roi_slices
 
 
 def pad(

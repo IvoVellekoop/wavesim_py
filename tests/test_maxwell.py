@@ -69,9 +69,8 @@ def test_maxwell_mie():
     # load results from matlab wavesim for comparison and validation
     u_ref = np.squeeze(reference_data["maxwell_mie"])
 
-    assert relative_error_check(
-        u, u_ref, threshold=2.0e-2
-    )  # In this simulation, the maximum accuracy is limited by the discretization of the Mie sphere, and can be further improved by performing the simulation on a finer grid. (Osnabrugge et al., 2021)
+    # In this simulation, the maximum accuracy is limited by the discretization of the Mie sphere, and can be further improved by performing the simulation on a finer grid. (Osnabrugge et al., 2021)
+    assert relative_error_check(u, u_ref, threshold=2.0e-2)
 
 
 @pytest.mark.parametrize(
@@ -82,11 +81,11 @@ def test_maxwell_2d(use_gpu):
     """Test for Maxwell's equations for 2D propagation. Compare with reference solution (matlab repo result).
 
     todo: compare to analytical solution for 2D plane wave propagation:
-     - Compare angle of reflection and refraction
-     - Compare amplitude of reflected and refracted wave (energy conservation)
-     - Compare phase of reflected and refracted wave
-     - For more accurate results, use ifft to get result for true Gaussian wave
-     - Check if the matlab result is correct, is energy conserved?
+    - Compare angle of reflection and refraction
+    - Compare amplitude of reflected and refracted wave (energy conservation)
+    - Compare phase of reflected and refracted wave
+    - For more accurate results, use ifft to get result for true Gaussian wave
+    - Check if the matlab result is correct, is energy conserved?
     """
     # simulation parameters
     wavelength = 1.0  # Wavelength in micrometer (μm)

@@ -3,6 +3,8 @@ from typing import Callable, Optional, Sequence
 
 from wavesim.engine.blockarray import split_equally
 from wavesim.engine.cupyarray import CupyBackend
+from wavesim.engine.functions import BoundarySpecs, pad_linear_absorption
+from wavesim.engine.medium import Medium
 from wavesim.engine.numpyarray import NumpyBackend
 
 from .engine import BlockArray, SparseArray, Array
@@ -57,26 +59,24 @@ def simulate(
         iterations: int, number of iterations taken to converge
         residual_norm: float, norm of the residual at convergence
     """
+
     # Validate input
     if not isinstance(permittivity, np.ndarray) and not isinstance(permittivity, Array):
         raise TypeError("permittivity must be a numpy array or WaveSim Array")
     if pixel_size >= wavelength / 2:
         raise ValueError("Pixel size must be < wavelength/2")
 
-    # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
     backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
-
-    # Parameters
     boundary_width_integer = (np.asarray(boundary_width) / pixel_size).astype(int)  # Boundary width in pixels
-
-    # permittivity shape adjusted to include the absorbing boundaries
-    permittivity_array, roi = add_absorbing_boundaries(
-        permittivity, boundary_width_integer, strength=1.0, periodic=periodic, backend=backend
+    boundaries = BoundarySpecs(
+        boundary_width_integer, padding_function=pad_linear_absorption, periodic=periodic, strength=1.0
     )
+    medium = Medium(permittivity, boundaries=boundaries, pixel_size=pixel_size, backend=backend)
+    roi = medium.roi_slices  # region of interest (with absorbing boundaries)
 
     # Create a SparseArray for the sources
     top_left = [s.start for s in roi]
-    shape = permittivity_array.shape
+    shape = medium.shape
 
     # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
     if any(
@@ -84,7 +84,6 @@ def simulate(
     ):  # sources[i][0] is the source data and sources[i][1] is the source position
         vectorial = True  # Solve time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials
         # Add polarization dimension to the following variables
-        roi = (slice(None),) + roi
         top_left = [0] + top_left
         shape = (3,) + shape
     else:
@@ -93,22 +92,22 @@ def simulate(
     positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
     source = SparseArray(data, at=positions, shape=shape)
 
-    if n_domains is not None:
-        permittivity_array = BlockArray(
-            permittivity_array, boundaries=split_equally(permittivity_array.shape, n_domains)
-        )
+    # if n_domains is not None:
+    #     permittivity_array = BlockArray(
+    #         permittivity_array, boundaries=split_equally(permittivity_array.shape, n_domains)
+    #     )
 
     if vectorial:
-        domain = Maxwell
+        domain = Maxwell(permittivity=medium, wavelength=wavelength)
+        roi = (slice(None),) + medium.roi_slices  # add leading singleton dimension for polarization
     else:
-        domain = Helmholtz
-    domain = domain(
-        permittivity=permittivity_array,
-        pixel_size=pixel_size,
-        wavelength=wavelength,
-        periodic=periodic,
-        backend=backend,
-    )
+        domain = Helmholtz(
+            permittivity=permittivity_array,
+            pixel_size=pixel_size,
+            wavelength=wavelength,
+            periodic=periodic,
+            backend=backend,
+        )
 
     u, iterations, residual_norm = preconditioned_richardson(
         domain,

@@ -3,8 +3,9 @@ from typing import Iterable
 
 import numpy as np
 
-from wavesim.engine.array import Array, Backend, scalar
+from wavesim.engine.array import Array, scalar
 from wavesim.engine.index_utils import shape_like
+from wavesim.engine.medium import Medium
 
 
 class Domain(metaclass=ABCMeta):
@@ -20,26 +21,24 @@ class Domain(metaclass=ABCMeta):
     def __init__(
         self,
         *,
-        pixel_size: float,
-        domain_shape: shape_like,
+        medium: Medium,
         vector_shape: shape_like,
-        backend: Backend,
-        periodic: tuple[bool, ...] | bool,
-        wavelength: float,
     ):
-        self.pixel_size = float(pixel_size)
-        self.shape = tuple(domain_shape)
+        self._medium = medium
         self.vector_shape = tuple(vector_shape)
+
+        # copy some properties from the medium for easy access
+        self.backend = medium.backend
+        self.shape = medium.shape
         self.ndim = len(self.shape)
-        self.backend = backend
-        self.periodic: tuple[bool, ...] = (periodic,) * len(self.shape) if np.isscalar(periodic) else tuple(periodic)  # type: ignore
-        self.wavelength = wavelength
-        self.k02 = (2.0 * np.pi / self.wavelength) ** 2
-        self.scale = 0.0  # to be set by child classes
+        self.pixel_size = medium.pixel_size
+        self.periodic = medium.boundaries.periodic
+        self.scale = 0.0  # to be set in the constructor (copied from medium)
+        self.shift = 0.0j
 
     def allocate(self, data: np.ndarray | scalar | None, is_complex=True, **kwargs) -> Array:
         """Allocates a new vector for the simulation."""
-        return self.backend.allocate(data, shape=self.vector_shape, is_complex=is_complex, **kwargs)
+        return self._medium.backend.allocate(data, shape=self.vector_shape, is_complex=is_complex, **kwargs)
 
     @abstractmethod
     def medium(self, x: Array, /, *, out: Array):
@@ -68,22 +67,8 @@ class Domain(metaclass=ABCMeta):
     def coordinates_f(self, dim):
         """Returns the Fourier-space coordinates along the specified dimension"""
         # todo: make part of Array (include pixel size property)
-        return (2 * np.pi * np.fft.fftfreq(self.shape[dim], self.pixel_size)).reshape(_shapes[dim])
+        return self._medium.coordinates_f(dim)
 
     def coordinates(self, dim, coordinate_type: str = "linear"):
         """Returns the real-space coordinates along the specified dimension, starting at 0"""
-        x = self.pixel_size * np.arange(self.shape[dim])
-        if coordinate_type == "periodic":  # todo: not tested
-            x -= self.pixel_size * (self.shape[dim] // 2)
-            x = np.fft.ifftshift(x)
-        elif coordinate_type == "centered":  # todo: not tested
-            x -= self.pixel_size * (self.shape[dim] // 2)
-        elif coordinate_type == "linear":
-            pass
-        else:
-            raise ValueError(f"Unknown type {coordinate_type}")
-
-        return x.reshape(_shapes[dim])
-
-
-_shapes = [[-1, 1, 1], [1, -1, 1], [1, 1, -1]]
+        return self._medium.coordinates(dim, coordinate_type=coordinate_type)

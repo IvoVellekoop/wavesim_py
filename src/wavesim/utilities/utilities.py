@@ -60,7 +60,7 @@ def add_absorbing_boundaries(
         widths=boundary_widths,
         padding_function=pad_linear_absorption,
         periodic=periodic,
-        arguments={"strength": strength},
+        strength=strength,
         flexible_widths=False,  # only for testing. In practice, flexible widths should be used to ensure efficient FFTs
     )
     return pad(permittivity, boundary, backend=backend, is_complex=True)

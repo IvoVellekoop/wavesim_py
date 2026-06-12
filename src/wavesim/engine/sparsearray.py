@@ -154,7 +154,7 @@ class SparseArray(Array):
         data = [a.transpose(axes) for a in self.data]
         a = np.atleast_1d(axes)
         positions = self.positions[:, a]
-        return SparseArray(data, at=positions, shape=np.asarray(self.shape)[a])
+        return SparseArray(data, at=positions, shape=np.asarray(self.shape)[a], dtype=self.dtype)
 
     def __add__(self, other: "SparseArray | None"):
         """Combines two sparse arrays into a new one containing the blocks of both arrays.
@@ -242,7 +242,7 @@ class SparseArray(Array):
     @staticmethod
     def point(*, value: scalar = 1.0, at: shape_like, shape: shape_like, backend: Backend):
         """Creates a sparse array containing a single point."""
-        return SparseArray(backend.allocate(value, shape=(1,) * len(shape)), at=at, shape=shape)
+        return SparseArray(backend.allocate(value, shape=(1,) * len(at)), at=at, shape=shape)
 
 
 def blocked(*args):

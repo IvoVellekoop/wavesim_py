@@ -78,7 +78,7 @@ def ids(input):
         return str(input)
 
 
-def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5)):
+def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5), with_sparse: bool = False):
     """Constructs a sequence of any number of input vectors and one output (out) vectors from different engines
 
     The sequence contains all combinations of NumpyArray, BlockArray (2 different splittings), and SparseArray for the input vectors.
@@ -105,7 +105,7 @@ def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5)):
             b1,
         ) + tuple(backend.allocate(d) for d in data[1:])
 
-        if input_count == 0:
+        if input_count == 0 and not with_sparse:
             continue
 
         # first vector is sparse:
@@ -114,6 +114,16 @@ def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5)):
             backend,
             s1,
         ) + tuple(backend.allocate(d) for d in data[1:])
+
+        # first vector is sparse and empty
+        s2 = SparseArray([], at=[], dtype=backend.dtype, shape=shape)
+        yield (
+            backend,
+            s2,
+        ) + tuple(backend.allocate(d) for d in data[1:])
+
+        if input_count == 0:
+            continue
 
         # first vector and output are different BlockArrays
         d0 = backend.allocate(data[0])
@@ -224,15 +234,10 @@ def test_scale(input):
     assert all_close(2.0 * x + 3.0, az)
 
 
-@pytest.mark.parametrize("input", [None, *vectors(0, shape=(2, 3, 4))], ids=ids)
+@pytest.mark.parametrize("input", vectors(0, shape=(2, 3, 4), with_sparse=True), ids=ids)
 def test_roll(input):
     """Tests rolling an array along one axis"""
-    if input is None:
-        data = NumpyArray(np.random.uniform(size=(2, 3, 4)))
-        ax = SparseArray(data, at=(5, 8, 0))
-        x = ax.gather()
-    else:
-        ((x, ax),) = unpack(input)
+    ((x, ax),) = unpack(input)
     # test rolling 3 times: should give back the original array
     a_orig = ax
     for _ in range(x.ndim):
@@ -274,14 +279,9 @@ def test_matmul(input):
         pytest.skip(f"matmul not implemented for data types {type(ax)}, {type(az_template)}.")
 
 
-@pytest.mark.parametrize("input", [None, *vectors(0)], ids=ids)
+@pytest.mark.parametrize("input", vectors(0, with_sparse=True), ids=ids)
 def test_slicing(input):
-    if input is None:
-        data = NumpyArray(np.random.uniform(size=(3, 4, 5)))
-        ax = SparseArray(data, at=(5, 8, 0))
-        x = ax.gather()
-    else:
-        ((x, ax),) = unpack(input)
+    ((x, ax),) = unpack(input)
 
     # zero-size slice
     assert ax[:0, :, :].shape == (0, *ax.shape[1:])
@@ -326,7 +326,7 @@ def test_slicing(input):
         ax[100, :, :]
 
 
-@pytest.mark.parametrize("input", vectors(0), ids=ids)
+@pytest.mark.parametrize("input", vectors(0, with_sparse=True), ids=ids)
 def test_transpose(input):
     ((x, ax),) = unpack(input)  # type: ignore
 

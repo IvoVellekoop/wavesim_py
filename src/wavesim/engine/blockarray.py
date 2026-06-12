@@ -165,8 +165,6 @@ class BlockArray(Array):
         The slice indices are numpy-style. Ellipsis is not supported
         """
         # todo: not tested edge cases:
-        # - slice extends beyond array bounds
-        # - slice with negative indices
         # - slice exactly at the boundary between blocks
         # - slice exactly at boundary +1 or -1
         # - slice edge exactly shape

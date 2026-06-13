@@ -35,7 +35,7 @@ def linear_ramp_absorption(left: Array, right: Array, margin: int, backend: Back
 
     # linearly taper the values at the edge towards 0
     # todo: check if the modified linear profile (with 0.21, 0.66) indeed gives better results
-    for x, flip in ((left[:-margin], True), (right[margin:], False)):
+    for x, flip in ((left[:-margin], False), (right[margin:], True)):
         width = x.shape[0]
         absorption_taper = (np.arange(1, width + 1) - 0.21) / (width + 0.66)
         if flip:

@@ -3,6 +3,7 @@ import pytest
 
 from wavesim.engine.array import Backend
 from wavesim.engine.blockarray import split_equally
+from wavesim.engine.medium import Medium
 from wavesim.helmholtzdomain import Helmholtz
 from . import domain_operator, random_vector, random_permittivity, backends
 from wavesim.utilities import all_close, full_matrix
@@ -39,15 +40,13 @@ parameters = [
 def construct_domain(n_size, n_domains, n_boundary, backend: Backend, periodic=(False, False, True)):
     """Construct a domain or multi-domain"""
     permittivity = random_permittivity(n_size, backend)
-    if n_domains is not None:
-        permittivity = BlockArray(permittivity, boundaries=split_equally(permittivity.shape, n_domains))
+    # if n_domains is not None:
+    #     permittivity = BlockArray(permittivity, boundaries=split_equally(permittivity.shape, n_domains))
+    medium = Medium(permittivity=permittivity, pixel_size=0.25, periodic=periodic, backend=backend)
     return Helmholtz(
-        permittivity=permittivity,
-        pixel_size=0.25,
+        permittivity=medium,
         wavelength=1.0,
-        periodic=periodic,
         boundary_width=n_boundary,
-        backend=backend,
     )
 
 

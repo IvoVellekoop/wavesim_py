@@ -9,7 +9,6 @@ from wavesim.engine import (
 )
 from wavesim.engine.array import Backend
 from wavesim.engine.blockarray import split_equally
-from wavesim.engine.functions import BoundarySpecs, pad_interpolate
 from wavesim.engine.medium import Medium
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities import all_close, laplace_kernel_1d

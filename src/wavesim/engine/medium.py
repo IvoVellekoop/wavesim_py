@@ -3,6 +3,8 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.fft import next_fast_len
 from wavesim.engine.array import Array, Backend
+from wavesim.engine.blockarray import BlockArray, block_map
+from wavesim.engine.cupyarray import CupyArray
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.functions import boundary_spec
 
@@ -89,9 +91,7 @@ class Medium:
         self.roi_shape = permittivity.shape
         self.ndim = len(self.roi_shape)
         self.backend = backend
-        self.scale = 0.0  # to be set by 'prepare' method
-        self.shift = 0.0j  # to be set by 'prepare' method
-        self.center_radius_override = center_radius_override
+        self.scaling_applied = False  # to be set by '_scale' method
         self.full_shape, self.roi_slices = _compute_padded_widths(
             self.roi_shape, self.boundary_widths, self.flexible_widths, self.periodic
         )
@@ -99,7 +99,17 @@ class Medium:
         # place the array in the proper backend don't apply the absorbing boundaries yet
         # scaling and application of the absorbing boundaries is done in the '_scale' method
         self.permittivity = backend.allocate(None, self.full_shape, is_complex=True)
-        self.permittivity[self.roi_slices].copy_from(permittivity)
+        permittivity_roi = self.permittivity[self.roi_slices]
+        permittivity_roi.copy_from(permittivity)
+        if center_radius_override is None:
+            center, radius = enclosing_circle(permittivity_roi, enforce_gain_free=True)
+            radius = np.maximum(radius, self.boundary_strength)
+        else:
+            center, radius = center_radius_override  # todo: not tested
+        self._center = center
+        self._radius = radius
+        self.scale = 0.0  # will be set in the '_scale' method
+        self.shift = 0.0j  # will be set in the _scale method
 
     def coordinates_f(self, dim):
         """Returns the Fourier-space coordinates along the specified dimension"""
@@ -127,8 +137,10 @@ class Medium:
             retval = retval[self.roi_slices]
         return retval
 
-    def _scale(self, base_scale: complex, pre_multiplier: float, extra_axes: int = 0) -> tuple[complex, complex]:
-        """Determines the optimum shift to reduce ||V|| and scale so that ||V|| = base_scale.
+    def _scale(
+        self, base_scale: complex, pre_multiplier: float, for_vector_field: bool = False
+    ) -> tuple[complex, complex]:
+        """Applies scaling, shift and absorbing boundaries to the stored permittivity.
 
         This function modifies the permittivity in-place to apply the shift and scale, and returns the scale and shift that were applied.
         It should be called exactly once during the initialization of the domain, after the absorbing boundaries have been applied.
@@ -141,21 +153,20 @@ class Medium:
                 This is used to account for the k0² factor in the potential.
                 Note that this multiplication is not actually applied to the permittivity,
                 but only accounted for in the scale factor that is returned.
+            for_vector_field: If True, adds a leading singleton dimension to the permittivity to allow broadcasting over vector components.
+                This is used for Maxwell's equations, where the permittivity is applied to a vector field.
+        Returns:
+            scale: The scale that was applied to the permittivity.
+            shift: The shift that was applied to the permittivity.
         """
-        if self.scale != 0.0:
+        if self.scaling_applied:
             raise ValueError("Scale has already been set. This method should only be called once.")
-
-        permittivity_roi = self.permittivity[self.roi_slices]
-        if self.center_radius_override is None:
-            # todo: refactor enclosing_circle
-            center, radius = permittivity_roi.enclosing_circle(enforce_gain_free=True)
-            radius = np.maximum(radius, self.boundary_strength)
-        else:
-            center, radius = self.center_radius_override  # todo: not tested
-        self.scale = base_scale / radius
-        self.shift = self.scale * center + 1.0
+        self.scaling_applied = True
 
         # Apply shift and scale.
+        self.scale = base_scale / self._radius
+        self.shift = self.scale * self._center + 1.0
+        permittivity_roi = self.permittivity[self.roi_slices]
         permittivity_roi.scale(-self.scale, offset=self.shift, out=permittivity_roi)  # 1-V_scat
 
         # then apply the absorbing boundaries to the permittivity
@@ -171,7 +182,8 @@ class Medium:
         self.scale /= pre_multiplier
 
         # add leading singleton dimension for broadcasting over vector components
-        self.permittivity = self.permittivity.roll_axis(0, ndim=self.permittivity.ndim + extra_axes)
+        if for_vector_field:
+            self.permittivity = self.permittivity.roll_axis(0, ndim=self.permittivity.ndim + 1)
         return self.scale, self.shift
 
     def apply(self, x: Array, /, *, out: Array):
@@ -202,3 +214,55 @@ def _compute_padded_widths(
     roi_slices = tuple(slice(l, r) for l, r in zip(p_left, p_right))
 
     return tuple(padded_widths), roi_slices
+
+
+def enclosing_circle(x: Array, enforce_gain_free=False) -> tuple[complex, float]:
+    """Computes a circle enclosing all complex values in the array
+
+    todo: remove from Array class
+
+    The circle does not need to be the smallest enclosing circle.
+    It just should be large enough to contain all values:
+
+    max ``|x-c|`` ≤ r
+
+    Arguments:
+        enforce_gain_free: When True, this check if the real part of the array elements is non-negative.
+            If not, raises an error.
+
+    Returns:
+        (c:complex, r:float) the center and radius of the circle
+    """
+    if not isinstance(x, NumpyArray) and not isinstance(x, CupyArray):
+        raise NotImplementedError(f"enclosing_circle not implemented for {x.__class__}")
+
+    # we could convert this to a kernel to avoid
+    # memory allocation in the last step.
+    # however, since this is only done once, before
+    # other data is allocated,
+    # it is probably not worth the effort.
+    r_min = x.d.real.min()
+    r_max = x.d.real.max()
+    i_min = x.d.imag.min()
+    i_max = x.d.imag.max()
+    if enforce_gain_free and i_min < 0:
+        raise ValueError("Imaginary part of the array musts be non-negative.")
+
+    c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
+    r = abs(x.d - c).max()
+    return complex(c), float(r)
+
+
+def enclosing_circle_blocked(
+    x: BlockArray, enforce_gain_free=False
+) -> tuple[NDArray[np.complex128], NDArray[np.float64]]:
+    """Blocked version of enclosing_circle, which can be used for large arrays that do not fit in memory.
+
+    This function computes the enclosing circle for each block.
+    """
+    c = np.empty(x.blocks.shape, dtype=np.complex128)
+    r = np.empty(x.blocks.shape, dtype=np.float64)
+    for idx, block in np.ndenumerate(x.blocks):
+        c[idx], r[idx] = enclosing_circle(block, enforce_gain_free=enforce_gain_free)  # type: ignore
+
+    return c, r

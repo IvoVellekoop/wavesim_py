@@ -75,9 +75,6 @@ class Helmholtz(Domain):
         else:
             raise ValueError(f"Unsupported backend {type(self.backend)}")
 
-        # todo: more efficient to scale permittivity once, now it is scaled with k02 first and then with self.scale
-        # permittivity.scale(self.k02, out=permittivity)
-        # shifts, v_scat_norm = _center(permittivity)
         # self.domains = np.zeros(block_shape(permittivity), dtype=object)
         # self.block_boundaries = permittivity.boundaries if isinstance(permittivity, BlockArray) else ((),) * self.ndim
 

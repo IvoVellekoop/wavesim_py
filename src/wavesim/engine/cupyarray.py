@@ -201,23 +201,6 @@ class CupyArray(Array):
     def transpose(self, axes: Sequence[int]) -> Array:
         return CupyArray(self.d.transpose(axes))
 
-    def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
-        # we could convert this to a kernel to avoid
-        # memory allocation in the last step.
-        # however, since this is only done once, before
-        # other data is allocated,
-        # it is probably not worth the effort.
-        r_min = self.d.real.min()
-        r_max = self.d.real.max()
-        i_min = self.d.imag.min()
-        i_max = self.d.imag.max()
-        if enforce_gain_free and i_min < 0:
-            raise ValueError("Imaginary part of the array musts be non-negative.")
-
-        c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
-        r = abs(self.d - c).max()
-        return complex(c), float(r)
-
 
 # Kernels for the cupy engine.
 _cupy_mix = cp.ElementwiseKernel(

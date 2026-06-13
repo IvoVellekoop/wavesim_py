@@ -177,18 +177,6 @@ class NumpyArray(Array):
     def transpose(self, axes: Sequence[int]) -> Array:
         return NumpyArray(self.d.transpose(axes))
 
-    def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
-        r_min = np.min(self.d.real)
-        r_max = np.max(self.d.real)
-        i_min = np.min(self.d.imag)
-        i_max = np.max(self.d.imag)
-        if enforce_gain_free and i_min < 0:
-            raise ValueError("Imaginary part of the array musts be non-negative.")
-
-        c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
-        r = np.max(np.abs(self.d - c))
-        return complex(c), float(r)
-
 
 # Kernels for the numpy engine. These are optimized with numba
 # the option fastmath=True enables the use of fused multiply-add functions, which are faster and *more* accurate

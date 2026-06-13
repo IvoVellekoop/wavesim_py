@@ -246,25 +246,6 @@ class Array(ABC):
             f"matmul not implemented for arrays of type ({type(self)}, {type(matrix)})->{type(out)}"
         )
 
-    def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
-        """Computes a circle enclosing all complex values in the array
-
-        todo: remove from Array class
-
-        The circle does not need to be the smallest enclosing circle.
-        It just should be large enough to contain all values:
-
-        max ``|x-c|`` ≤ r
-
-        Arguments:
-            enforce_gain_free: When True, this check if the real part of the array elements is non-negative.
-                If not, raises an error.
-
-        Returns:
-            (c:complex, r:float) the center and radius of the circle
-        """
-        raise NotImplementedError(f"enclosing_circle not implemented for {self}")
-
     def fft(self, /, *, axes: tuple[int, ...], out: "Array"):
         """Perform an FFT along the specified axis"""
         raise NotImplementedError(f"fft not implemented for {type(self)}->{type(out)}")

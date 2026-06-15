@@ -7,7 +7,6 @@ from wavesim import (
     Medium,
     Array,
     SparseArray,
-    copy,
     Medium,
     Helmholtz,
     HelmholtzSplit,
@@ -61,37 +60,25 @@ def simulate(
         iterations: int, number of iterations taken to converge
         residual_norm: float, norm of the residual at convergence
     """
-
-    # Validate and convert input
     if not isinstance(permittivity, np.ndarray) and not isinstance(permittivity, Array):
         raise TypeError("permittivity must be a numpy array or WaveSim Array")
-    if pixel_size >= wavelength / 2:
-        raise ValueError("Pixel size must be < wavelength/2")
+
+    # use vectorial mode (Maxwell) if any source has 4 position elements (polarization axis, x, y, z)
+    vectorial = any(len(s[1]) == 4 for s in sources)
     boundary_width_integer = (np.asarray(boundary_width) / pixel_size).astype(int)
-
-    # construct backend
     backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
-
-    # construct the medium with absorbing boundaries
     medium = Medium(
         permittivity, boundary_widths=boundary_width_integer, periodic=periodic, pixel_size=pixel_size, backend=backend
     )
 
-    roi = medium.roi_slices  # region of interest (with absorbing boundaries)
-
     # Create a SparseArray for the sources
+    roi = medium.roi_slices
     top_left = [s.start for s in roi]
     shape = medium.full_shape
-
-    # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
-    if any(len(s[1]) == 4 for s in sources):
-        vectorial = True  # Solve time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials
-        # Add polarization dimension to the following variables
+    if vectorial:
         top_left = [0] + top_left
         shape = (3,) + shape
         roi = (slice(None),) + roi
-    else:
-        vectorial = False  # Solve the Helmholtz equation
     data = [backend.allocate(s[0]) for s in sources]
     positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
     source = SparseArray(data, at=positions, shape=shape)
@@ -113,7 +100,7 @@ def simulate(
         callback=callback,
         **kwargs,
     )
-    # crop the field
+
     if crop_boundaries:
         u = u[*roi].squeeze()
 

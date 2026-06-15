@@ -40,8 +40,12 @@ class HelmholtzSplit(Domain):
         self.buffer_widths = tuple(buffer_widths)
         v_wrap = [_make_wrap_matrix(s, w) if w else None for s, w in zip(self._medium.pixel_size, buffer_widths)]
         n_domains = tuple(self._medium.n_domains)
-        v_wrap_norm = sum(  # combine the norms. todo: test
-            (1.0 + np.cos(np.pi * (n - 1) / n)) * np.linalg.norm(v) for v, n in zip(v_wrap, n_domains) if v is not None
+        v_wrap_norm = float(
+            sum(  # combine the norms. todo: test
+                ((1.0 + np.cos(np.pi * (n - 1) / n)) if n > 1 else 1.0) * np.linalg.norm(v)
+                for v, n in zip(v_wrap, n_domains)
+                if v is not None
+            )
         )
         self.v_wrap = tuple(self.backend.allocate(v) if v is not None else None for v in v_wrap)
 

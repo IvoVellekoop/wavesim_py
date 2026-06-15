@@ -26,6 +26,7 @@ class Maxwell(Domain):
         wavelength: float,
     ):
         super().__init__(medium=permittivity, vector_shape=(3, *permittivity.full_shape))
+        self._medium.check_pixel_size(wavelength)
 
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2

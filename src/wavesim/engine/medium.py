@@ -121,7 +121,7 @@ class Medium:
 
         padded_shape = np.asarray(self.roi_shape) + self.boundary_widths.sum(axis=-1)
         flexible = tuple(self.flexible_widths and not p for p in self.periodic)
-        self.domain_boundaries, padded_shape = _find_efficient_splitting(padded_shape, self.n_domains, flexible)
+        self.domain_boundaries, padded_shape = _find_efficient_splitting_nd(padded_shape, self.n_domains, flexible)
         self.full_shape = tuple(padded_shape)
         self.roi_slices = tuple(
             slice(int((f - r) // 2), f - int((f - r + 1) // 2)) for f, r in zip(self.full_shape, self.roi_shape)
@@ -130,7 +130,7 @@ class Medium:
         # place the array in the proper backend don't apply the absorbing boundaries yet
         # scaling and application of the absorbing boundaries is done in the '_scale' method
         # todo allow different backends for different blocks
-        if copy:
+        if copy_data:
             self.permittivity = backend.allocate(None, self.full_shape, is_complex=True)
             if self.blocked:
                 self.permittivity = BlockArray(self.permittivity, boundaries=self.domain_boundaries)
@@ -138,10 +138,11 @@ class Medium:
             copy(permittivity_roi, permittivity)
 
         if center_radius_override is None:
-            center, radius = enclosing_circle(permittivity_roi, enforce_gain_free=True)
+            center, radius, self._max_abs_permittivity = enclosing_circle(permittivity_roi, enforce_gain_free=True)
             radius: float | NDArray[np.float64] = np.maximum(radius, self.boundary_strength)
         else:
             center, radius = center_radius_override  # todo: not tested
+            self._max_abs_permittivity = abs(center) + radius
         self._center = center
         self._radius = radius
 
@@ -193,7 +194,7 @@ class Medium:
             # only apply outside boundaries
             boundary_widths = tuple(
                 (left if idx[d] == 0 else 0, right if idx[d] == self.n_domains[d] - 1 else 0)
-                for (left, right), d in enumerate(self.boundary_widths)
+                for d, (left, right) in enumerate(self.boundary_widths)
             )
             media[idx] = Medium(
                 block,
@@ -208,6 +209,20 @@ class Medium:
                 copy_data=False,
             )
         return media
+
+    def check_pixel_size(self, wavelength: float):
+        """Checks that the pixel size is sufficiently small for the given wavelength.
+
+        Raises a value error if the pixel size is >= wavelength/2, and logs a warning if the pixel size is >= wavelength/3.
+        """
+        shortest_wavelength = wavelength / np.sqrt(self._max_abs_permittivity)
+        max_pixel_size = max(self.pixel_size)
+        if max_pixel_size >= shortest_wavelength / 2:
+            raise ValueError("Pixel size must be < wavelength/2")
+        if max_pixel_size >= shortest_wavelength / 3:
+            logger.warning(
+                "Pixel size is recommended to be < wavelength/3 for better accuracy. Consider using a smaller pixel size for better results."
+            )
 
     def _scale(
         self, base_scale: complex, pre_multiplier: float, for_vector_field: bool = False
@@ -265,10 +280,13 @@ class Medium:
         self.permittivity.multiply(x, out=out)
 
 
-def _find_efficient_splitting(
+def _find_efficient_splitting_nd(
     shape: NDArray[np.integer], n_domains: tuple[int, ...], flexible: tuple[bool, ...]
 ) -> tuple[tuple[tuple[int, ...], ...], NDArray[np.integer]]:
-    """Splits `shape` in to `n_domains` as equally and afficiently as possible.
+    """Splits `shape` in to `n_domains` as equally and efficiently as possible.
+
+    Note: do not rely on this function to return the same result in different versions of WaveSim,
+    as different (more efficient) splittings may be found in future versions. This function is only intended for internal use.
 
     Args:
         shape: The shape of the array to split.
@@ -278,49 +296,62 @@ def _find_efficient_splitting(
         domain_boundaries: The boundaries of the domains in each dimension. Can be used in call to BlockArray to split the array into domains.
         padded_shape: The shape of the array after padding to an efficient FFT size.
     """
-    padded_shape = []
-    boundaries = []
-    for s, n, f in zip(shape, n_domains, flexible):
-        if n == 1:
-            # no splitting needed, but still pad to an efficient size if requested
-            fs = next_fast_len(s)
-            if not f and fs != s:
-                logger.warning(f"Size {s} is not efficient for FFT.")
-            padded_shape.append(fs if f else s)
-            boundaries.append(())
-            continue
+    splits = [_find_efficient_splitting(s, n, f) for s, n, f in zip(shape, n_domains, flexible)]
+    padded_shape = [sum(s) for s in splits]
+    boundaries = tuple(tuple(np.cumsum(s)[:-1]) for s in splits)
+    return boundaries, np.asarray(padded_shape)
 
-        # find a set of efficient sizes that are close to the desired size of each subdomain
-        possible_sizes = set(int(next_fast_len(int(sz / n))) for sz in range(s - 5, s + 5))  # type: ignore # wrong type hint for next_fast_len
-        best_combination = ()
-        best_length = 0
-        for i in itertools.combinations_with_replacement(possible_sizes, n):
-            si = sum(i)
-            if si < s:
-                continue  # too small
-            elif si < best_length:
-                best_length = si
-                best_combination = i[:-1]
 
-        if best_length == s or f:
-            boundaries.append(best_combination)
-        else:
-            logger.warning(
-                f"Could not find an efficient splitting for size {s} into {n} domains. Consider enabling flexible widths to allow padding to an efficient size for better performance."
-            )
-            alternative = (int(next_fast_len(int(s / n))),) * (n - 1)  # type: ignore # wrong type hint for next_fast_len
-            if np.sum(alternative) >= s:
-                raise ValueError(
-                    f"Could not find a valid splitting for size {s} into {n} domains. Consider enabling flexible widths to allow padding to an efficient size for better performance."
-                )
-            boundaries.append(alternative)
+def _find_efficient_splitting(length: int, n_domains: int, flexible: bool) -> tuple[int, ...]:
+    """Splits `length` in to `n_domains` as equally and efficiently as possible.
 
-    return tuple(boundaries), np.asarray(padded_shape)
+    Note: do not rely on this function to return the same result in different versions of WaveSim,
+    as different (more efficient) splittings may be found in future versions. This function is only intended for internal use.
+
+    Args:
+        length: The length of the array to split.
+        n_domains: The number of domains to split the array into.
+        flexible: A boolean indicating whether the total size can be increased in order to find an efficient FFT size.
+    Returns:
+        domain sizes: The sizes of the domains, sorted in ascending order. Will always sum to `length` if flexible is True.
+    """
+    if n_domains == 1:
+        # no splitting needed, but still pad to an efficient size if requested
+        fast_len = int(next_fast_len(length))  # type: ignore # wrong type hint for next_fast_len
+        if not flexible and fast_len != length:
+            logger.warning(f"Size {length} is not efficient for FFT.")
+        return (fast_len,)
+
+    # find a set of efficient sizes that are close to the desired size of each subdomain
+    approximate = round(length / n_domains)
+    search_range = (0, 1, -1, 2, -2, 3, -3, 4, -4)
+    possible_sizes = set(int(next_fast_len(np.maximum(approximate + p, 1))) for p in search_range)  # type: ignore # wrong type hint for next_fast_len
+
+    # loop over all combinations of sizes for the subdomains, and find the one that fits exactly or is closest to the desired length
+    best_remainder = length
+    best_combination = None
+    for combi in itertools.combinations_with_replacement(possible_sizes, n_domains):
+        remainder = length - sum(combi)
+        if remainder == 0:
+            return tuple(sorted(combi))  # exact fit, no padding needed
+
+        if remainder < best_remainder and flexible:
+            best_remainder = remainder
+            best_combination = combi
+
+    # no exact fit found, pad a bit
+    if best_remainder < 0 is not None:
+        return tuple(sorted(best_combination))  # type: ignore # best_combination is not None here
+
+    # split into as many len1 as possible, and one smaller domain to make up the total length
+    logger.warning(f"Size {length} is not efficient for FFT.")
+    len1 = int(next_fast_len(approximate))  # type: ignore # wrong type hint for next_fast_len
+    return (length % len1,) + (length // len1) * (len1,)
 
 
 def enclosing_circle(
     x: Array, enforce_gain_free=False
-) -> tuple[complex, float] | tuple[NDArray[np.complex128], NDArray[np.float64]]:
+) -> tuple[complex, float, float] | tuple[NDArray[np.complex128], NDArray[np.float64], float]:
     """Computes a circle enclosing all complex values in the array
 
     todo: remove from Array class
@@ -335,21 +366,20 @@ def enclosing_circle(
             If not, raises an error.
 
     Returns:
-        (c:complex, r:float) the center and radius of the circle
-        For BlockArrays, returns (c:NDArray[np.complex128], r:NDArray[np.float64]) the center and radius of the circle for each block.
+        complex or NDArray[np.complex128]: the center of the circle
+        float or NDArray[np.float64]: the radius of the circle
+        float: the maximum absolute value of all elements in the array
     """
     if isinstance(x, BlockArray):
         c = np.empty(x.blocks.shape, dtype=np.complex128)
         r = np.empty(x.blocks.shape, dtype=np.float64)
+        m = np.empty(x.blocks.shape, dtype=np.float64)
         for idx, block in np.ndenumerate(x.blocks):
-            c[idx], r[idx] = enclosing_circle(block, enforce_gain_free=enforce_gain_free)  # type: ignore
-        return c, r
+            c[idx], r[idx], m[idx] = enclosing_circle(block, enforce_gain_free=enforce_gain_free)  # type: ignore
+        return c, r, m.max()
     elif isinstance(x, NumpyArray) or isinstance(x, CupyArray):
-        # we could convert this to a kernel to avoid
-        # memory allocation in the last step.
-        # however, since this is only done once, before
-        # other data is allocated,
-        # it is probably not worth the effort.
+        # todo: convert to actual smallest circle
+        # todo: compute max absolute value instead of approximation.
         r_min = x.d.real.min()
         r_max = x.d.real.max()
         i_min = x.d.imag.min()
@@ -359,7 +389,9 @@ def enclosing_circle(
 
         c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
         r = abs(x.d - c).max()
-        return complex(c), float(r)
+        # note: to avoid memory allocation, the maximum absolute value is approximated as |c| + r,
+        # which is an upper bound on the maximum absolute value of the elements in the array.
+        return complex(c), float(r), abs(c) + r
 
     else:
         raise NotImplementedError(f"enclosing_circle not implemented for {x.__class__}")

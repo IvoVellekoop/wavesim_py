@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from wavesim.engine.medium import Medium
+from wavesim.engine.medium import Medium, _find_efficient_splitting, _find_efficient_splitting_nd
 from wavesim.utilities.utilities import all_close
 
 from . import backends
@@ -46,7 +46,24 @@ def test_padding():
     # assert all_close(m.permittivity.gather()[m.roi_slices].imag, permittivity, plot=True)
 
 
-# todo: translate test below
+def test_find_efficient_splitting():
+    assert _find_efficient_splitting(31, n_domains=1, flexible=True) == (32,)
+    assert _find_efficient_splitting(31, n_domains=2, flexible=False) == (15, 16)
+    assert _find_efficient_splitting(1023, n_domains=3, flexible=True) == (350, 350, 350)
+    assert _find_efficient_splitting(1023, n_domains=3, flexible=False) == (337, 343, 343)
+
+    # the _nd version returns split-points (not domain sizes)
+    nd_split, padded_shape = _find_efficient_splitting_nd(
+        np.array((1023, 191)), n_domains=(3, 2), flexible=(True, False)
+    )
+    assert nd_split == (
+        (350, 700),
+        (95,),
+    )
+    assert padded_shape.tolist() == [1050, 191]
+
+
+# to`do: translate test below
 # @pytest.mark.parametrize("backend", backends)
 # @pytest.mark.parametrize(
 #     "boundary_widths, strength",

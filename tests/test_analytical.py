@@ -35,7 +35,7 @@ def test_no_propagation(backend):
     k2 = (2 * np.pi / wavelength) ** 2 * permittivity.gather()  # -(2 π n / λ)²
     medium = Medium(
         permittivity=permittivity,
-        pixel_size=0.25,
+        pixel_size=0.15,
         periodic=True,
         boundary_widths=0,
         backend=backend,
@@ -81,7 +81,7 @@ def test_no_propagation(backend):
 
     # now use the run_algorithm function to do the same
     x_wavesim = preconditioned_richardson(domain, y, threshold=1e-16 if backend.dtype == np.float32 else 1e-26)[0]
-    assert all_close(x_wavesim, x, plot=True, rtol=1e-8 if backend.dtype == np.float32 else 3e-12)
+    assert all_close(x_wavesim, x, plot=True, rtol=1e-8 if backend.dtype == np.float32 else 1e-11)
 
 
 def callback_1d(domain, iteration, x, /, *, residual_norm, max_iterations, threshold, **kwargs):

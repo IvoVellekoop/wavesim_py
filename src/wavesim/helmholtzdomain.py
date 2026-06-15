@@ -1,9 +1,8 @@
-from typing import Any, Sequence
-
 import numpy as np
 import numba
 import cupy
 from numpy._typing import NDArray
+import logging
 
 from wavesim.domain import Domain
 from wavesim.engine import NumpyArray, Array, CupyArray, block_shape, block_enumerate, copy
@@ -11,6 +10,8 @@ from wavesim.engine.cupyarray import CupyBackend
 from wavesim.engine.medium import Medium
 from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.utilities import laplace_kernel_1d
+
+logger = logging.getLogger(__name__)
 
 
 class Helmholtz(Domain):
@@ -26,7 +27,9 @@ class Helmholtz(Domain):
     ):
         if permittivity.blocked:
             raise ValueError("Blocked media are not supported. Please use HelmholtzSplit instead.")
+
         super().__init__(medium=permittivity, vector_shape=permittivity.full_shape)
+        self._medium.check_pixel_size(wavelength)
 
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2

@@ -61,6 +61,8 @@ def test_find_efficient_splitting():
         (95,),
     )
     assert padded_shape.tolist() == [1050, 191]
+    nd_split, padded_shape = _find_efficient_splitting_nd((13, 25, 48), (1, 1, 1), (False, False, False))
+    assert padded_shape.tolist() == [13, 25, 48]
 
 
 # to`do: translate test below

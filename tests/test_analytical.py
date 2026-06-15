@@ -126,7 +126,7 @@ def test_residual(backend, shape: tuple[int, ...], boundary_width: int):
     permittivity = random_permittivity(shape, backend)
     medium = Medium(
         permittivity=permittivity,
-        pixel_size=0.25,
+        pixel_size=0.2,
         periodic=True,
         boundary_widths=boundary_width,
         boundary_strength=1.0,

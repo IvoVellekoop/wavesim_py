@@ -374,7 +374,7 @@ def block_enumerate(*args) -> Generator[tuple[Any, ...], None, None]:
     # arguments are BlockArray, Array or NDArray[Array]
     args = [_as_ndarray(x) for x in args]
     for idx in np.ndindex(args[0].shape):
-        yield idx, *tuple(a[idx] if isinstance(a, Array) else a for a in args)
+        yield idx, *tuple(a[idx] if isinstance(a, np.ndarray) else a for a in args)
 
 
 def block_map(x: Array | NDArray[np.generic], func: Callable) -> np.ndarray:

@@ -86,10 +86,8 @@ class Medium:
         self.ndim = permittivity.ndim
         self.pixel_size = tuple(pixel_size) if isinstance(pixel_size, Iterable) else (pixel_size,) * self.ndim
         self.flexible_widths = bool(flexible_widths)
-        self.boundary_strength = float(boundary_strength)
         self.backend = backend
         self.center_radius_override = center_radius_override
-        self.roi_shape = permittivity.shape
         self.backend = backend
         self.scaling_applied = False  # to be set by '_scale' method
         self.scale: complex | NDArray[np.complex128] = 0.0j  # will be set in the '_scale' method
@@ -98,10 +96,16 @@ class Medium:
         # extend all inputs to the number of dimensions
         self.boundary_widths = np.zeros((self.ndim, 2), dtype=np.int64)
         self.boundary_widths[:, :] = np.atleast_1d(boundary_widths)
+        self.roi_shape = (
+            permittivity.shape
+            if copy_data
+            else tuple(permittivity.shape[d] - sum(self.boundary_widths[d]) for d in range(self.ndim))
+        )
         self.periodic = np.zeros(self.ndim, dtype=bool)
         self.periodic[:] = periodic if periodic is not None else np.all(self.boundary_widths == 0, axis=-1)
         self.periodic = tuple(self.periodic)
         self.boundary_widths[self.periodic,] = 0  # ensure periodic boundaries have zero width
+        self.boundary_strength = float(boundary_strength) if self.boundary_widths.max() > 0 else 0.0
         self.boundary_function = np.empty(self.ndim, dtype=object)
         self.boundary_function[:] = np.atleast_1d(np.asarray(boundary_function))
 
@@ -134,15 +138,33 @@ class Medium:
             self.permittivity = backend.allocate(None, self.full_shape, is_complex=True)
             if self.blocked:
                 self.permittivity = BlockArray(self.permittivity, boundaries=self.domain_boundaries)
-            permittivity_roi = self.permittivity[self.roi_slices]
-            copy(permittivity_roi, permittivity)
+            copy(self.permittivity[self.roi_slices], permittivity)
+        elif isinstance(permittivity, Array):
+            # don't copy or pad the data, it is already in the correct shape including boundaries.
+            self.permittivity = permittivity
+        else:
+            raise ValueError("Invalid type for 'permittivity', should be Array if copy_data is False.")
 
+        center, radius, self._max_abs_permittivity, i_min = enclosing_circle(self.permittivity[self.roi_slices])  # type: ignore # permittivity[] is an array
         if center_radius_override is None:
-            center, radius, self._max_abs_permittivity = enclosing_circle(permittivity_roi, enforce_gain_free=True)
             radius: float | NDArray[np.float64] = np.maximum(radius, self.boundary_strength)
+            if radius < 1e-8:
+                # special case: homogeneous medium with some loss
+                raise ValueError(
+                    f"Permittivity is (almost) constant, with a minimum value of {i_min} and a maximum value of {self._max_abs_permittivity}. "
+                    "A solution may not exist."
+                )
+            if i_min < 0:
+                raise ValueError(
+                    f"Permittivity cannot contain gain (i.e. negative imaginary part), but the minimum value is {i_min}"
+                )
+            if i_min < 1e-8 and self.boundary_strength < 1e-8:
+                raise ValueError(
+                    f"The simulation has (almost) no absorption and the boundaries are periodic. A solution may not exist."
+                )
         else:
             center, radius = center_radius_override  # todo: not tested
-            self._max_abs_permittivity = abs(center) + radius
+
         self._center = center
         self._radius = radius
 
@@ -196,6 +218,11 @@ class Medium:
                 (left if idx[d] == 0 else 0, right if idx[d] == self.n_domains[d] - 1 else 0)
                 for d, (left, right) in enumerate(self.boundary_widths)
             )
+            if any(np.sum(boundary_widths, axis=-1) > block.shape):
+                raise ValueError(
+                    f"Block {idx} is too small for the specified boundary widths {boundary_widths}. "
+                    f"Block shape: {block.shape}, full shape: {self.full_shape}, boundary widths: {self.boundary_widths}"
+                )
             media[idx] = Medium(
                 block,
                 pixel_size=self.pixel_size,
@@ -218,7 +245,10 @@ class Medium:
         shortest_wavelength = wavelength / np.sqrt(self._max_abs_permittivity)
         max_pixel_size = max(self.pixel_size)
         if max_pixel_size >= shortest_wavelength / 2:
-            raise ValueError("Pixel size must be < wavelength/2")
+            raise ValueError(
+                f"Pixel size must be smaller than half of the wavelength in the medium with the highest permittivity."
+                f"The current pixel size is {max_pixel_size} and the smallest posisble pixel size is  {shortest_wavelength/2}."
+            )
         if max_pixel_size >= shortest_wavelength / 3:
             logger.warning(
                 "Pixel size is recommended to be < wavelength/3 for better accuracy. Consider using a smaller pixel size for better results."
@@ -281,7 +311,7 @@ class Medium:
 
 
 def _find_efficient_splitting_nd(
-    shape: NDArray[np.integer], n_domains: tuple[int, ...], flexible: tuple[bool, ...]
+    shape: Iterable[int], n_domains: tuple[int, ...], flexible: tuple[bool, ...]
 ) -> tuple[tuple[tuple[int, ...], ...], NDArray[np.integer]]:
     """Splits `shape` in to `n_domains` as equally and efficiently as possible.
 
@@ -320,7 +350,9 @@ def _find_efficient_splitting(length: int, n_domains: int, flexible: bool) -> tu
         fast_len = int(next_fast_len(length))  # type: ignore # wrong type hint for next_fast_len
         if not flexible and fast_len != length:
             logger.warning(f"Size {length} is not efficient for FFT.")
-        return (fast_len,)
+            return (length,)
+        else:
+            return (fast_len,)
 
     # find a set of efficient sizes that are close to the desired size of each subdomain
     approximate = round(length / n_domains)
@@ -340,7 +372,7 @@ def _find_efficient_splitting(length: int, n_domains: int, flexible: bool) -> tu
             best_combination = combi
 
     # no exact fit found, pad a bit
-    if best_remainder < 0 is not None:
+    if best_remainder < 0:
         return tuple(sorted(best_combination))  # type: ignore # best_combination is not None here
 
     # split into as many len1 as possible, and one smaller domain to make up the total length
@@ -350,8 +382,8 @@ def _find_efficient_splitting(length: int, n_domains: int, flexible: bool) -> tu
 
 
 def enclosing_circle(
-    x: Array, enforce_gain_free=False
-) -> tuple[complex, float, float] | tuple[NDArray[np.complex128], NDArray[np.float64], float]:
+    x: Array,
+) -> tuple[complex, float, float, float] | tuple[NDArray[np.complex128], NDArray[np.float64], float, float]:
     """Computes a circle enclosing all complex values in the array
 
     todo: remove from Array class
@@ -361,22 +393,20 @@ def enclosing_circle(
 
     max ``|x-c|`` ≤ r
 
-    Arguments:
-        enforce_gain_free: When True, this check if the real part of the array elements is non-negative.
-            If not, raises an error.
-
     Returns:
         complex or NDArray[np.complex128]: the center of the circle
         float or NDArray[np.float64]: the radius of the circle
         float: the maximum absolute value of all elements in the array
+        float: the minimum imaginary part of all elements in the array
     """
     if isinstance(x, BlockArray):
         c = np.empty(x.blocks.shape, dtype=np.complex128)
         r = np.empty(x.blocks.shape, dtype=np.float64)
         m = np.empty(x.blocks.shape, dtype=np.float64)
+        i_min = np.empty(x.blocks.shape, dtype=np.float64)
         for idx, block in np.ndenumerate(x.blocks):
-            c[idx], r[idx], m[idx] = enclosing_circle(block, enforce_gain_free=enforce_gain_free)  # type: ignore
-        return c, r, m.max()
+            c[idx], r[idx], m[idx], i_min[idx] = enclosing_circle(block)  # type: ignore
+        return c, r, m.max(), i_min.min()
     elif isinstance(x, NumpyArray) or isinstance(x, CupyArray):
         # todo: convert to actual smallest circle
         # todo: compute max absolute value instead of approximation.
@@ -384,14 +414,12 @@ def enclosing_circle(
         r_max = x.d.real.max()
         i_min = x.d.imag.min()
         i_max = x.d.imag.max()
-        if enforce_gain_free and i_min < 0:
-            raise ValueError("Imaginary part of the array musts be non-negative.")
 
         c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
         r = abs(x.d - c).max()
         # note: to avoid memory allocation, the maximum absolute value is approximated as |c| + r,
         # which is an upper bound on the maximum absolute value of the elements in the array.
-        return complex(c), float(r), abs(c) + r
+        return complex(c), float(r), abs(c) + r, i_min
 
     else:
         raise NotImplementedError(f"enclosing_circle not implemented for {x.__class__}")

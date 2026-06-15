@@ -3,8 +3,8 @@ from typing import Iterable, Sequence, Callable
 import numpy as np
 from numpy.typing import NDArray
 from scipy.fft import next_fast_len
-from wavesim.engine.array import Array, Backend
-from wavesim.engine.blockarray import BlockArray, block_map
+from wavesim.engine.array import Array, Backend, copy
+from wavesim.engine.blockarray import BlockArray, block_enumerate
 from wavesim.engine.cupyarray import CupyArray
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.functions import boundary_spec
@@ -59,12 +59,13 @@ class Medium:
         backend: Backend,
         boundary_widths: boundary_spec = 32,
         periodic: bool | Sequence[bool] | NDArray[np.bool_] | None = None,
-        boundary_function: Callable | str | Sequence[Callable | str] = linear_ramp_absorption,
+        boundary_function: Callable | str | Sequence[Callable | str] | NDArray[np.object_] = linear_ramp_absorption,
         flexible_widths: bool = True,
         boundary_strength: float = 1.0,
         center_radius_override: tuple[complex, float] | None = None,
         n_domains: tuple[int, ...] | None = None,
         domain_boundaries: tuple[tuple[int, ...], ...] | None = None,
+        copy_data: bool = True,
     ):
         """Represents the medium in which the wave propagates, including the permittivity distribution and the absorbing boundaries.
 
@@ -78,6 +79,8 @@ class Medium:
             n_domains: The number of domains to divide the medium into. The domains are approximately equally sized.
                 If None (default), the medium is treated as a single domain.
             domain_boundaries: The exact position of the boundaries between domains. Can be used instead of n_domains for fine control.
+            copy_data: Whether to copy the permittivity array into the medium. If False, the permittivity array is used directly and may be overwritten
+                when boundaries are added. For internal use only.
         """
         # store basic attributes
         self.ndim = permittivity.ndim
@@ -107,14 +110,10 @@ class Medium:
         if n_domains is None and domain_boundaries is None:
             self.blocked = False  # single domain case
             self.n_domains = (1,) * self.ndim
-        elif (
-            n_domains is None and domain_boundaries is not None
-        ):  # user-provided domain boundaries, but no n_domains specified
+        elif n_domains is None and domain_boundaries is not None:
             self.blocked = True
             self.n_domains = tuple(len(splits) + 1 for splits in domain_boundaries)
-        elif (
-            n_domains is not None and domain_boundaries is None
-        ):  # user-provided n_domains, but no domain boundaries specified
+        elif n_domains is not None and domain_boundaries is None:
             self.blocked = True
             self.n_domains = tuple(n_domains)
         else:
@@ -131,11 +130,13 @@ class Medium:
         # place the array in the proper backend don't apply the absorbing boundaries yet
         # scaling and application of the absorbing boundaries is done in the '_scale' method
         # todo allow different backends for different blocks
-        self.permittivity = backend.allocate(None, self.full_shape, is_complex=True)
-        if self.blocked:
-            self.permittivity = BlockArray(self.permittivity, boundaries=self.domain_boundaries)
-        permittivity_roi = self.permittivity[self.roi_slices]
-        permittivity_roi.copy_from(permittivity)
+        if copy:
+            self.permittivity = backend.allocate(None, self.full_shape, is_complex=True)
+            if self.blocked:
+                self.permittivity = BlockArray(self.permittivity, boundaries=self.domain_boundaries)
+            permittivity_roi = self.permittivity[self.roi_slices]
+            copy(permittivity_roi, permittivity)
+
         if center_radius_override is None:
             center, radius = enclosing_circle(permittivity_roi, enforce_gain_free=True)
             radius: float | NDArray[np.float64] = np.maximum(radius, self.boundary_strength)
@@ -169,6 +170,45 @@ class Medium:
         if crop:
             retval = retval[self.roi_slices]
         return retval
+
+    def split(self, radius_offset: float = 0.0) -> NDArray[np.object_]:
+        """Splits the medium into blocks according to the previously specified domain boundaries.
+
+        All blocks are Medium objects with the same scale, but possibly different shifts.
+        The effective radius is computed as max(radius) + radius_offset,
+        where radius is the radius that is found for each block.
+
+        Args:
+            radius_offset: A value to add to the maximum radius.
+        Returns:
+            A ndarray of Medium objects corresponding to the domains defined by the domain boundaries.
+        """
+        if not self.blocked:
+            raise ValueError(
+                "Cannot split a non-blocked medium. Please specify n_domains or domain_boundaries during initialization."
+            )
+
+        radius = self._radius.max() + radius_offset  # type: ignore
+        media = np.empty(self.n_domains, dtype=object)
+        for idx, block, center in block_enumerate(self.permittivity, self._center):
+            # only apply outside boundaries
+            boundary_widths = tuple(
+                (left if idx[d] == 0 else 0, right if idx[d] == self.n_domains[d] - 1 else 0)
+                for (left, right), d in enumerate(self.boundary_widths)
+            )
+            media[idx] = Medium(
+                block,
+                pixel_size=self.pixel_size,
+                backend=self.backend,
+                boundary_widths=boundary_widths,
+                periodic=tuple(self.periodic[d] and self.n_domains[d] == 1 for d in range(self.ndim)),
+                boundary_function=self.boundary_function,
+                flexible_widths=False,  # blocks were already copied
+                boundary_strength=self.boundary_strength,
+                center_radius_override=(center, radius),
+                copy_data=False,
+            )
+        return media
 
     def _scale(
         self, base_scale: complex, pre_multiplier: float, for_vector_field: bool = False

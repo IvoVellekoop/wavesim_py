@@ -1,3 +1,4 @@
+from types import NotImplementedType
 from typing import Any, Sequence, Generator, overload
 from numba import njit
 
@@ -93,17 +94,16 @@ class NumpyArray(Array):
     def gather(self) -> NDArray[np.number]:
         return self.d
 
-    def copy_from(self, source):
+    def _copy_from(self, source: "NumpyArray | scalar | np.ndarray") -> NotImplementedType | None:
         if isinstance(source, NumpyArray):
-            np.copyto(self.d, source.d)
-        elif np.isscalar(source):
+            source = source.d
+
+        if np.isscalar(source):
             self.d.fill(source)
         elif isinstance(source, np.ndarray):
             np.copyto(self.d, source)
-        elif isinstance(source, Array):
-            source.copy_to(self)
         else:
-            raise ValueError(f"Cannot copy from source of type {type(source)}")
+            return NotImplemented
 
     def inner_product(self, other: "NumpyArray") -> complex:
         return complex(np.vdot(self.d, other.d))  # type: ignore

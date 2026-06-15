@@ -3,7 +3,7 @@ import pytest
 import numpy as np
 from matplotlib import pyplot as plt
 
-from wavesim.engine import Array, SparseArray, Backend
+from wavesim.engine import Array, SparseArray, Backend, copy
 from wavesim.engine.cupyarray import CupyBackend
 from wavesim.engine.medium import Medium
 from wavesim.engine.numpyarray import NumpyBackend
@@ -151,7 +151,7 @@ def test_residual(backend, shape: tuple[int, ...], boundary_width: int):
     source.add(x, out=x)
     preconditioner(domain, x, out=x)  # [x] = B(L+1)⁻¹y
     init_norm = x.norm_squared()  # inverse of initial norm, 1 / norm([x])
-    x.copy_from(0.0)  # Clear [x]
+    copy(x, 0.0)  # Clear [x]
 
     residual_norm = preconditioned_iteration(domain, x, out=out, tmp=out, alpha=0.75, compute_norm2=True, source=source)
 

@@ -1,17 +1,19 @@
 import numpy as np
 from typing import Callable, Optional, Sequence
 
-from wavesim.engine.blockarray import split_equally
-from wavesim.engine.cupyarray import CupyBackend
-from wavesim.engine.functions import BoundarySpecs, pad_linear_absorption
-from wavesim.engine.medium import Medium
-from wavesim.engine.numpyarray import NumpyBackend
-
-from .engine import BlockArray, SparseArray, Array
-from .utilities import add_absorbing_boundaries
-from .helmholtzdomain import Helmholtz
-from .maxwelldomain import Maxwell
-from .iteration import preconditioned_richardson
+from wavesim import (
+    CupyBackend,
+    NumpyBackend,
+    Medium,
+    Array,
+    SparseArray,
+    copy,
+    Medium,
+    Helmholtz,
+    HelmholtzSplit,
+    Maxwell,
+)
+from wavesim.iteration import preconditioned_richardson
 
 
 def simulate(

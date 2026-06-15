@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
-from typing import Sequence, SupportsIndex, overload
+from types import NotImplementedType
+from typing import Sequence, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -51,7 +52,7 @@ class Array(ABC):
         if all(not isinstance(s, slice) for s in slices):
             # convert integer indices to slices, to avoid collapsing the dimension
             slices = tuple(slice(s, s + 1) for s in slices)  # type: ignore # type checker cannot see that 'slices' are all ints here
-        self[slices].copy_from(value)
+        copy(self[slices], value)
 
     @property
     def ndim(self):
@@ -106,24 +107,29 @@ class Array(ABC):
         else:
             return retval
 
-    @abstractmethod
-    def copy_from(self, source):
+    def _copy_from(self, source) -> NotImplementedType | None:
         """Copy the data from another source
 
         It is up to the implementation to decide if the type and format of the source are acceptable, and to perform any necessary conversions.
+        Do not call this function directly. Instead use the `copy` function.
+
         Args:
             source: the data to copy from. This may be a scalar, a numpy array, or another Array object, or anything else that the backend supports.
+        Returns:
+            None if the copy was successful, or NotImplemented if the source type is not supported.
         """
-        ...
+        return NotImplemented
 
-    def copy_to(self, out: "Array"):
+    def _copy_to(self, out: "Array") -> NotImplementedType | None:
         """Copy the data to the output array
 
-        By default, this just calls `out.copy_from(self)`.
-        However, array implementations may override it to enable copying to outputs
-        that don't 'know' about the input type. (see SparseArray for an example)
+        It is up to the implementation to decide if the type and format of the output are acceptable, and to perform any necessary conversions.
+        Do not call this function directly. Instead use the `copy` function.
+
+        Args:
+            out: the output array to copy to.
         """
-        out.copy_from(self)
+        return NotImplemented
 
     @abstractmethod
     def gather(self) -> NDArray[np.number]:
@@ -186,7 +192,6 @@ class Array(ABC):
         """
         ...
 
-    # region Functions that have a default implementation in terms of other functions
     def lerp(self, b: "Array | scalar", weight: "Array | scalar", /, *, out: "Array"):
         """Computes out = (1-weight)·self + weight·b = self + weight · (b-self)
 
@@ -305,4 +310,25 @@ class Backend(ABC):
         return f"{self.__class__.__name__}({self.dtype})"
 
 
-# endregion
+def copy(dst: Array, src):
+    """Copy the data from src to dst, performing any necessary conversions.
+
+    This is a helper function that calls the appropriate copy method on the source or destination array.
+    The function first tries to call the _copy_from method of the source array, and if that returns NotImplemented,
+    it calls the _copy_to method of the destination array.
+    If both methods return NotImplemented, the source array is converted to a np.ndarray (using gather),
+    and _copy_from is retried. If this also fails, a NotImplementedError is raised.
+
+    Args:
+        dst: the destination array to copy to
+        src: the source array or scalar to copy from
+    """
+    if dst._copy_from(src) is None:
+        return
+    if isinstance(src, Array):
+        if src._copy_to(dst) is None:
+            return
+        if dst._copy_from(src.gather()) is None:
+            return
+
+    raise NotImplementedError(f"Cannot copy from source of type {type(src)} to destination of type {type(dst)}")

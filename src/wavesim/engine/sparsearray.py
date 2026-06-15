@@ -1,8 +1,8 @@
-from typing import Sequence, SupportsIndex, overload
+from typing import Sequence, overload
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from wavesim.engine.array import Array, scalar, Backend, array_index, array_slices
+from wavesim.engine.array import Array, scalar, Backend, array_index, array_slices, copy
 from wavesim.engine.index_utils import shape_like, slices_to_pos
 from wavesim.engine.numpyarray import NumpyArray
 
@@ -98,9 +98,9 @@ class SparseArray(Array):
 
     def gather(self) -> NDArray[np.number]:
         result = NumpyArray(None, shape=self.shape, dtype=self.dtype)
-        result.copy_from(0.0)  # first set the output to zero, then add the sparse parts
+        copy(result, 0.0)  # first set the output to zero, then add the sparse parts
         for a_, out_ in blocked(self, result):
-            out_.copy_from(a_.gather())
+            copy(out_, a_.gather())
         return result.gather()
 
     @overload
@@ -191,7 +191,7 @@ class SparseArray(Array):
             if isinstance(beta, Array):
                 beta.multiply(b, out=out)  # todo: not tested
             else:
-                out.copy_from(beta * b)  # both scalar
+                copy(out, beta * b)  # both scalar
         else:
             b.multiply(beta, out=out)
 
@@ -205,14 +205,14 @@ class SparseArray(Array):
         The output should be a full array, or this array itself.
         """
         if out is not self:
-            out.copy_from(0.0)
+            copy(out, 0.0)
         for a_, b_, out_ in blocked(self, b, out):
             a_.multiply(b_, out=out_)
 
     def add(self, b: "Array | scalar", /, *, out: Array):
         """Computes out = a+b"""
         # copy b, then add the sparse parts
-        out.copy_from(b)
+        copy(out, b)
         for a_, out_ in blocked(self, out):
             a_.add(out_, out=out_)
 
@@ -222,7 +222,7 @@ class SparseArray(Array):
         if isinstance(b, Array):
             b.scale(-1, out=out)
         else:
-            out.copy_from(-b)  # todo: not tested
+            copy(out, -b)  # todo: not tested
         for a_, out_ in blocked(self, out):
             a_.add(out_, out=out_)
 
@@ -230,14 +230,15 @@ class SparseArray(Array):
     def is_full(self):
         return False
 
-    def copy_from(self, source):
-        raise NotImplementedError("SparseArray does not support copying from another array")
+    def _copy_from(self, source):
+        # copying to a sparse array is not supported
+        return NotImplemented
 
-    def copy_to(self, out: Array):
+    def _copy_to(self, out: Array):
         """Copies the sparse array to a full array."""
-        out.copy_from(0.0)  # first set the output to zero, then add the sparse parts
+        copy(out, 0.0)  # first set the output to zero, then add the sparse parts
         for a_, out_ in blocked(self, out):
-            out_.copy_from(a_)
+            copy(out_, a_)
 
     @staticmethod
     def point(*, value: scalar = 1.0, at: shape_like, shape: shape_like, backend: Backend):

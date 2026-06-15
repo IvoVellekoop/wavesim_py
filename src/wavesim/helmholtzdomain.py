@@ -6,16 +6,7 @@ import cupy
 from numpy._typing import NDArray
 
 from wavesim.domain import Domain
-from wavesim.engine import (
-    NumpyArray,
-    Array,
-    CupyArray,
-    block_shape,
-    block_enumerate,
-    edges,
-    block_iter,
-    Backend,
-)
+from wavesim.engine import NumpyArray, Array, CupyArray, block_shape, block_enumerate, edges, block_iter, Backend, copy
 from wavesim.engine.cupyarray import CupyBackend
 from wavesim.engine.medium import Medium
 from wavesim.engine.numpyarray import NumpyBackend
@@ -86,7 +77,7 @@ class Helmholtz(Domain):
     def propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x."""
         if not x.is_full:
-            x.copy_to(out)
+            copy(out, x)
             x = out
 
         axes = tuple(range(x.ndim))
@@ -101,7 +92,7 @@ class Helmholtz(Domain):
         and can be used to evaluate the residue of the solution.
         """
         if not x.is_full:
-            x.copy_to(out)  # todo: not tested
+            copy(out, x)  # todo: not tested
             x = out
 
         axes = tuple(range(x.ndim))
@@ -110,99 +101,99 @@ class Helmholtz(Domain):
         out.ifft(axes=axes, out=out)
 
 
-class _HelmholtzDomainV:
-    """Subdomain of the Helmholtz equation with a wrapping correction incorporated in the medium operator."""
+# class _HelmholtzDomainV:
+#     """Subdomain of the Helmholtz equation with a wrapping correction incorporated in the medium operator."""
 
-    def __init__(
-        self,
-        permittivity: Array,
-        pixel_size: float,
-        shift: complex,
-        v_scat_norm: float,
-        periodic: Sequence[bool],
-        single_block: np.ndarray,
-        boundary_widths,
-        backend: Backend,
-    ):
-        #
-        # per domain data:
-        #   - kernels
-        #   - V_wrap
-        #   - B_scat = 1 - V_scat
-        ndim = permittivity.ndim
-        shape = permittivity.shape
+#     def __init__(
+#         self,
+#         permittivity: Array,
+#         pixel_size: float,
+#         shift: complex,
+#         v_scat_norm: float,
+#         periodic: Sequence[bool],
+#         single_block: np.ndarray,
+#         boundary_widths,
+#         backend: Backend,
+#     ):
+#         #
+#         # per domain data:
+#         #   - kernels
+#         #   - V_wrap
+#         #   - B_scat = 1 - V_scat
+#         ndim = permittivity.ndim
+#         shape = permittivity.shape
 
-        # parameter validation
-        if any(boundary_widths.flat) < 0:
-            raise ValueError("boundary_width must be non-negative")
-        for d in range(ndim):
-            if not single_block[d] or not periodic[d]:  # need correction along this dimension
-                if shape[d] < 2 * np.max(boundary_widths[d]):
-                    raise ValueError(
-                        f"Domain shape {shape} is too small for the given boundary width {boundary_widths[d]}"
-                    )
-                if any(boundary_widths[d]) == 0:
-                    raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
+#         # parameter validation
+#         if any(boundary_widths.flat) < 0:
+#             raise ValueError("boundary_width must be non-negative")
+#         for d in range(ndim):
+#             if not single_block[d] or not periodic[d]:  # need correction along this dimension
+#                 if shape[d] < 2 * np.max(boundary_widths[d]):
+#                     raise ValueError(
+#                         f"Domain shape {shape} is too small for the given boundary width {boundary_widths[d]}"
+#                     )
+#                 if any(boundary_widths[d]) == 0:
+#                     raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
 
-    def medium(self, x: Array, /, *, out: Array):
-        """Applies the operator 1-V_scat.
+#     def medium(self, x: Array, /, *, out: Array):
+#         """Applies the operator 1-V_scat.
 
-        Note:
-            Does not apply the wrapping correction. When part of a multi-domain,
-            the wrapping correction is applied by the medium() function of the multi-domain object
-            and this function should not be called directly.
-        """
-        # compute edge corrections and copy to neighbors input buffer
-        x_edges = edges(x, widths=self.boundary_widths, empty_as_none=True)
-        for idx, x_, v_wrap_, out_, t_out_ in block_enumerate(x_edges, self.v_wrap, self.edges_out, self.transfer_out):
-            if x_ is not None:
-                x_.matmul(v_wrap_, axis=idx[-2], out=out_)
-                if t_out_ is not None:
-                    t_out_.copy_from(out_)
+#         Note:
+#             Does not apply the wrapping correction. When part of a multi-domain,
+#             the wrapping correction is applied by the medium() function of the multi-domain object
+#             and this function should not be called directly.
+#         """
+#         # compute edge corrections and copy to neighbors input buffer
+#         x_edges = edges(x, widths=self.boundary_widths, empty_as_none=True)
+#         for idx, x_, v_wrap_, out_, t_out_ in block_enumerate(x_edges, self.v_wrap, self.edges_out, self.transfer_out):
+#             if x_ is not None:
+#                 x_.matmul(v_wrap_, axis=idx[-2], out=out_)
+#                 if t_out_ is not None:
+#                     t_out_.copy_from(out_)
 
-        # apply the scattering operator
-        self.B_scat.multiply(x, out=out)
+#         # apply the scattering operator
+#         self.B_scat.multiply(x, out=out)
 
-        # wait until all other domains have computed their edges
-        yield True  # not complete yet
+#         # wait until all other domains have computed their edges
+#         yield True  # not complete yet
 
-        # apply the edge corrections
-        o_edges = edges(out, widths=self.boundary_widths, empty_as_none=True)
-        for t_in_, w_in_, out_ in block_iter(self.transfer_in, self.wrapping_in, o_edges):
-            if t_in_ is not None:
-                out_.subtract(t_in_, out=out_)
-            if w_in_ is not None:
-                out_.add(w_in_, out=out_)
+#         # apply the edge corrections
+#         o_edges = edges(out, widths=self.boundary_widths, empty_as_none=True)
+#         for t_in_, w_in_, out_ in block_iter(self.transfer_in, self.wrapping_in, o_edges):
+#             if t_in_ is not None:
+#                 out_.subtract(t_in_, out=out_)
+#             if w_in_ is not None:
+#                 out_.add(w_in_, out=out_)
 
-        yield False  # done
+#         yield False  # done
 
-    def propagator(self, x: Array, /, *, out: Array):
-        """Applies the operator (L+1)^-1 x."""
-        if not x.is_full:
-            x.copy_to(out)
-            x = out
+#     def propagator(self, x: Array, /, *, out: Array):
+#         """Applies the operator (L+1)^-1 x."""
+#         if not x.is_full:
+#             copy(out, x)
+#             x = out
 
-        axes = tuple(range(x.ndim))
-        x.fft(axes=axes, out=out)
-        self._helmholtz_kernel(out, out=out)
-        out.ifft(axes=axes, out=out)
-        yield False  # done
+#         axes = tuple(range(x.ndim))
+#         x.fft(axes=axes, out=out)
+#         self._helmholtz_kernel(out, out=out)
+#         out.ifft(axes=axes, out=out)
+#         yield False  # done
 
-    def inverse_propagator(self, x: Array, out: Array):
-        """Applies the operator (L+1) x .
+#     def inverse_propagator(self, x: Array, out: Array):
+#         """Applies the operator (L+1) x .
 
-        This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,
-        and can be used to evaluate the residue of the solution.
-        """
-        if not x.is_full:
-            x.copy_to(out)  # todo: not tested
-            x = out
+#         This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,
+#         and can be used to evaluate the residue of the solution.
+#         """
+#         if not x.is_full:
+#             copy(out, x)
+#             x = out
 
-        axes = tuple(range(x.ndim))
-        x.fft(axes=axes, out=out)
-        self._inverse_helmholtz_kernel(out, out=out)
-        out.ifft(axes=axes, out=out)
-        yield False  # done
+#         axes = tuple(range(x.ndim))
+#         x.fft(axes=axes, out=out)
+#         self._inverse_helmholtz_kernel(out, out=out)
+#         out.ifft(axes=axes, out=out)
+#         yield False  # done
 
 
 def _laplace_kernel(length: int, periodic: bool, pixel_size: float) -> NDArray[np.float64]:

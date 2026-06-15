@@ -10,6 +10,7 @@ from wavesim.engine import (
     Array,
 )
 from wavesim.engine.numpyarray import NumpyArray
+from wavesim.engine import copy
 from wavesim.utilities import all_close
 from . import backends, random_vector
 
@@ -50,7 +51,7 @@ def test_set_with_array(backend, case):
     elif case == "scalar":
         source = 5.0
 
-    destination.copy_from(source)
+    copy(destination, source)
     assert all_close(destination, source)
 
 

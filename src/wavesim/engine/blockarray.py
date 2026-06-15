@@ -1,9 +1,9 @@
-from typing import Any, Callable, Sequence, Iterable, Generator, SupportsIndex, TypeVarTuple, overload
+from typing import Any, Callable, Sequence, Generator, TypeVarTuple, overload
 
 import numpy as np
 from numpy.typing import NDArray
 
-from wavesim.engine.array import scalar, Array, array_index, array_slices
+from wavesim.engine.array import scalar, Array, array_index, array_slices, copy
 from wavesim.engine.index_utils import slices_to_pos
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.sparsearray import SparseArray
@@ -68,21 +68,21 @@ class BlockArray(Array):
         """
         total = NumpyArray(None, shape=self.shape, dtype=self.dtype)
         for block, out in blocked(self, total):
-            out.copy_from(block.gather())
+            copy(out, block)
         return total.gather()
 
-    def copy_from(self, source):
+    def _copy_from(self, source: Array | np.ndarray | scalar) -> None:
         """Copies data from another Array, numpy array or scalar into this BlockArray."""
         if isinstance(source, np.ndarray):
             source = NumpyArray(source, copy=False)  # todo: not tested (remove?)
 
         for block, value_ in blocked(self, source):
-            block.copy_from(value_)
+            copy(block, value_)  # raises error if types are incompatible
 
-    def copy_to(self, out: Array):
+    def _copy_to(self, out: Array) -> None:
         """Copies data from this BlockArray into another Array."""
         for block, out_ in blocked(self, out):  # todo: not tested
-            out_.copy_from(block)
+            copy(out_, block)
 
     def inner_product(self, other: Array) -> complex:
         inner = 0.0

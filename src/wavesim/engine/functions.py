@@ -132,7 +132,7 @@ def pad(
             raise ValueError(f"Output array has shape {out.shape}, but expected {tuple(padded_widths)}")
 
     # copy the original array to the output array
-    out[roi_slices].copy_from(x)
+    copy(out[roi_slices], x)
 
     # apply the padding functions for each dimension
     for d, roi_slice in enumerate(roi_slices):

@@ -1,3 +1,5 @@
+from types import NotImplementedType
+
 import cupy as cp
 import cupyx.scipy.fft as cufft
 from cupy import cuda
@@ -109,23 +111,23 @@ class CupyArray(Array):
     def gather(self) -> NDArray[np.number]:
         return self.d.get()
 
-    def copy_from(self, source):
+    def _copy_from(self, source: Array | scalar | np.ndarray | cp.ndarray) -> NotImplementedType | None:
         # todo: think what should be part of copy_from, allocate, or constructor
-        if isinstance(source, CupyArray):
-            cp.copyto(self.d, source.d)
-        elif np.isscalar(source):
+        if isinstance(source, CupyArray) or isinstance(source, NumpyArray):
+            source = source.d
+
+        if np.isscalar(source):
             self.d.fill(source)
         elif isinstance(source, cp.ndarray):
             cp.copyto(self.d, source)  # todo: not tested.
-        elif isinstance(source, NumpyArray):
-            return self.copy_from(source.d)
         elif isinstance(source, np.ndarray):
             logger.warning(
-                "Allocating temporary array on GPU to copy from array. This may cause a significant slowdown."
+                "Allocating temporary array on GPU to copy from numpy array. "
+                "This may cause a significant slowdown. If possible, construct the CupyArray directly from the numpy array instead of copying."
             )
             cp.copyto(self.d, cp.asarray(source, dtype=self.d.dtype))
         else:
-            raise ValueError(f"Cannot copy from source of type {type(source)}")
+            return NotImplemented
 
     def inner_product(self, other: "CupyArray", /) -> complex:
         retval = cp.vdot(self.d, _get_value(other, self.d.dtype))  # type: ignore

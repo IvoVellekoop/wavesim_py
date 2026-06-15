@@ -7,7 +7,7 @@ from wavesim.engine import (
     SparseArray,
     BlockArray,
 )
-from wavesim.engine import medium
+from wavesim.engine import medium, copy
 from wavesim.engine.array import Backend
 from wavesim.engine.blockarray import split_equally
 from wavesim.engine.medium import Medium
@@ -115,7 +115,7 @@ def test_propagator(backend, n_size, n_domains):
     x_orig = random_vector(n_size, backend=backend)
     x = domain.allocate(None)
     ulptol = 3 * np.sqrt(np.log2(x.size))  # tolerance for fft
-    x.copy_from(x_orig)
+    copy(x, x_orig)
     domain.propagator(x, out=x)
     domain.inverse_propagator(x, out=x)
     assert all_close(x, x_orig, ulptol=ulptol)

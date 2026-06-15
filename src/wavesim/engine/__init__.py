@@ -1,5 +1,4 @@
 from .array import Array, scalar, Backend, copy
-from .functions import pad, edges, block_edges
 from .blockarray import BlockArray, block_map, block_shape, block_iter, block_enumerate
 from .numpyarray import NumpyArray, NumpyBackend
 from .cupyarray import CupyArray, CupyBackend

@@ -12,7 +12,7 @@ from time import time
 
 from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
 from wavesim.utilities.create_medium import random_permittivity
-from wavesim.utilities import add_absorbing_boundaries, plot_computed
+from wavesim.utilities import plot_computed
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.iteration import preconditioned_richardson
 

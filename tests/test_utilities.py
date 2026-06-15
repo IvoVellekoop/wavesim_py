@@ -2,12 +2,8 @@ import pytest
 import numpy as np
 from random import choice
 
-from wavesim.engine import edges, pad, BlockArray, block_edges
-from wavesim.engine.array import Backend
+from wavesim.engine import BlockArray
 from wavesim.engine.blockarray import split_equally
-from wavesim.engine.cupyarray import CupyBackend
-from wavesim.engine.functions import BoundarySpecs, pad_interpolate, pad_zero, pad_linear_absorption
-from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.utilities.create_source import point_source, gaussian_beam, plane_wave
 from wavesim.utilities import all_close
 from . import random_vector, backends
@@ -50,96 +46,6 @@ def test_partition_with_invalid_input(backend, n_domains):
     array = random_vector((3, 3, 3), backend)
     with pytest.raises(ValueError):
         BlockArray(array, boundaries=split_equally(array.shape, n_domains))
-
-
-@pytest.mark.parametrize("backend", backends)
-def test_edges(backend):
-    x = random_vector((5, 4, 6), backend)
-    widths = ((1, 1), (0, 0), (2, 3))
-    edges_ = edges(x, widths)
-    for d, e in enumerate(edges_):
-        for side in range(2):
-            w = widths[d][side]
-            slices = [slice(None)] * x.ndim
-            slices[d] = (slice(-w, None) if w != 0 else slice(-1, -1)) if side == 1 else slice(None, w)
-            shape = [5, 4, 6]
-            shape[d] = w
-            assert e[side].shape == tuple(shape)
-            assert all_close(e[side], x[*slices])
-
-
-@pytest.mark.parametrize("backend", backends)
-def test_block_edges(backend):
-    x = random_vector((8, 4, 6), backend)
-    bx = BlockArray(x, boundaries=[(2,), (), (1, 3)])
-    assert bx.blocks.shape == (2, 1, 3)
-    widths = ((1, 2), (0, 0), (1, 1))
-    edges_ = block_edges(bx, widths)
-    assert edges_.shape == (2, 1, 3, 3, 2)
-    assert all_close(edges_[0, 0, 0, 0, 0], x[:1, :, 0:1])
-    assert all_close(edges_[0, 0, 0, 0, 1], x[:2, :, 0:1])
-    assert all_close(edges_[1, 0, 0, 0, 0], x[2:3, :, 0:1])
-    assert all_close(edges_[1, 0, 0, 0, 1], x[-2:, :, 0:1])
-    assert edges_[0, 0, 0, 1, 0].shape == (2, 0, 1)
-
-
-@pytest.mark.parametrize("backend", backends)
-def test_pad_zero(backend):
-    x = random_vector((5, 4, 6), backend=backend)
-    boundary = BoundarySpecs(widths=[(1, 2), (0, 0), (3, 1)], padding_function=pad_zero, flexible_widths=False)
-    assert np.allclose(boundary.periodic, (False, True, False))
-    padded, roi = pad(x, boundary, backend=backend)
-
-    for _ in range(2):
-        assert padded.shape == tuple(x.shape[d] + sum(w) for d, w in enumerate(boundary.widths))
-        assert all_close(padded[roi], x)
-        padded[roi].subtract(x, out=padded[roi])
-        assert all_close(padded, 0)
-        pad(x, boundary, out=padded)  # try again, with pre-allocated output array
-
-
-@pytest.mark.parametrize("backend", backends)
-def test_pad_interpolate(backend):
-    x = backend.allocate((1, -1))
-    boundary = BoundarySpecs(widths=[(2, 3)], padding_function=pad_interpolate, flexible_widths=False)
-    padded, _ = pad(x, boundary, backend=backend)
-    assert padded.shape == (7,)
-    assert all_close(padded, np.array((1 / 3, 2 / 3, 1, -1, -2 / 3, -1 / 3, 0)))
-
-
-@pytest.mark.parametrize("backend", backends)
-@pytest.mark.parametrize(
-    "boundary_widths, strength",
-    [
-        (5, 0.5),
-        (((3, 2), (2, 1), (1, 6)), 0.5),
-    ],
-)
-def test_add_absorbing_boundaries(backend, boundary_widths, strength):
-    permittivity = backend.allocate(1, shape=(16, 14, 23))
-    boundary = BoundarySpecs(
-        widths=boundary_widths,
-        padding_function=pad_linear_absorption,
-        strength=strength,
-        flexible_widths=False,  # only for testing. In practice, flexible widths should be used to ensure efficient FFTs
-    )
-    result, roi = pad(permittivity, boundary, backend=backend, is_complex=True)
-    p = result.gather()
-    assert all_close(p[roi], permittivity)
-    assert np.all(p.imag >= 0)
-    # assert np.isclose(p.imag.max(), strength)
-    import matplotlib.pyplot as plt
-
-    plt.imshow(p[10, :, :].imag)
-    for d in range(p.ndim):
-        # check that the real part increases towards the center
-        # and the imaginary part decreases towards the center
-        b = boundary.widths[d % boundary.ndim]
-        assert np.all(np.diff(p.real[: b[0], 8, 8], axis=0) > 0)
-        assert np.all(np.diff(p.real[-b[1] :, 8, 8], axis=0) < 0)
-        assert np.all(np.diff(p.imag[: b[0], 8, 8], axis=0) < 0)
-        assert np.all(np.diff(p.imag[-b[1] :, 8, 8], axis=0) > 0)
-        p = np.moveaxis(p, 0, -1)
 
 
 def test_construct_source_point():

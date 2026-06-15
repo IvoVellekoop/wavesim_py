@@ -184,11 +184,10 @@ class Medium:
             A ndarray of Medium objects corresponding to the domains defined by the domain boundaries.
         """
         if not self.blocked:
-            raise ValueError(
-                "Cannot split a non-blocked medium. Please specify n_domains or domain_boundaries during initialization."
-            )
+            radius = self._radius + radius_offset  # type: ignore
+        else:
+            radius = self._radius.max() + radius_offset  # type: ignore
 
-        radius = self._radius.max() + radius_offset  # type: ignore
         media = np.empty(self.n_domains, dtype=object)
         for idx, block, center in block_enumerate(self.permittivity, self._center):
             # only apply outside boundaries

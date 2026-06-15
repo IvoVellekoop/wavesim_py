@@ -1,13 +1,9 @@
 import numpy as np
 import pytest
 
-from wavesim.engine.array import Backend
-from wavesim.engine.blockarray import split_equally
-from wavesim.engine.medium import Medium
-from wavesim.helmholtzdomain import Helmholtz
+from wavesim import Backend, Medium, Helmholtz, HelmholtzSplit
 from . import domain_operator, random_vector, random_permittivity, backends
 from wavesim.utilities import all_close, full_matrix
-from wavesim.engine import BlockArray
 
 """ Performs checks on the operators represented as matrices (accretivity, norm)."""
 
@@ -42,7 +38,7 @@ def construct_domain(n_size, n_domains, n_boundary, backend: Backend, periodic=(
     permittivity = random_permittivity(n_size, backend)
     medium = Medium(permittivity=permittivity, pixel_size=0.25, periodic=periodic, backend=backend, n_domains=n_domains)
     if n_domains is not None:
-        return HelmholtzSplit(permittivity=medium, wavelength=1.0, boundary_width=n_boundary)
+        return HelmholtzSplit(permittivity=medium, wavelength=1.0, buffer_width=n_boundary)
     else:
         return Helmholtz(permittivity=medium, wavelength=1.0)
 

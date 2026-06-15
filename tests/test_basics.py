@@ -33,7 +33,7 @@ def construct_domain(permittivity, n_domains, periodic, backend, boundary_width=
         n_domains=n_domains,
     )
     if n_domains is not None:
-        return HelmholtzSplit(permittivity=medium, boundary_width=boundary_width, wavelength=1.0)
+        return HelmholtzSplit(permittivity=medium, wavelength=1.0)
     else:
         return Helmholtz(permittivity=medium, wavelength=1.0)
 

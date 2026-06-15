@@ -44,3 +44,39 @@ def test_padding():
 
     # outside the roi, the scaled permittivity should taper off to 0 (almost 0?)
     # assert all_close(m.permittivity.gather()[m.roi_slices].imag, permittivity, plot=True)
+
+
+# todo: translate test below
+# @pytest.mark.parametrize("backend", backends)
+# @pytest.mark.parametrize(
+#     "boundary_widths, strength",
+#     [
+#         (5, 0.5),
+#         (((3, 2), (2, 1), (1, 6)), 0.5),
+#     ],
+# )
+# def test_add_absorbing_boundaries(backend, boundary_widths, strength):
+#     permittivity = backend.allocate(1, shape=(16, 14, 23))
+#     boundary = BoundarySpecs(
+#         widths=boundary_widths,
+#         padding_function=pad_linear_absorption,
+#         strength=strength,
+#         flexible_widths=False,  # only for testing. In practice, flexible widths should be used to ensure efficient FFTs
+#     )
+#     result, roi = pad(permittivity, boundary, backend=backend, is_complex=True)
+#     p = result.gather()
+#     assert all_close(p[roi], permittivity)
+#     assert np.all(p.imag >= 0)
+#     # assert np.isclose(p.imag.max(), strength)
+#     import matplotlib.pyplot as plt
+
+#     plt.imshow(p[10, :, :].imag)
+#     for d in range(p.ndim):
+#         # check that the real part increases towards the center
+#         # and the imaginary part decreases towards the center
+#         b = boundary.widths[d % boundary.ndim]
+#         assert np.all(np.diff(p.real[: b[0], 8, 8], axis=0) > 0)
+#         assert np.all(np.diff(p.real[-b[1] :, 8, 8], axis=0) < 0)
+#         assert np.all(np.diff(p.imag[: b[0], 8, 8], axis=0) < 0)
+#         assert np.all(np.diff(p.imag[-b[1] :, 8, 8], axis=0) > 0)
+#         p = np.moveaxis(p, 0, -1)

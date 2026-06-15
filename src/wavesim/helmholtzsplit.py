@@ -46,7 +46,7 @@ class HelmholtzSplit(Domain):
         self.v_wrap = tuple(self.backend.allocate(v) if v is not None else None for v in v_wrap)
 
         # Scale and split the medium. The returned blocks will all use the same scaling but may have different shifts.
-        blocks = permittivity.split(scale_offset=v_wrap_norm)
+        blocks = permittivity.split(radius_offset=v_wrap_norm)
 
         # allocate a regular Helmholtz domain for each block, and store them in a grid
         # also allocate buffers for transfer/wrapping corrections

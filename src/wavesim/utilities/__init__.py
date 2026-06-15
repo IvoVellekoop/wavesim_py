@@ -15,7 +15,6 @@ from .create_source import (
 from .plotting import plot_computed, plot_computed_and_reference
 from .utilities import (
     normalize,
-    add_absorbing_boundaries,
     laplace_kernel_1d,
     _ulp,
     plot_difference,

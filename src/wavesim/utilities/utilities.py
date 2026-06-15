@@ -1,11 +1,9 @@
 import numpy as np
 from numpy.typing import NDArray
-from typing import Sequence
 from scipy.special import exp1
 import matplotlib.pyplot as plt
 
-from wavesim.engine.array import Array, Backend, scalar
-from wavesim.engine.functions import BoundarySpecs, boundary_spec, edges, pad, pad_linear_absorption
+from wavesim.engine.array import Array, scalar
 from wavesim.engine.numpyarray import NumpyArray
 
 
@@ -27,43 +25,6 @@ def normalize(
         max_val = x.max()
     normalized_x = (x - min_val) / (max_val - min_val) * (b - a) + a  # type: ignore
     return normalized_x
-
-
-def add_absorbing_boundaries(
-    permittivity: Array | NDArray[np.number],
-    boundary_widths: boundary_spec,
-    strength: float,
-    *,
-    periodic: Sequence[bool] | bool | None = None,
-    backend: Backend,
-) -> tuple[Array, tuple[slice, ...]]:
-    """Pads the permittivity array with absorbing boundaries.
-
-    This convenience function uses `backend` to create a new array for the padded permittivity.
-    Note: may be removed in the future, as it is not strictly necessary and can be easily implemented by the user using `pad` and `edges`.
-
-    Args:
-        permittivity: The permittivity array
-        strength: Strength of the absorbing boundaries.
-            This is the largest imaginary part of the curve that is added to the permittivity
-        boundary_widths: Width of the absorbing boundaries as an array of shape (ndim, 2) or a
-            tuple of tuples (boundary_left, boundary_right), or a scalar to indicate all boundaries have the same width
-        periodic: Boolean for each axis, if True the boundary is periodic and no absorbing boundary is added.
-            This is especially useful when passing an integer value as boundary widths.
-
-    Returns:
-        tuple of
-        - permittivity: The permittivity array with absorbing boundaries added.
-        - roi: A tuple of slices that can be used to extract the original permittivity array from the padded array.
-    """
-    boundary = BoundarySpecs(
-        widths=boundary_widths,
-        padding_function=pad_linear_absorption,
-        periodic=periodic,
-        strength=strength,
-        flexible_widths=False,  # only for testing. In practice, flexible widths should be used to ensure efficient FFTs
-    )
-    return pad(permittivity, boundary, backend=backend, is_complex=True)
 
 
 def laplace_kernel_1d(pixel_size: float, length: int) -> NDArray[np.float64]:

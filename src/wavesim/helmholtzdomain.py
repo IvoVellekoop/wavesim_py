@@ -6,7 +6,7 @@ import cupy
 from numpy._typing import NDArray
 
 from wavesim.domain import Domain
-from wavesim.engine import NumpyArray, Array, CupyArray, block_shape, block_enumerate, edges, block_iter, Backend, copy
+from wavesim.engine import NumpyArray, Array, CupyArray, block_shape, block_enumerate, copy
 from wavesim.engine.cupyarray import CupyBackend
 from wavesim.engine.medium import Medium
 from wavesim.engine.numpyarray import NumpyBackend

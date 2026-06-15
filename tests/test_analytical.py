@@ -3,12 +3,8 @@ import pytest
 import numpy as np
 from matplotlib import pyplot as plt
 
-from wavesim.engine import Array, SparseArray, Backend, copy
-from wavesim.engine.cupyarray import CupyBackend
-from wavesim.engine.medium import Medium
-from wavesim.engine.numpyarray import NumpyBackend
-from wavesim.helmholtzdomain import Helmholtz
-from wavesim.utilities import add_absorbing_boundaries, all_close, analytical_solution, relative_error
+from wavesim import Array, SparseArray, Backend, copy, CupyBackend, NumpyBackend, Medium, Helmholtz
+from wavesim.utilities import all_close, analytical_solution, relative_error
 from wavesim.utilities.create_source import point_source
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
 from wavesim.simulate import simulate

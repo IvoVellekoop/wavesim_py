@@ -94,13 +94,10 @@ def simulate(
     positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
     source = SparseArray(data, at=positions, shape=shape)
 
-    # if n_domains is not None:
-    #     permittivity_array = BlockArray(
-    #         permittivity_array, boundaries=split_equally(permittivity_array.shape, n_domains)
-    #     )
-
     if vectorial:
         domain = Maxwell(permittivity=medium, wavelength=wavelength)
+    elif n_domains is not None:
+        domain = HelmholtzSplit(permittivity=medium, wavelength=wavelength)
     else:
         domain = Helmholtz(permittivity=medium, wavelength=wavelength)
 

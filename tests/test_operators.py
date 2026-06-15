@@ -40,14 +40,11 @@ parameters = [
 def construct_domain(n_size, n_domains, n_boundary, backend: Backend, periodic=(False, False, True)):
     """Construct a domain or multi-domain"""
     permittivity = random_permittivity(n_size, backend)
-    # if n_domains is not None:
-    #     permittivity = BlockArray(permittivity, boundaries=split_equally(permittivity.shape, n_domains))
-    medium = Medium(permittivity=permittivity, pixel_size=0.25, periodic=periodic, backend=backend)
-    return Helmholtz(
-        permittivity=medium,
-        wavelength=1.0,
-        boundary_width=n_boundary,
-    )
+    medium = Medium(permittivity=permittivity, pixel_size=0.25, periodic=periodic, backend=backend, n_domains=n_domains)
+    if n_domains is not None:
+        return HelmholtzSplit(permittivity=medium, wavelength=1.0, boundary_width=n_boundary)
+    else:
+        return Helmholtz(permittivity=medium, wavelength=1.0)
 
 
 @pytest.mark.parametrize("backend", backends)

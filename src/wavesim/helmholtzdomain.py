@@ -12,7 +12,6 @@ from wavesim.engine import (
     CupyArray,
     block_shape,
     block_enumerate,
-    BlockArray,
     edges,
     block_iter,
     Backend,
@@ -21,7 +20,6 @@ from wavesim.engine.cupyarray import CupyBackend
 from wavesim.engine.medium import Medium
 from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.utilities import laplace_kernel_1d
-from wavesim.wrapcorrecteddomain import DomainController
 
 
 class Helmholtz(Domain):
@@ -34,12 +32,10 @@ class Helmholtz(Domain):
         *,
         permittivity: Medium,
         wavelength: float,
-        boundary_width: int = 8,  # todo: rename (this is the width of the domain transfer region)
     ):
-        super().__init__(
-            medium=permittivity,
-            vector_shape=permittivity.full_shape,
-        )
+        if permittivity.blocked:
+            raise ValueError("Blocked media are not supported. Please use HelmholtzSplit instead.")
+        super().__init__(medium=permittivity, vector_shape=permittivity.full_shape)
 
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
@@ -83,23 +79,6 @@ class Helmholtz(Domain):
         # no_correction = [bool(s == 1 and p) for p, s in zip(self.periodic, self.domains.shape)]
         # boundary_widths = np.full((self.ndim, 2), boundary_width)
         # boundary_widths[no_correction, :] = 0
-
-        # for idx, block in block_enumerate(permittivity):
-        #     self.domains[idx] = _HelmholtzDomainV(
-        #         block,
-        #         pixel_size,
-        #         shifts[idx],  # type: ignore # this is a complex number but the type checker thinks it is an array
-        #         v_scat_norm,
-        #         self.periodic,
-        #         single_block,
-        #         boundary_widths,
-        #         self.backend,
-        #     )
-
-        # self.domain_controller = DomainController(
-        #     self.domains, self.periodic, boundary_widths, self.block_boundaries, self.backend
-        # )
-        # self.scale = next(self.domains.flat).scale  # take scale factor of first domain (should be same for all domains)
 
     def medium(self, x: Array, /, *, out: Array):
         self._medium.apply(x, out=out)
@@ -164,28 +143,6 @@ class _HelmholtzDomainV:
                     )
                 if any(boundary_widths[d]) == 0:
                     raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
-
-        # compute the wrapping correction matrix V_wrap and adjust scale
-        # for the operator norm of the wrapping correction matrices
-        # also compute the number of corrections applied:
-        # one transfer correction each axis that has more than one block
-        # one wrapping correction for each axis that has more than one block or that is not periodic
-        # note: we assume all boundary widths are the same or zero for all axes
-        correction_count = sum(~single_block) + sum(np.logical_or(~single_block, ~np.asarray(periodic)))
-        v_wrap = _make_wrap_matrix(pixel_size, np.max(boundary_widths))
-        v_wrap_norm = 0.0 if v_wrap.size == 0 else np.linalg.norm(v_wrap, ord=2) * correction_count
-
-        # scale V_wrap and pre-compute the transpose
-        self.v_wrap = np.empty((ndim, 2), dtype=object)
-        self.v_wrap[:, 0] = backend.allocate(self.scale * v_wrap)
-        self.v_wrap[:, 1] = self.v_wrap[0, 0].transpose((1, 0))
-
-        # allocate storage for wrap buffers (will be set by the DomainController)
-        self.edges_out = np.empty((ndim, 2), dtype=object)
-        self.transfer_in = np.empty((ndim, 2), dtype=object)
-        self.transfer_out = np.empty((ndim, 2), dtype=object)
-        self.wrapping_in = np.empty((ndim, 2), dtype=object)
-        self.boundary_widths = boundary_widths
 
     def medium(self, x: Array, /, *, out: Array):
         """Applies the operator 1-V_scat.
@@ -312,24 +269,3 @@ def _center(x: Array) -> tuple[NDArray[np.complex128], float]:
         shifts[idx] = c
         r_max = max(r_max, r)
     return shifts, r_max
-
-
-def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:
-    """Make the matrices for the wrapping correction
-
-    Args:
-        pixel_size
-        n_boundary: number of pixels in the boundary
-
-    Returns:
-        wrapping correction matrix of size n_boundary × n_boundary
-    """
-    # construct the kernel
-    kernel_section = laplace_kernel_1d(pixel_size, n_boundary * 6 + 1)
-
-    # construct a non-cyclic convolution matrix that computes the wrapping artifacts only
-    wrap_matrix = np.zeros((n_boundary, n_boundary), dtype=np.float64)
-    for r in range(n_boundary):
-        wrap_matrix[r, :] = kernel_section[n_boundary - r : 2 * n_boundary - r]
-
-    return wrap_matrix

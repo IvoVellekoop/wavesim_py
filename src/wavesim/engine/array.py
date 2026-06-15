@@ -63,6 +63,20 @@ class Array(ABC):
         """Total number of elements"""
         return np.prod(self.shape)
 
+    def edge_slice(self, dim, side, width) -> "Array":
+        """Returns a view of the Array for the edge region along the specified dimension and side.
+        Args:
+            dim: The dimension along which to select the edge region.
+            side: The side of the edge region to select, either -1 for the left edge or 1 for the right edge.
+            width: The width of the edge region to select.
+        """
+        return self[
+            tuple(
+                slice(None) if i != dim else (slice(-width) if side == 1 else slice(None, width))
+                for i in range(self.ndim)
+            )
+        ]
+
     def norm_squared(self) -> float:
         """Returns the squared norm of the array, defined as the sum of the squared absolute values of the elements."""
         return float(self.inner_product(self).real)  # remove small imaginary part if present

@@ -1,7 +1,8 @@
 from abc import ABCMeta, abstractmethod
-from typing import Iterable
+from dataclasses import dataclass
 
 import numpy as np
+from numpy.typing import NDArray
 
 from wavesim.engine.array import Array, scalar
 from wavesim.engine.index_utils import shape_like
@@ -36,10 +37,41 @@ class Domain(metaclass=ABCMeta):
         self.periodic = medium.periodic
         self.scale = 0.0  # to be set in the constructor (copied from medium)
         self.shift = 0.0j
+        self.buffers = {}
+        np.empty((3,) * self.ndim, dtype=object)
 
     def allocate(self, data: np.ndarray | scalar | None, is_complex=True, **kwargs) -> Array:
         """Allocates a new vector for the simulation."""
         return self._medium.backend.allocate(data, shape=self.vector_shape, is_complex=is_complex, **kwargs)
+
+    def allocate_buffers(self, name: str, widths: int | tuple[int, ...], is_complex=True) -> NDArray[np.object_]:
+        """Allocate buffers for the edges of the domains
+
+        The buffers will be stored in a 3x3x... array, where the coordinates -1 and 1 correspond to the left and right edges of the domains, respectively.
+        To access the buffers, use self.buffers[name].
+
+        Args:
+            name: The name of the buffers to allocate. This is used to identify the buffers when applying the domain decomposition corrections.
+            widths: The widths of the buffer regions for each dimension, specified as a single integer or a tuple of integers.
+                If the width is 0 for a dimension, no buffers will be allocated for that dimension.
+            is_complex: Whether to allocate complex buffers. Default is True.
+
+        Returns:
+            the 3x3x... array of buffers.
+        """
+        if isinstance(widths, int):
+            widths = (widths,) * self.ndim
+        buffers = np.empty((3,) * self.ndim, dtype=object)
+        for d in range(self.ndim):
+            w = widths[d]
+            if w == 0:
+                continue
+            buffer_shape = self.full_shape[:d] + (w,) + self.full_shape[d + 1 :]
+            for side in [-1, 1]:
+                idx = (0,) * d + (side,) + (0,) * (self.ndim - d - 1)
+                buffers[idx] = self.backend.allocate(data=None, shape=buffer_shape, is_complex=is_complex)
+        self.buffers[name] = buffers
+        return buffers
 
     @abstractmethod
     def medium(self, x: Array, /, *, out: Array):

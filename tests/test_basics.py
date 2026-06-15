@@ -7,10 +7,12 @@ from wavesim.engine import (
     SparseArray,
     BlockArray,
 )
+from wavesim.engine import medium
 from wavesim.engine.array import Backend
 from wavesim.engine.blockarray import split_equally
 from wavesim.engine.medium import Medium
 from wavesim.helmholtzdomain import Helmholtz
+from wavesim.helmholtzsplit import HelmholtzSplit
 from wavesim.utilities import all_close, laplace_kernel_1d
 from . import random_vector, random_permittivity, backends
 
@@ -22,8 +24,18 @@ def construct_domain(permittivity, n_domains, periodic, backend, boundary_width=
 
     The permittivity data is copied so that the original data can still be used for testing.
     """
-    medium = Medium(permittivity, boundary_widths=boundary_width, periodic=periodic, backend=backend, pixel_size=0.25)
-    return Helmholtz(permittivity=medium, boundary_width=boundary_width, wavelength=1.0)
+    medium = Medium(
+        permittivity,
+        boundary_widths=boundary_width,
+        periodic=periodic,
+        backend=backend,
+        pixel_size=0.25,
+        n_domains=n_domains,
+    )
+    if n_domains is not None:
+        return HelmholtzSplit(permittivity=medium, boundary_width=boundary_width, wavelength=1.0)
+    else:
+        return Helmholtz(permittivity=medium, wavelength=1.0)
 
 
 @pytest.mark.parametrize("backend", backends)
@@ -159,11 +171,7 @@ def test_basic_wrapping(backend: Backend):
         backend.allocate(1.0, shape=shape, is_complex=True), boundaries=split_equally(shape, n_domains)
     )
     medium = Medium(permittivity, boundary_widths=0, periodic=(False, True, True), backend=backend, pixel_size=0.25)
-    domain = Helmholtz(
-        permittivity=medium,
-        wavelength=1.0,
-        boundary_width=n_boundary,
-    )
+    domain = HelmholtzSplit(permittivity=medium, wavelength=1.0)
 
     # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly
     x = domain.allocate(0)

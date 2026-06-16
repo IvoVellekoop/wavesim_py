@@ -110,10 +110,11 @@ class HelmholtzSplit(Domain):
                     continue  # no buffer region for this dimension, so no wrap correction needed
                 for s in [-1, 1]:
                     idx = (0,) * d + (s,) + (0,) * (self.ndim - d - 1)
-                    x_.edge_slice(d, s, width).matmul(v_wrap, axis=d, out=block.buffers["computed_corrections"][idx])
+                    correction = block.buffers["computed_corrections"][idx]
+                    x_.edge_slice(d, s, width).matmul(v_wrap, axis=d, out=correction)
                     transfer = block.buffers["to_neighbor"][idx]
                     if transfer is not None:
-                        copy(transfer, block.buffers["computed_corrections"][idx])  # may transfer across GPU devices
+                        copy(transfer, correction)  # may transfer across GPU devices
 
         # apply the scattering operator
         self._medium.apply(x, out=out)
@@ -129,7 +130,7 @@ class HelmholtzSplit(Domain):
                     idx = (0,) * d + (s,) + (0,) * (self.ndim - d - 1)
                     if (transfer := block.buffers["from_neighbor"][idx]) is not None:
                         out_edge.subtract(transfer, out=out_edge)
-                    if (wrap := block.buffers["computed_corrections"][idx]) is not None:
+                    if (wrap := block.buffers["wrapping_in"][idx]) is not None:
                         out_edge.add(wrap, out=out_edge)
 
     def propagator(self, x: Array, out: Array):

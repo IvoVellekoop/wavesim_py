@@ -307,4 +307,11 @@ def test_wrapped_propagator(backend):
     atol = np.abs((x[1] - x[0])[pos, 0, 0]) * 1.01
     print(pos)
     print(atol)
-    assert all_close(x[0], x[1], atol=atol, plot=True)
+    # only compare the corrected parts (the rest is not exactly compensated because of the finite buffer width)
+    bw = domain_multi.buffer_widths[0]
+    bs = shape[0] // 3
+    mask = np.zeros_like(x[0], dtype=bool)
+    for offset in np.arange(3) * bs:
+        mask[offset:offset + bw] = True
+        mask[bs+offset-bw:bs+offset] = True
+    assert all_close(x[0] * mask, x[1] * mask, atol=atol, plot=True)

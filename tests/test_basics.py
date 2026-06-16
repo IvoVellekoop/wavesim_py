@@ -163,20 +163,20 @@ def test_basic_wrapping(backend: Backend):
     """
 
     # Construct the source and the domain
-    shape = (10, 1, 1)
+    shape = (16, 1, 1)
     n_domains = (2, 1, 1)
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape, backend=backend)
     permittivity = backend.allocate(1.0, shape=shape, is_complex=True)
     medium = Medium(
         permittivity,
-        boundary_widths=1,
+        boundary_widths=1,  # absorbing boundaries
         periodic=(False, True, True),
         backend=backend,
         pixel_size=0.25,
         domain_boundaries=split_equally(shape, n_domains),
     )
-    domain = HelmholtzSplit(permittivity=medium, wavelength=1.0)
+    domain = HelmholtzSplit(permittivity=medium, wavelength=1.0, buffer_width=n_boundary)
 
     # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly
     x = domain.allocate(0)
@@ -197,47 +197,66 @@ def test_basic_wrapping(backend: Backend):
     y = domain.allocate(None)
     domain.medium(x, out=y)
 
-    # Check the incoming and outgoing edge transfers
-    # For the left domain, we have one incoming transfer from the right and wrapping correction along axis 0
-    # For the right domain, we have one outgoing transfer to the left and wrapping correction along axis 0
-    left_transfer = domain.domains[0, 0, 0].buffers["from_neighbor"]
-    right_transfer = domain.domains[1, 0, 0].buffers["from_neighbor"]
-    left_wrap = domain.domains[0, 0, 0].buffers["computed_corrections"]
-    right_wrap = domain.domains[1, 0, 0].buffers["computed_corrections"]
+    # The buffers for wrapping/transfer corrections are all 3x3x3 matrices that store the corrections for each edge of the domain.
+    # The coordinates -1 and 1 correspond to the left and right edges of the domains, respectively.
+    # The `computed_corrections` buffer holds the outgoing correction.
+    # The `wrapping_in` buffer references elements of the `computed_corrections` buffer, with left and right swapped.
+    # The `from_neighbor` buffer holds the incoming correction from the neighboring domain.
+    # The `to_neighbor` buffer references elements of the `from_neighbor` buffer.
+    #     At +1, we have a reference to the left edge of the neighbor on the right.
+    #     At -1, we have a reference to the right edge of the neighbor on the left.
+    from_neighbor_l = domain.domains[0, 0, 0].buffers["from_neighbor"]
+    from_neighbor_r = domain.domains[1, 0, 0].buffers["from_neighbor"]
+    to_neighbor_l = domain.domains[0, 0, 0].buffers["to_neighbor"]
+    to_neighbor_r = domain.domains[1, 0, 0].buffers["to_neighbor"]
+    computed_corrections_l = domain.domains[0, 0, 0].buffers["computed_corrections"]
+    computed_corrections_r = domain.domains[1, 0, 0].buffers["computed_corrections"]
+    wrapping_in_l = domain.domains[0, 0, 0].buffers["wrapping_in"]
+    wrapping_in_r = domain.domains[1, 0, 0].buffers["wrapping_in"]
 
-    # there should only be two transfer and two wrapping buffers
-    assert np.sum(left_transfer == None) == 26
-    assert left_transfer[-1, 0, 0] is not None  # transfer from the right domain to the left domain
-    assert np.sum(right_transfer == None) == 26
-    assert left_transfer[1, 0, 0] is not None  # transfer from the left domain to the right domain
-    assert np.sum(left_wrap == None) == 25
-    assert left_wrap[-1, 0, 0] is not None  # wrapping correction: on both sides for each domain
-    assert left_wrap[1, 0, 0] is not None
-    assert np.sum(right_wrap == None) == 25
-    assert right_wrap[-1, 0, 0] is not None  # wrapping correction: on both sides for each domain
-    assert right_wrap[1, 0, 0] is not None
+    # these buffers should have two buffers that are not None
+    for b in [computed_corrections_l, computed_corrections_r, wrapping_in_l, wrapping_in_r]:
+        assert np.sum(b == None) == 25
 
-    # Check if the edges are excluded correctly.
-    # We expect the left domain to have a transfer correction only at the right edge
-    # and the right domain to have a transfer correction only at the left edge
-    assert left_transfer[0, 0] is None  # transfer
-    assert right_transfer[0, 1] is None  # transfer
+    # these buffers should have only one buffer that is not None
+    for b in [from_neighbor_l, from_neighbor_r, to_neighbor_l, to_neighbor_r]:
+        assert np.sum(b == None) == 26
+
+    # check the non-None buffers are at the correct positions
+    assert wrapping_in_l[-1, 0, 0] is not None
+    assert wrapping_in_l[1, 0, 0] is not None
+    assert wrapping_in_r[-1, 0, 0] is not None
+    assert wrapping_in_r[1, 0, 0] is not None
+    assert from_neighbor_l[1, 0, 0] is not None
+    assert from_neighbor_r[-1, 0, 0] is not None
+
+    # check that domains are aliased correctly.
+    assert wrapping_in_l[-1, 0, 0].shape == (n_boundary, 1, 1)
+    assert wrapping_in_l[1, 0, 0] is computed_corrections_l[-1, 0, 0]
+    assert wrapping_in_l[-1, 0, 0] is computed_corrections_l[1, 0, 0]
+    assert wrapping_in_r[1, 0, 0] is computed_corrections_r[-1, 0, 0]
+    assert wrapping_in_r[-1, 0, 0] is computed_corrections_r[1, 0, 0]
+    assert from_neighbor_l[1, 0, 0] is to_neighbor_r[-1, 0, 0]
+    assert from_neighbor_r[-1, 0, 0] is to_neighbor_l[1, 0, 0]
 
     # The transfer term from right to left should be 0.0 since the right subdomain is empty
     # also, the wrapping corrections within the right domain should be 0.0
-    assert all_close(left_transfer[0, 1], 0.0)  # transfer to the left from the right domain
-    assert all_close(right_wrap[0, 0], 0.0)
-    assert all_close(right_wrap[0, 1], 0.0)
+    assert all_close(wrapping_in_r[-1, 0, 0], 0.0)
+    assert all_close(wrapping_in_r[1, 0, 0], 0.0)
+    assert all_close(from_neighbor_l[1, 0, 0], 0.0)
     # the source is on the rhs of the domain, so we expect to see wrapping to the lhs
     # and not to the rhs
-    assert not all_close(left_wrap[0, 0], 0.0, plot=False)
-    assert all_close(left_wrap[0, 1], 0.0)
+    assert all_close(wrapping_in_l[1, 0, 0], 0.0)  # no wrapping to the rhs because the source is on the rhs
+    assert not all_close(wrapping_in_l[-1, 0, 0], 0.0)
+    assert not all_close(from_neighbor_r[-1, 0, 0], 0.0)
 
     # after applying the correction, the first n_boundary elements
     # of the left domain should be non-zero (wrapping correction)
     # and the first n_boundary elements of the right domain should be non-zero
     total2 = y.gather()
-    assert all_close(total2.real[0:n_boundary], -total2.real[shape[0] // 2 : shape[0] // 2 + n_boundary])
+    assert total2.shape == total.shape
+    assert all_close(total2[:n_boundary], 0)
+    assert all_close(total2[-n_boundary:], 0)
 
 
 @pytest.mark.parametrize("backend", backends)

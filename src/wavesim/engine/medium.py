@@ -97,15 +97,12 @@ class Medium:
         self.shift: complex | NDArray[np.complex128] = 0.0j  # will be set in the _scale method
 
         # extend all inputs to the number of dimensions
-        self.boundary_widths = np.zeros((self.ndim, 2), dtype=np.int64)
-        self.boundary_widths[:, :] = np.atleast_1d(boundary_widths)
-        self.periodic = np.zeros(self.ndim, dtype=bool)
-        self.periodic[:] = periodic if periodic is not None else np.all(self.boundary_widths == 0, axis=-1)
-        self.periodic = tuple(self.periodic)
+        periodic = periodic if periodic is not None else np.all(self.boundary_widths == 0, axis=-1)
+        self.boundary_widths = expand_input(boundary_widths, (self.ndim, 2), dtype=int)
+        self.periodic = tuple(expand_input(periodic, (self.ndim,), dtype=bool))
         self.boundary_widths[self.periodic,] = 0  # ensure periodic boundaries have zero width
         self.boundary_strength = float(boundary_strength) if self.boundary_widths.max() > 0 else 0.0
-        self.boundary_function = np.empty(self.ndim, dtype=object)
-        self.boundary_function[:] = np.atleast_1d(np.asarray(boundary_function))
+        self.boundary_function = expand_input(boundary_function, (self.ndim,), dtype=object)
 
         # compute shape (including boundaries), block boundaries, and slices for the region of interest (the original array)
         # first compute domain boundaries from n_domains or vice versa.
@@ -449,3 +446,28 @@ def enclosing_circle(
 def _roi_slices(full_shape: tuple[int, ...], boundary_widths: NDArray[np.integer]) -> tuple[slice, ...]:
     """Computes the slices corresponding to the region of interest (the original array without boundaries)"""
     return tuple(slice(w[0], f - w[1]) for f, w in zip(full_shape, boundary_widths))
+
+
+def expand_input(value, shape, *, dtype=None) -> np.ndarray:
+    """Expands the input value to the given shape and dtype, using broadcasting rules.
+
+    scalar input: all values the same
+    1D input: distribute over first dimension, broadcast over second dimension
+    2D input: copy
+    3D input: not supported
+    """
+    value = np.asarray(value, dtype=dtype)
+    if value.ndim == 0:
+        return np.full(shape, value, dtype=dtype)
+    elif value.ndim == 1:
+        if len(shape) == 1:
+            return value
+        arr = np.empty(shape, dtype=dtype)
+        arr[:, :] = value[:, np.newaxis]
+        return arr
+    elif value.ndim == 2:
+        if value.shape != shape:
+            raise ValueError(f"Input shape {value.shape} does not match the required shape {shape}")
+        return value
+    else:
+        raise NotImplementedError(f"expand_input does not support input with ndim={value.ndim}")

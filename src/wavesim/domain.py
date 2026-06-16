@@ -6,7 +6,7 @@ from numpy.typing import NDArray
 
 from wavesim.engine.array import Array, scalar
 from wavesim.engine.index_utils import shape_like
-from wavesim.engine.medium import Medium
+from wavesim.engine.medium import Medium, expand_input
 
 
 class Domain(metaclass=ABCMeta):
@@ -44,7 +44,12 @@ class Domain(metaclass=ABCMeta):
         """Allocates a new vector for the simulation."""
         return self._medium.backend.allocate(data, shape=self.vector_shape, is_complex=is_complex, **kwargs)
 
-    def allocate_buffers(self, name: str, widths: int | tuple[int, ...], is_complex=True) -> NDArray[np.object_]:
+    def allocate_buffers(
+        self,
+        name: str,
+        widths: int | tuple[int, ...] | tuple[tuple[int, ...], ...] | NDArray[np.integer],
+        is_complex=True,
+    ) -> NDArray[np.object_]:
         """Allocate buffers for the edges of the domains
 
         The buffers will be stored in a 3x3x... array, where the coordinates -1 and 1 correspond to the left and right edges of the domains, respectively.
@@ -52,22 +57,21 @@ class Domain(metaclass=ABCMeta):
 
         Args:
             name: The name of the buffers to allocate. This is used to identify the buffers when applying the domain decomposition corrections.
-            widths: The widths of the buffer regions for each dimension, specified as a single integer or a tuple of integers.
-                If the width is 0 for a dimension, no buffers will be allocated for that dimension.
+            widths: The widths of the buffer regions for each dimension, specified as a single integer (all buffers have the same width),
+                as an 1-D tuple (different width along each dimension), or a 2-D tuple or array (different width for each edge)
             is_complex: Whether to allocate complex buffers. Default is True.
 
         Returns:
             the 3x3x... array of buffers.
         """
-        if isinstance(widths, int):
-            widths = (widths,) * self.ndim
+        widths = expand_input(widths, (self.ndim, 2), dtype=int)
         buffers = np.empty((3,) * self.ndim, dtype=object)
         for d in range(self.ndim):
-            w = widths[d]
-            if w == 0:
-                continue
-            buffer_shape = self.full_shape[:d] + (w,) + self.full_shape[d + 1 :]
             for side in [-1, 1]:
+                w = widths[d][int(side == 1)]
+                if w == 0:
+                    continue
+                buffer_shape = self.full_shape[:d] + (w,) + self.full_shape[d + 1 :]
                 idx = (0,) * d + (side,) + (0,) * (self.ndim - d - 1)
                 buffers[idx] = self.backend.allocate(data=None, shape=buffer_shape, is_complex=is_complex)
         self.buffers[name] = buffers

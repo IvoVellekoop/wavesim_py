@@ -1,6 +1,6 @@
 import numpy as np
 from wavesim.domain import Domain
-from wavesim.engine import Array, scalar
+from wavesim.engine import Array, scalar, copy
 from wavesim.engine.blockarray import BlockArray, block_iter
 from wavesim.engine.medium import Medium
 from wavesim.helmholtzdomain import Helmholtz
@@ -17,7 +17,16 @@ class HelmholtzSplit(Domain):
     ):
         """Helmholtz solver with domain decomposition.
 
-        todo: rewrite, allow per-GPU allocation again
+        todo: allow per-GPU allocation
+
+        The buffers for wrapping/transfer corrections are all 3x3x3 matrices that store the corrections for each edge of the domain.
+        The coordinates -1 and 1 correspond to the left and right edges of the domains, respectively.
+        The `computed_corrections` buffer holds the outgoing correction.
+        The `wrapping_in` buffer references elements of the `computed_corrections` buffer, with left and right swapped.
+        The `from_neighbor` buffer holds the incoming correction from the neighboring domain.
+        The `to_neighbor` buffer references elements of the `from_neighbor` buffer.
+            At +1, we have a reference to the left edge of the neighbor on the right.
+            At -1, we have a reference to the right edge of the neighbor on the left.
 
         Args:
             permittivity: The permittivity of the medium.
@@ -35,7 +44,7 @@ class HelmholtzSplit(Domain):
         self.scale, self.shift = (
             self._medium.scale,
             self._medium.shift,
-        )  # not used, debugging only: remove or make private
+        )  # todo: not used, debugging only: remove or make private
 
         # Compute the wrap correction matrices for all dimensions that need wrap correction
         # (not for dimensions that are periodic and have only one domain)
@@ -61,14 +70,17 @@ class HelmholtzSplit(Domain):
         # also allocate buffers for transfer/wrapping corrections
         self.domains = np.empty_like(blocks, dtype=object)
         for idx, block in np.ndenumerate(blocks):
+            has_right_neighbor = np.logical_or(self.periodic, np.array(idx) + 1 < n_domains)
+            has_left_neighbor = np.logical_or(self.periodic, np.array(idx) > 0)
+            l_widths = self.buffer_widths * has_left_neighbor
+            r_widths = self.buffer_widths * has_right_neighbor
+
             # create a helmholtz domain for this block, this will scale the block and apply boundaries
             dom = Helmholtz(permittivity=block, wavelength=wavelength)
-            # buffers to store the computed corrections
             dom.allocate_buffers("computed_corrections", self.buffer_widths)
-            # buffers to receive the corrections from the neighbors
-            dom.allocate_buffers("from_neighbor", self.buffer_widths)
-            # references to buffers to send the corrections to the neighbors (these will be connected in the next step)
-            dom.allocate_buffers("to_neighbor", 0)
+            dom.allocate_buffers("from_neighbor", np.vstack([l_widths, r_widths]).T)
+            dom.allocate_buffers("to_neighbor", 0)  # holds references only
+            dom.allocate_buffers("wrapping_in", 0)  # holds references only
             self.domains[idx] = dom
 
         for idx, dom in np.ndenumerate(self.domains):
@@ -76,23 +88,23 @@ class HelmholtzSplit(Domain):
                 if self.buffer_widths[d] == 0:
                     continue  # no buffer regions for this dimension, so no wrap correction needed
                 for side in [-1, 1]:
-                    diff = (0,) * d + (side,) + (0,) * (self.ndim - d - 1)
+                    diff = np.zeros(self.ndim, dtype=int)
+                    diff[d] = side
+                    # wrap correction
+                    dom.buffers["wrapping_in"][tuple(diff)] = dom.buffers["computed_corrections"][tuple(-diff)]
+                    # transfer correction (only if therre is a neighbor in this direction)
                     neighbor_idx = np.array(idx) + diff
-                    if self.periodic[d] or (0 < neighbor_idx[d] < n_domains[d] - 1):
-                        # this block has a neighbor in this dimension
-                        neighbor: Helmholtz = self.domains[tuple(neighbor_idx % n_domains)]  # type: ignore
-                        neighbor.buffers["from_neighbor"][diff] = dom.buffers["to_neighbor"][
-                            diff
-                        ]  # todo: or other way around!
+                    neighbor: Helmholtz = self.domains[tuple(neighbor_idx % n_domains)]  # type: ignore
+                    dom.buffers["to_neighbor"][tuple(diff)] = neighbor.buffers["from_neighbor"][tuple(-diff)]
 
     def medium(self, x: Array, out: Array):
         """Apply the medium operator, allow for multi-domain correction."""
-        # compute edge corrections (from x to out) and copy to neighbors input buffer
         if not isinstance(x, BlockArray):
             x = BlockArray(x, boundaries=self._medium.domain_boundaries)
         if not isinstance(out, BlockArray):
             out = BlockArray(out, boundaries=self._medium.domain_boundaries)
 
+        # compute edge corrections (from x to out) and copy to neighbor's input buffer
         block: Domain
         for block, x_ in block_iter(self.domains, x):
             for d in range(self.ndim):
@@ -100,11 +112,10 @@ class HelmholtzSplit(Domain):
                     continue  # no buffer region for this dimension, so no wrap correction needed
                 for s in [-1, 1]:
                     idx = (0,) * d + (s,) + (0,) * (self.ndim - d - 1)
-                    correction_ = block.buffers["computed_corrections"][idx]
-                    x_.edge_slice(d, s, width).matmul(v_wrap, axis=d, out=correction_)
+                    x_.edge_slice(d, s, width).matmul(v_wrap, axis=d, out=block.buffers["computed_corrections"][idx])
                     transfer = block.buffers["to_neighbor"][idx]
                     if transfer is not None:
-                        correction_.copy_to(transfer)  # may transfer across GPU devices
+                        copy(transfer, block.buffers["computed_corrections"][idx])  # may transfer across GPU devices
 
         # apply the scattering operator
         self._medium.apply(x, out=out)
@@ -116,12 +127,12 @@ class HelmholtzSplit(Domain):
         for block, out_ in block_iter(self.domains, out):
             for d in range(self.ndim):
                 for s in [-1, 1]:
+                    out_edge = out_.edge_slice(d, s, self.buffer_widths[d])
                     idx = (0,) * d + (s,) + (0,) * (self.ndim - d - 1)
-                    correction_ = out_.edge_slice(d, s, self.buffer_widths[d])
                     if (transfer := block.buffers["from_neighbor"][idx]) is not None:
-                        correction_.subtract(transfer, out=correction_)
+                        out_edge.subtract(transfer, out=out_edge)
                     if (wrap := block.buffers["computed_corrections"][idx]) is not None:
-                        correction_.add(wrap, out=correction_)
+                        out_edge.add(wrap, out=out_edge)
 
     def propagator(self, x: Array, out: Array):
         """Apply the propagator, allow for multi-domain correction."""

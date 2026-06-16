@@ -68,6 +68,8 @@ def laplace_kernel_1d(pixel_size: float, length: int) -> NDArray[np.float64]:
 def _ulp(a: np.ndarray) -> float:
     """Returns the epsilon (machine precision error) for the data type of `a`"""
     try:
+        if a.dtype.kind == "i":  # for integer numbers, return 0
+            return 0.0
         finfo = np.finfo(a.dtype)
         exponent = np.ceil(np.log2(np.abs(a).max()))
         return float(finfo.eps) * 2.0 ** np.clip(exponent, finfo.minexp, finfo.maxexp)

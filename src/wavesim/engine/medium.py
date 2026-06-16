@@ -139,7 +139,7 @@ class Medium:
             self.permittivity = backend.allocate(None, self.full_shape, is_complex=True)
             if self.blocked:
                 self.permittivity = BlockArray(self.permittivity, boundaries=self.domain_boundaries)
-            self.roi_slices = _roi_slices(self.full_shape, self.boundary_widths)
+            self.roi_slices = _roi_slices(self.full_shape, self.roi_shape, self.boundary_widths)
             copy(self.permittivity[self.roi_slices], permittivity)
         elif isinstance(permittivity, Array):
             # don't copy or pad the data, it is already in the correct shape including boundaries.
@@ -149,7 +149,7 @@ class Medium:
             self.full_shape = permittivity.shape
             self.roi_shape = tuple(permittivity.shape - np.sum(self.boundary_widths, axis=-1))
             self.domain_boundaries = ((),) * self.ndim  # no domain boundaries
-            self.roi_slices = _roi_slices(self.full_shape, self.boundary_widths)
+            self.roi_slices = _roi_slices(self.full_shape, self.roi_shape, self.boundary_widths)
         else:
             raise ValueError("Invalid type for 'permittivity', should be Array if copy_data is False.")
 
@@ -443,9 +443,21 @@ def enclosing_circle(
         raise NotImplementedError(f"enclosing_circle not implemented for {x.__class__}")
 
 
-def _roi_slices(full_shape: tuple[int, ...], boundary_widths: NDArray[np.integer]) -> tuple[slice, ...]:
-    """Computes the slices corresponding to the region of interest (the original array without boundaries)"""
-    return tuple(slice(w[0], f - w[1]) for f, w in zip(full_shape, boundary_widths))
+def _roi_slices(
+    full_shape: tuple[int, ...], roi_shape: tuple[int, ...], boundary_widths: NDArray[np.integer]
+) -> tuple[slice, ...]:
+    """Computes the slices corresponding to the region of interest (the original array without boundaries)
+
+    Args:
+        full_shape: The shape of the array including boundaries and padding.
+        roi_shape: The shape of the original array without boundaries.
+        boundary_widths: The widths of the boundaries on each side of each dimension, as an array of shape (ndim, 2), excluding padding.
+    """
+    full = np.array(full_shape)
+    padding = full - np.array(roi_shape) - boundary_widths.sum(axis=-1)
+    left = boundary_widths[:, 0] + padding // 2
+    right = full - boundary_widths[:, 1] - (padding - padding // 2)
+    return tuple(slice(l, r) for l, r in zip(left, right))
 
 
 def expand_input(value, shape, *, dtype=None) -> np.ndarray:

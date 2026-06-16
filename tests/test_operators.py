@@ -36,7 +36,14 @@ parameters = [
 def construct_domain(n_size, n_domains, n_boundary, backend: Backend, periodic=(False, False, True)):
     """Construct a domain or multi-domain"""
     permittivity = random_permittivity(n_size, backend)
-    medium = Medium(permittivity=permittivity, pixel_size=0.25, periodic=periodic, backend=backend, n_domains=n_domains)
+    medium = Medium(
+        permittivity=permittivity,
+        pixel_size=0.25,
+        periodic=periodic,
+        backend=backend,
+        boundary_widths=5,
+        n_domains=n_domains,
+    )
     if n_domains is not None:
         return HelmholtzSplit(permittivity=medium, wavelength=1.0, buffer_width=n_boundary)
     else:
@@ -53,7 +60,7 @@ def test_operators(backend, params):
     """
     np.random.seed(1234)
     domain = construct_domain(**params, backend=backend)
-    x_orig = random_vector(domain.roi_shape, backend)
+    x_orig = random_vector(domain.full_shape, backend)
     x = backend.allocate(x_orig)
     B = domain_operator(domain, "medium")
     L1 = domain_operator(domain, "inverse_propagator")
@@ -71,7 +78,7 @@ def test_operators(backend, params):
     assert all_close(ΓAx, Γ(Ax))
 
     α = 0.1
-    b = random_vector(domain.roi_shape, backend)
+    b = random_vector(domain.full_shape, backend)
     Γb = Γ(b)
     M = domain_operator(domain, "richardson", source=b, alpha=α)
     assert all_close(M(0), -α * Γb.gather())

@@ -68,6 +68,8 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
         else:
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
+        if shape is not None and self.d.shape != tuple(shape):
+            raise ValueError(f"Shape of data {self.d.shape} does not match specified shape {shape}")
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
     @overload

@@ -85,6 +85,9 @@ class CupyArray(Array):
             else:
                 self.d = cp.array(data, dtype=dtype) if copy else cp.asarray(data, dtype=dtype)
 
+        if shape is not None and self.d.shape != tuple(shape):
+            raise ValueError(f"Shape of data {self.d.shape} does not match specified shape {shape}")
+
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
     @overload

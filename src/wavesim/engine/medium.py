@@ -457,6 +457,7 @@ def _roi_slices(
     padding = full - np.array(roi_shape) - boundary_widths.sum(axis=-1)
     left = boundary_widths[:, 0] + padding // 2
     right = full - boundary_widths[:, 1] - (padding - padding // 2)
+    # right - left = full - boundary_widths.sum(axis=-1) - padding = roi_shape
     return tuple(slice(l, r) for l, r in zip(left, right))
 
 

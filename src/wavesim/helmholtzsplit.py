@@ -56,8 +56,7 @@ class HelmholtzSplit(Domain):
                 if v is not None
             )
         )
-        self.v_wrap = tuple(self.backend.allocate(v) if v is not None else None for v in v_wrap)
-        blocks = permittivity.split(radius_offset=v_wrap_norm)
+        blocks = permittivity.split(radius_offset=v_wrap_norm / self.k02)
 
         # allocate a regular Helmholtz domain for each block, and store them in a grid
         # also allocate buffers for transfer/wrapping corrections
@@ -93,6 +92,8 @@ class HelmholtzSplit(Domain):
                     neighbor_idx = np.array(idx) + diff
                     neighbor: Helmholtz = self.domains[tuple(neighbor_idx % n_domains)]  # type: ignore
                     dom.buffers["to_neighbor"][tuple(diff)] = neighbor.buffers["from_neighbor"][tuple(-diff)]
+
+        self.v_wrap = tuple(self.backend.allocate(v * self.scale) if v is not None else None for v in v_wrap)
 
     def medium(self, x: Array, out: Array):
         """Apply the medium operator, allow for multi-domain correction."""

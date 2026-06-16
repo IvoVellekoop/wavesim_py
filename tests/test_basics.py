@@ -307,4 +307,4 @@ def test_wrapped_propagator(backend):
     atol = np.abs((x[1] - x[0])[pos, 0, 0]) * 1.01
     print(pos)
     print(atol)
-    assert all_close(x[0], x[1], atol=atol)
+    assert all_close(x[0], x[1], atol=atol, plot=True)

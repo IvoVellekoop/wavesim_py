@@ -179,12 +179,16 @@ class CupyArray(Array):
         """Perform an FFT along the specified axes"""
         if not isinstance(out, CupyArray):
             raise TypeError("Output must be a CupyArray")
+        if out.d.shape != self.d.shape:
+            raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
         out.d = cufft.fftn(self.d, axes=axes, overwrite_x=(self is out))
 
     def ifft(self, /, *, axes: tuple[int, ...], out: "CupyArray"):
         """Perform an inverse FFT along the specified axes"""
         if not isinstance(out, CupyArray):
             raise TypeError("Output must be a CupyArray")
+        if out.d.shape != self.d.shape:
+            raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
         out.d = cufft.ifftn(self.d, axes=axes, overwrite_x=(self is out))
 
     @property

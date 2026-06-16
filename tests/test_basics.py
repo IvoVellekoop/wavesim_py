@@ -3,11 +3,10 @@ from numpy.typing import NDArray
 import pytest
 
 from wavesim.engine import (
-    NumpyArray,
     SparseArray,
     BlockArray,
 )
-from wavesim.engine import medium, copy
+from wavesim.engine import copy
 from wavesim.engine.array import Backend
 from wavesim.engine.blockarray import split_equally
 from wavesim.engine.medium import Medium
@@ -112,6 +111,7 @@ def test_propagator(backend, n_size, n_domains):
     domain = construct_domain(permittivity, n_domains, periodic=(True, True, True), backend=backend)
 
     # assert that (L+1) (L+1)^-1 x = x
+    # note that this also tests the transfer corrections in the multi-domain case
     x_orig = random_vector(n_size, backend=backend)
     x = domain.allocate(None)
     ulptol = 3 * np.sqrt(np.log2(x.size))  # tolerance for fft
@@ -167,16 +167,21 @@ def test_basic_wrapping(backend: Backend):
     n_domains = (2, 1, 1)
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape, backend=backend)
-    permittivity = BlockArray(
-        backend.allocate(1.0, shape=shape, is_complex=True), boundaries=split_equally(shape, n_domains)
+    permittivity = backend.allocate(1.0, shape=shape, is_complex=True)
+    medium = Medium(
+        permittivity,
+        boundary_widths=1,
+        periodic=(False, True, True),
+        backend=backend,
+        pixel_size=0.25,
+        domain_boundaries=split_equally(shape, n_domains),
     )
-    medium = Medium(permittivity, boundary_widths=0, periodic=(False, True, True), backend=backend, pixel_size=0.25)
     domain = HelmholtzSplit(permittivity=medium, wavelength=1.0)
 
     # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly
     x = domain.allocate(0)
     assert isinstance(x, BlockArray)
-    assert x.shape == shape
+    assert x.shape == medium.full_shape
 
     source.add(x, out=x)
     left = x.blocks[0, 0, 0].gather()
@@ -195,18 +200,22 @@ def test_basic_wrapping(backend: Backend):
     # Check the incoming and outgoing edge transfers
     # For the left domain, we have one incoming transfer from the right and wrapping correction along axis 0
     # For the right domain, we have one outgoing transfer to the left and wrapping correction along axis 0
-    left_transfer = domain.domains[0, 0, 0].transfer_in
-    right_transfer = domain.domains[1, 0, 0].transfer_in
-    left_wrap = domain.domains[0, 0, 0].wrapping_in
-    right_wrap = domain.domains[1, 0, 0].wrapping_in
+    left_transfer = domain.domains[0, 0, 0].buffers["from_neighbor"]
+    right_transfer = domain.domains[1, 0, 0].buffers["from_neighbor"]
+    left_wrap = domain.domains[0, 0, 0].buffers["computed_corrections"]
+    right_wrap = domain.domains[1, 0, 0].buffers["computed_corrections"]
 
-    # along dimensions 1 and 2 there should be no transfer or wrapping
-    for d in range(1, 3):
-        for side in range(2):
-            assert left_transfer[d, side] is None
-            assert right_transfer[d, side] is None
-            assert left_wrap[d, side] is None
-            assert right_wrap[d, side] is None
+    # there should only be two transfer and two wrapping buffers
+    assert np.sum(left_transfer == None) == 26
+    assert left_transfer[-1, 0, 0] is not None  # transfer from the right domain to the left domain
+    assert np.sum(right_transfer == None) == 26
+    assert left_transfer[1, 0, 0] is not None  # transfer from the left domain to the right domain
+    assert np.sum(left_wrap == None) == 25
+    assert left_wrap[-1, 0, 0] is not None  # wrapping correction: on both sides for each domain
+    assert left_wrap[1, 0, 0] is not None
+    assert np.sum(right_wrap == None) == 25
+    assert right_wrap[-1, 0, 0] is not None  # wrapping correction: on both sides for each domain
+    assert right_wrap[1, 0, 0] is not None
 
     # Check if the edges are excluded correctly.
     # We expect the left domain to have a transfer correction only at the right edge

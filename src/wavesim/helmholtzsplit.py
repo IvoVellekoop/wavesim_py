@@ -1,6 +1,7 @@
 import numpy as np
 from wavesim.domain import Domain
-from wavesim.engine import Array
+from wavesim.engine import Array, scalar
+from wavesim.engine.blockarray import BlockArray, block_iter
 from wavesim.engine.medium import Medium
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.utilities.utilities import laplace_kernel_1d
@@ -31,7 +32,10 @@ class HelmholtzSplit(Domain):
 
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
-        self.scale, self.shift = self._medium._scale(base_scale=-0.95j, pre_multiplier=self.k02)
+        self.scale, self.shift = (
+            self._medium.scale,
+            self._medium.shift,
+        )  # not used, debugging only: remove or make private
 
         # Compute the wrap correction matrices for all dimensions that need wrap correction
         # (not for dimensions that are periodic and have only one domain)
@@ -50,12 +54,14 @@ class HelmholtzSplit(Domain):
         self.v_wrap = tuple(self.backend.allocate(v) if v is not None else None for v in v_wrap)
 
         # Scale and split the medium. The returned blocks will all use the same scaling but may have different shifts.
+
         blocks = permittivity.split(radius_offset=v_wrap_norm)
 
         # allocate a regular Helmholtz domain for each block, and store them in a grid
         # also allocate buffers for transfer/wrapping corrections
         self.domains = np.empty_like(blocks, dtype=object)
         for idx, block in np.ndenumerate(blocks):
+            # create a helmholtz domain for this block, this will scale the block and apply boundaries
             dom = Helmholtz(permittivity=block, wavelength=wavelength)
             # buffers to store the computed corrections
             dom.allocate_buffers("computed_corrections", self.buffer_widths)
@@ -82,18 +88,23 @@ class HelmholtzSplit(Domain):
     def medium(self, x: Array, out: Array):
         """Apply the medium operator, allow for multi-domain correction."""
         # compute edge corrections (from x to out) and copy to neighbors input buffer
-        for d in range(self.ndim):
-            v_wrap = self.v_wrap[d]
-            if v_wrap is None:
-                continue  # no buffer region for this dimension, so no wrap correction needed
-            for s in [-1, 1]:
-                idx = (0,) * d + (s,) + (0,) * (self.ndim - d - 1)
-                out_ = self.buffers["computed_corrections"][idx]
-                x_ = x.edge_slice(d, s, self.buffer_widths[d])
-                x_.matmul(v_wrap, axis=d, out=out_)
-                neighbor_ = self.buffers["to_neighbor"][idx]
-                if neighbor_ is not None:
-                    out_.copy_to(neighbor_)  # may transfer across GPU devices
+        if not isinstance(x, BlockArray):
+            x = BlockArray(x, boundaries=self._medium.domain_boundaries)
+        if not isinstance(out, BlockArray):
+            out = BlockArray(out, boundaries=self._medium.domain_boundaries)
+
+        block: Domain
+        for block, x_ in block_iter(self.domains, x):
+            for d in range(self.ndim):
+                if (v_wrap := self.v_wrap[d]) is None or (width := v_wrap.shape[0]) == 0:
+                    continue  # no buffer region for this dimension, so no wrap correction needed
+                for s in [-1, 1]:
+                    idx = (0,) * d + (s,) + (0,) * (self.ndim - d - 1)
+                    correction_ = block.buffers["computed_corrections"][idx]
+                    x_.edge_slice(d, s, width).matmul(v_wrap, axis=d, out=correction_)
+                    transfer = block.buffers["to_neighbor"][idx]
+                    if transfer is not None:
+                        correction_.copy_to(transfer)  # may transfer across GPU devices
 
         # apply the scattering operator
         self._medium.apply(x, out=out)
@@ -102,24 +113,39 @@ class HelmholtzSplit(Domain):
         # ...
 
         # apply the edge corrections
-        for d in range(self.ndim):
-            for s in [-1, 1]:
-                idx = (0,) * d + (s,) + (0,) * (self.ndim - d - 1)
-                out_ = out.edge_slice(d, s, self.buffer_widths[d])
-                if (neighbor_ := self.buffers["from_neighbor"][idx]) is not None:  # transfer
-                    out_.subtract(neighbor_, out=out_)
-                if (self_ := self.buffers["correction"][idx]) is not None:  # wrap
-                    out_.add(self_, out=out_)
+        for block, out_ in block_iter(self.domains, out):
+            for d in range(self.ndim):
+                for s in [-1, 1]:
+                    idx = (0,) * d + (s,) + (0,) * (self.ndim - d - 1)
+                    correction_ = out_.edge_slice(d, s, self.buffer_widths[d])
+                    if (transfer := block.buffers["from_neighbor"][idx]) is not None:
+                        correction_.subtract(transfer, out=correction_)
+                    if (wrap := block.buffers["computed_corrections"][idx]) is not None:
+                        correction_.add(wrap, out=correction_)
 
     def propagator(self, x: Array, out: Array):
         """Apply the propagator, allow for multi-domain correction."""
-        for domain in self.domains.flat:
-            domain.propagator(x, out=out)
+        if not isinstance(x, BlockArray):
+            x = BlockArray(x, boundaries=self._medium.domain_boundaries)
+        if not isinstance(out, BlockArray):
+            out = BlockArray(out, boundaries=self._medium.domain_boundaries)
+        for domain, x_, out_ in block_iter(self.domains, x, out):
+            domain.propagator(x_, out=out_)
 
     def inverse_propagator(self, x: Array, out: Array):
         """Apply the inverse propagator, allow for multi-domain correction."""
-        for domain in self.domains.flat:
-            domain.propagator(x, out=out)
+        if not isinstance(x, BlockArray):
+            x = BlockArray(x, boundaries=self._medium.domain_boundaries)
+        if not isinstance(out, BlockArray):
+            out = BlockArray(out, boundaries=self._medium.domain_boundaries)
+        for domain, x_, out_ in block_iter(self.domains, x, out):
+            domain.inverse_propagator(x_, out=out_)
+
+    def allocate(self, data: np.ndarray | scalar | None, is_complex=True, **kwargs) -> Array:
+        """Allocates a new vector for the simulation."""
+        # todo: allow different devices for different blocks
+        x = self._medium.backend.allocate(data, shape=self.vector_shape, is_complex=is_complex, **kwargs)
+        return BlockArray(x, boundaries=self._medium.domain_boundaries)
 
 
 def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:

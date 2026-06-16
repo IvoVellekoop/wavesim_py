@@ -71,14 +71,17 @@ class Medium:
 
         Args:
             permittivity: The relative permittivity distribution of the medium (refractive index squared).
-            boundaries: The specifications for the absorbing boundaries to apply to the medium.
-            pixel_size: The size of each pixel in the medium. This can be a single float if the pixel size is the same in all dimensions, or an iterable of floats specifying the pixel size for each dimension.
             backend: The backend to use for allocating arrays and performing computations.
+            boundary_widths: The width of the absorbing boundaries added to each side of the medium.
+                This can be a single integer if the width is the same for all sides, an iterable of integers specifying the width for each side,
+                or an ndim x 2 array specifying the width for each side of each dimension (left and right).
+            pixel_size: The size of each pixel in the medium. This can be a single float if the pixel size is the same in all dimensions, or an iterable of floats specifying the pixel size for each dimension.
             center_radius_override: An optional override for the center and radius of the minimum enclosing circle used for scaling the medium.
                 If None (default), these values are computed from the permittivity distribution. This is used for testing purposes to create specific scenarios.
             n_domains: The number of domains to divide the medium into. The domains are approximately equally sized.
                 If None (default), the medium is treated as a single domain.
-            domain_boundaries: The exact position of the boundaries between domains. Can be used instead of n_domains for fine control.
+            domain_boundaries: The exact position of the boundaries between domains. Can be used instead of n_domains for manual control,
+                but should be avoided in general.
             copy_data: Whether to copy the permittivity array into the medium. If False, the permittivity array is used directly and may be overwritten
                 when boundaries are added. For internal use only.
         """
@@ -96,11 +99,6 @@ class Medium:
         # extend all inputs to the number of dimensions
         self.boundary_widths = np.zeros((self.ndim, 2), dtype=np.int64)
         self.boundary_widths[:, :] = np.atleast_1d(boundary_widths)
-        self.roi_shape = (
-            permittivity.shape
-            if copy_data
-            else tuple(permittivity.shape[d] - sum(self.boundary_widths[d]) for d in range(self.ndim))
-        )
         self.periodic = np.zeros(self.ndim, dtype=bool)
         self.periodic[:] = periodic if periodic is not None else np.all(self.boundary_widths == 0, axis=-1)
         self.periodic = tuple(self.periodic)
@@ -123,50 +121,71 @@ class Medium:
         else:
             raise ValueError("Cannot specify both n_domains and domain_boundaries. Please specify only one.")
 
-        padded_shape = np.asarray(self.roi_shape) + self.boundary_widths.sum(axis=-1)
-        flexible = tuple(self.flexible_widths and not p for p in self.periodic)
-        self.domain_boundaries, padded_shape = _find_efficient_splitting_nd(padded_shape, self.n_domains, flexible)
-        self.full_shape = tuple(padded_shape)
-        self.roi_slices = tuple(
-            slice(int((f - r) // 2), f - int((f - r + 1) // 2)) for f, r in zip(self.full_shape, self.roi_shape)
-        )
-
-        # place the array in the proper backend don't apply the absorbing boundaries yet
-        # scaling and application of the absorbing boundaries is done in the '_scale' method
-        # todo allow different backends for different blocks
+        # When copy_data is True (default), the permittivity is copied to a new array with padding for the boundaries.
+        # Otherwise, the permittivity is already assumed to be in the correct shape including boundaries,
+        # and it is used directly without copying. This is used for internal purposes when splitting the medium into blocks.
         if copy_data:
+            # compute full shape including boundaries, possibly with flexible widths for efficient FFTs
+            padded_shape_raw = permittivity.shape + self.boundary_widths.sum(axis=-1)
+            flexible = tuple(self.flexible_widths and not p for p in self.periodic)
+            self.roi_shape = permittivity.shape
+            if domain_boundaries is not None:
+                self.domain_boundaries = domain_boundaries
+                self.full_shape = tuple(padded_shape_raw)
+            else:
+                self.domain_boundaries, self.full_shape = _find_efficient_splitting_nd(
+                    padded_shape_raw, self.n_domains, flexible
+                )
+
+            # allocate new array and copy permittivity into it at the correct position (taking into account the boundaries)
+            # todo: allow different backends for different blocks
             self.permittivity = backend.allocate(None, self.full_shape, is_complex=True)
             if self.blocked:
                 self.permittivity = BlockArray(self.permittivity, boundaries=self.domain_boundaries)
+            self.roi_slices = _roi_slices(self.full_shape, self.boundary_widths)
             copy(self.permittivity[self.roi_slices], permittivity)
         elif isinstance(permittivity, Array):
             # don't copy or pad the data, it is already in the correct shape including boundaries.
+            if self.blocked:
+                raise ValueError("Blocked media must be initialized with copy_data=True.")
             self.permittivity = permittivity
+            self.full_shape = permittivity.shape
+            self.roi_shape = tuple(permittivity.shape - np.sum(self.boundary_widths, axis=-1))
+            self.domain_boundaries = ((),) * self.ndim  # no domain boundaries
+            self.roi_slices = _roi_slices(self.full_shape, self.boundary_widths)
         else:
             raise ValueError("Invalid type for 'permittivity', should be Array if copy_data is False.")
 
+        # Compute center and radius of the intensity distribution. Also compute abs(permittivity).max() for checking pixel size.
+        # and permittivity.imag.min() for checking accretivity.
         center, radius, self._max_abs_permittivity, i_min = enclosing_circle(self.permittivity[self.roi_slices])  # type: ignore # permittivity[] is an array
         if center_radius_override is None:
             radius: float | NDArray[np.float64] = np.maximum(radius, self.boundary_strength)
-            if radius < 1e-8:
-                # special case: homogeneous medium with some loss
-                raise ValueError(
-                    f"Permittivity is (almost) constant, with a minimum value of {i_min} and a maximum value of {self._max_abs_permittivity}. "
-                    "A solution may not exist."
-                )
-            if i_min < 0:
-                raise ValueError(
-                    f"Permittivity cannot contain gain (i.e. negative imaginary part), but the minimum value is {i_min}"
-                )
-            if i_min < 1e-8 and self.boundary_strength < 1e-8:
-                raise ValueError(
-                    f"The simulation has (almost) no absorption and the boundaries are periodic. A solution may not exist."
-                )
         else:
-            center, radius = center_radius_override  # todo: not tested
+            center, radius = center_radius_override
 
         self._center = center
         self._radius = radius
+
+        if copy_data:
+            self._validate_data(i_min)
+
+    def _validate_data(self, i_min):
+        """Validates the permittivity data for potential issues that may affect the simulation."""
+        if np.any(self.boundary_widths[np.logical_not(self.periodic)] == 0):
+            raise ValueError("Non-periodic boundaries must have a non-zero boundary width.")
+
+        if np.all(self._radius + self._center.imag < 1e-8):
+            raise ValueError("""There is no absorption in the medium and there are no absorbing boundaries.
+                The simulation will not converge (a solution may not even exist).""")
+        if i_min < 0:
+            raise ValueError(
+                f"Permittivity cannot contain gain (i.e. negative imaginary part), but the minimum value is {i_min}"
+            )
+        if i_min < 1e-8 and self.boundary_strength < 1e-8:
+            raise ValueError(
+                f"The simulation has (almost) no absorption and the boundaries are periodic. A solution may not exist."
+            )
 
     def coordinates_f(self, dim):
         """Returns the Fourier-space coordinates along the specified dimension"""
@@ -312,7 +331,7 @@ class Medium:
 
 def _find_efficient_splitting_nd(
     shape: Iterable[int], n_domains: tuple[int, ...], flexible: tuple[bool, ...]
-) -> tuple[tuple[tuple[int, ...], ...], NDArray[np.integer]]:
+) -> tuple[tuple[tuple[int, ...], ...], tuple[int, ...]]:
     """Splits `shape` in to `n_domains` as equally and efficiently as possible.
 
     Note: do not rely on this function to return the same result in different versions of WaveSim,
@@ -327,9 +346,9 @@ def _find_efficient_splitting_nd(
         padded_shape: The shape of the array after padding to an efficient FFT size.
     """
     splits = [_find_efficient_splitting(s, n, f) for s, n, f in zip(shape, n_domains, flexible)]
-    padded_shape = [sum(s) for s in splits]
+    padded_shape = tuple(sum(s) for s in splits)
     boundaries = tuple(tuple(np.cumsum(s)[:-1]) for s in splits)
-    return boundaries, np.asarray(padded_shape)
+    return boundaries, padded_shape
 
 
 def _find_efficient_splitting(length: int, n_domains: int, flexible: bool) -> tuple[int, ...]:
@@ -355,9 +374,11 @@ def _find_efficient_splitting(length: int, n_domains: int, flexible: bool) -> tu
             return (fast_len,)
 
     # find a set of efficient sizes that are close to the desired size of each subdomain
+    # the dict.fromkeys trick is used to remove duplicates while preserving order
+    # this way, we can search for sizes that are slightly larger or smaller than the desired size first
     approximate = round(length / n_domains)
     search_range = (0, 1, -1, 2, -2, 3, -3, 4, -4)
-    possible_sizes = set(int(next_fast_len(np.maximum(approximate + p, 1))) for p in search_range)  # type: ignore # wrong type hint for next_fast_len
+    possible_sizes = list(dict.fromkeys(int(next_fast_len(np.maximum(approximate + p, 1))) for p in search_range))  # type: ignore # wrong type hint for next_fast_len
 
     # loop over all combinations of sizes for the subdomains, and find the one that fits exactly or is closest to the desired length
     best_remainder = length
@@ -423,3 +444,8 @@ def enclosing_circle(
 
     else:
         raise NotImplementedError(f"enclosing_circle not implemented for {x.__class__}")
+
+
+def _roi_slices(full_shape: tuple[int, ...], boundary_widths: NDArray[np.integer]) -> tuple[slice, ...]:
+    """Computes the slices corresponding to the region of interest (the original array without boundaries)"""
+    return tuple(slice(w[0], f - w[1]) for f, w in zip(full_shape, boundary_widths))

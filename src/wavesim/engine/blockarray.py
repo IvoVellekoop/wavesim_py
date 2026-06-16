@@ -30,11 +30,11 @@ class BlockArray(Array):
                 boundaries and n_domains are ignored (boundaries are taken from the Arrays).
                 factories must be specified.
 
-        Returns the subarrays as a BlockArray. No copies are performed: the BlockArray contains a view of the original data
+        Returns the subarrays as a BlockArray.
+        No copies are performed: the BlockArray contains a view of the original data
 
         Args:
-            x: The Array to split, None, or a scalar to fill the new array with, or an ndarray of Arrays for
-                pre-split data.
+            x: The Array to split or an ndarray of Arrays for pre-split data.
             boundaries: The internal boundaries along which to split the array, specified as a sequence of integers for
                 each dimension. Ignored for pre-split data or when ``n_domains`` is specified.
         """
@@ -351,7 +351,7 @@ def _as_ndarray(x):
         return x
 
 
-def block_iter(*args: Array | NDArray[np.object_]) -> Generator[tuple[Array, ...], None, None]:
+def block_iter(*args: Array | NDArray[np.object_]) -> Generator[tuple[Any, ...], None, None]:
     """Iterates over all blocks of the input BlockArrays
 
     This generator is used to iterate over all blocks in one or more BlockArrays.
@@ -404,8 +404,10 @@ def block_shape(x: Array) -> tuple[int, ...]:
     return _as_ndarray(x).shape
 
 
-def split_equally(shape: tuple[int, ...], n_domains: Sequence[int]) -> Sequence[Sequence[int]]:
+def split_equally(shape: tuple[int, ...], n_domains: Sequence[int]) -> tuple[tuple[int, ...], ...]:
     """Split the array into approximately equally sized domains.
+
+    Avoid using this function, specify n_domains and let Medium determine the optimal splitting.
 
     Args:
         shape: The shape of the array to split.
@@ -424,9 +426,9 @@ def split_equally(shape: tuple[int, ...], n_domains: Sequence[int]) -> Sequence[
         larger_count = length % n
         smaller_count = n - larger_count
         positions = np.cumsum((smaller_size + 1,) * larger_count + (smaller_size,) * smaller_count)
-        boundaries.append(positions[:-1])
+        boundaries.append(tuple(positions[:-1]))
 
-    return boundaries
+    return tuple(boundaries)
 
 
 if __name__ == "__main__":

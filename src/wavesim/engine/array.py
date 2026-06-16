@@ -73,7 +73,7 @@ class Array(ABC):
         """
         return self[
             tuple(
-                slice(None) if i != dim else (slice(-width) if side == 1 else slice(None, width))
+                slice(None) if i != dim else (slice(-width, None) if side == 1 else slice(None, width))
                 for i in range(self.ndim)
             )
         ]

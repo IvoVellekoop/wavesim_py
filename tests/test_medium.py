@@ -9,7 +9,7 @@ from . import backends
 
 @pytest.mark.parametrize("backend", backends)
 def test_basics(backend):
-    permittivity = np.arange(70).reshape(10, 7)
+    permittivity = np.arange(70).reshape(10, 7) + 1j
     m = Medium(permittivity=permittivity, backend=backend, pixel_size=0.25, periodic=True)
     assert m.roi_shape == (10, 7)
     assert m.pixel_size == (0.25, 0.25)
@@ -51,6 +51,7 @@ def test_find_efficient_splitting():
     assert _find_efficient_splitting(31, n_domains=2, flexible=False) == (15, 16)
     assert _find_efficient_splitting(1023, n_domains=3, flexible=True) == (350, 350, 350)
     assert _find_efficient_splitting(1023, n_domains=3, flexible=False) == (337, 343, 343)
+    assert _find_efficient_splitting(10, n_domains=2, flexible=False) == (5, 5)
 
     # the _nd version returns split-points (not domain sizes)
     nd_split, padded_shape = _find_efficient_splitting_nd(
@@ -60,9 +61,9 @@ def test_find_efficient_splitting():
         (350, 700),
         (95,),
     )
-    assert padded_shape.tolist() == [1050, 191]
+    assert padded_shape == (1050, 191)
     nd_split, padded_shape = _find_efficient_splitting_nd((13, 25, 48), (1, 1, 1), (False, False, False))
-    assert padded_shape.tolist() == [13, 25, 48]
+    assert padded_shape == (13, 25, 48)
 
 
 # to`do: translate test below

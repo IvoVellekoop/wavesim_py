@@ -24,9 +24,12 @@ def random_vector(shape: shape_like, backend: Backend) -> Array:
 
 
 def random_permittivity(shape: shape_like, backend: Backend) -> Array:
-    """Construct a random permittivity (n^2) between 1 and 4 with a small positive imaginary part"""
+    """Construct a random permittivity (n^2) between 1 and 3 with a small positive imaginary part.
+
+    For this permittivity, the pixel size should be set to 0.28 λ or less
+    """
     return backend.allocate(
-        np.random.uniform(low=1.0, high=4.0, size=shape) + 1.0j * np.random.uniform(low=0.0, high=0.4, size=shape)
+        np.random.uniform(low=1.0, high=3.0, size=shape) + 1.0j * np.random.uniform(low=0.0, high=0.4, size=shape)
     )
 
 

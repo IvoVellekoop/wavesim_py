@@ -152,6 +152,8 @@ class NumpyArray(Array):
         # todo: prevent new memory allocation
         if not isinstance(out, NumpyArray):
             raise TypeError("Output must be a NumpyArray")
+        if out.d.shape != self.d.shape:
+            raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
         out.d = scipy.fft.fftn(self.d, axes=axes, overwrite_x=(self is out))
 
     def ifft(self, /, *, axes: tuple[int, ...], out: "NumpyArray"):
@@ -159,6 +161,8 @@ class NumpyArray(Array):
         # todo: prevent new memory allocation
         if not isinstance(out, NumpyArray):
             raise TypeError("Output must be a NumpyArray")
+        if out.d.shape != self.d.shape:
+            raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
         out.d = scipy.fft.ifftn(self.d, axes=axes, overwrite_x=(self is out))
 
     @property

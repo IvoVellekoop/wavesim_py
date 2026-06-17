@@ -9,8 +9,6 @@ from wavesim.engine import (
     NumpyArray,
     Array,
     CupyArray,
-    block_shape,
-    block_enumerate,
     copy,
     CupyBackend,
     NumpyBackend,
@@ -111,101 +109,6 @@ class Helmholtz(Domain):
         out.ifft(axes=axes, out=out)
 
 
-# class _HelmholtzDomainV:
-#     """Subdomain of the Helmholtz equation with a wrapping correction incorporated in the medium operator."""
-
-#     def __init__(
-#         self,
-#         permittivity: Array,
-#         pixel_size: float,
-#         shift: complex,
-#         v_scat_norm: float,
-#         periodic: Sequence[bool],
-#         single_block: np.ndarray,
-#         boundary_widths,
-#         backend: Backend,
-#     ):
-#         #
-#         # per domain data:
-#         #   - kernels
-#         #   - V_wrap
-#         #   - B_scat = 1 - V_scat
-#         ndim = permittivity.ndim
-#         shape = permittivity.shape
-
-#         # parameter validation
-#         if any(boundary_widths.flat) < 0:
-#             raise ValueError("boundary_width must be non-negative")
-#         for d in range(ndim):
-#             if not single_block[d] or not periodic[d]:  # need correction along this dimension
-#                 if shape[d] < 2 * np.max(boundary_widths[d]):
-#                     raise ValueError(
-#                         f"Domain shape {shape} is too small for the given boundary width {boundary_widths[d]}"
-#                     )
-#                 if any(boundary_widths[d]) == 0:
-#                     raise ValueError("Cannot have subdomains or non-periodic boundaries if boundary_width is 0")
-
-#     def medium(self, x: Array, /, *, out: Array):
-#         """Applies the operator 1-V_scat.
-
-#         Note:
-#             Does not apply the wrapping correction. When part of a multi-domain,
-#             the wrapping correction is applied by the medium() function of the multi-domain object
-#             and this function should not be called directly.
-#         """
-#         # compute edge corrections and copy to neighbors input buffer
-#         x_edges = edges(x, widths=self.boundary_widths, empty_as_none=True)
-#         for idx, x_, v_wrap_, out_, t_out_ in block_enumerate(x_edges, self.v_wrap, self.edges_out, self.transfer_out):
-#             if x_ is not None:
-#                 x_.matmul(v_wrap_, axis=idx[-2], out=out_)
-#                 if t_out_ is not None:
-#                     t_out_.copy_from(out_)
-
-#         # apply the scattering operator
-#         self.B_scat.multiply(x, out=out)
-
-#         # wait until all other domains have computed their edges
-#         yield True  # not complete yet
-
-#         # apply the edge corrections
-#         o_edges = edges(out, widths=self.boundary_widths, empty_as_none=True)
-#         for t_in_, w_in_, out_ in block_iter(self.transfer_in, self.wrapping_in, o_edges):
-#             if t_in_ is not None:
-#                 out_.subtract(t_in_, out=out_)
-#             if w_in_ is not None:
-#                 out_.add(w_in_, out=out_)
-
-#         yield False  # done
-
-#     def propagator(self, x: Array, /, *, out: Array):
-#         """Applies the operator (L+1)^-1 x."""
-#         if not x.is_full:
-#             copy(out, x)
-#             x = out
-
-#         axes = tuple(range(x.ndim))
-#         x.fft(axes=axes, out=out)
-#         self._helmholtz_kernel(out, out=out)
-#         out.ifft(axes=axes, out=out)
-#         yield False  # done
-
-#     def inverse_propagator(self, x: Array, out: Array):
-#         """Applies the operator (L+1) x .
-
-#         This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,
-#         and can be used to evaluate the residue of the solution.
-#         """
-#         if not x.is_full:
-#             copy(out, x)
-#             x = out
-
-#         axes = tuple(range(x.ndim))
-#         x.fft(axes=axes, out=out)
-#         self._inverse_helmholtz_kernel(out, out=out)
-#         out.ifft(axes=axes, out=out)
-#         yield False  # done
-
-
 def _laplace_kernel(length: int, periodic: bool, pixel_size: float) -> NDArray[np.float64]:
     """This function is called by the DomainController to compute the Fourier-space Laplace kernel for each block.
 
@@ -250,23 +153,3 @@ _cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
     "out = x * (thrust::complex<R>(0, kernel_x + kernel_y + kernel_z) + shift)",
     "inverse_helmholtz_kernel",
 )
-
-
-def _center(x: Array) -> tuple[NDArray[np.complex128], float]:
-    """Computes the shift to minimize the norm of x
-
-    Returns an Array that represents the shift, and the norm of the shifted
-    potential. When ``x`` is an ordinary Array, the returned shift array is just a float.
-    When ``x`` is a block Array, the returned shift array is a numpy array with the same structure as ``x``,
-    holding a (possibly different) shift for each block.
-    """
-    if x.gather().imag.min() < 0:  # todo: change to something more efficient
-        raise ValueError("Permittivity cannot contain gain")
-
-    r_max = 0.0
-    shifts = np.zeros(block_shape(x), dtype=complex)
-    for idx, block in block_enumerate(x):
-        c, r = block.enclosing_circle()
-        shifts[idx] = c
-        r_max = max(r_max, r)
-    return shifts, r_max

@@ -53,5 +53,7 @@ egg_base = "build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-n auto"
+# run tests in parallel using 4 workers
+# more may exhaust cuda memory on low-end GPUs.
+addopts = "-n4"
 

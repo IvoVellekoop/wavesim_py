@@ -2,6 +2,7 @@ from typing import Callable, Optional
 
 from wavesim.engine import Array
 from wavesim.domain import Domain
+import numpy as np
 
 
 def preconditioned_richardson(
@@ -60,6 +61,8 @@ def preconditioned_richardson(
     # compute initial residual norm (with preconditioned source) for normalization
     preconditioner(domain, source, out=tmp)  # tmp = B(L+1)⁻¹y
     init_norm = tmp.norm_squared()  # |tmp|²
+    if np.isnan(0):
+        raise Exception("Internal error, the norm of the preconditioned source is NaN.")
 
     # save list of residuals
     residuals = []

@@ -16,13 +16,14 @@ parameters = [
     {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, False, True)},  # params5
     {"n_size": (32, 1, 1), "n_domains": (2, 1, 1), "n_boundary": 5, "periodic": (True, True, True)},  # params6
     # test different-sized domains
-    {"n_size": (128, 1, 1), "n_domains": (8, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params7
-    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params8
-    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 3, "periodic": (False, True, True)},  # params9
-    {"n_size": (1, 5, 19), "n_domains": (1, 1, 2), "n_boundary": 3, "periodic": (True, True, True)},  # params10
-    {"n_size": (1, 5, 19), "n_domains": (1, 1, 3), "n_boundary": 3, "periodic": (True, True, True)},  # params11
-    {"n_size": (1, 14, 19), "n_domains": (1, 2, 2), "n_boundary": 3, "periodic": (True, False, True)},  # params12
-    {"n_size": (8, 12, 8), "n_domains": (2, 3, 2), "n_boundary": 2, "periodic": (True, True, True)},  # params13
+    {"n_size": (128, 1, 1), "n_domains": (9, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params7
+    {"n_size": (1, 128, 1), "n_domains": (1, 9, 1), "n_boundary": 2, "periodic": (True, False, True)},  # params8
+    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params9
+    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 3, "periodic": (False, True, True)},  # params10
+    {"n_size": (1, 5, 19), "n_domains": (1, 1, 2), "n_boundary": 3, "periodic": (True, True, True)},  # params11
+    {"n_size": (1, 5, 19), "n_domains": (1, 1, 3), "n_boundary": 3, "periodic": (True, True, True)},  # params12
+    {"n_size": (1, 14, 19), "n_domains": (1, 2, 2), "n_boundary": 3, "periodic": (True, False, True)},  # params13
+    {"n_size": (8, 12, 8), "n_domains": (2, 3, 2), "n_boundary": 2, "periodic": (True, True, True)},  # params14
     # these parameters are very slow for test_accretivity and should be run only when needed
     # {"n_size": (12, 12, 12), "n_domains": (2, 2, 2), "n_boundary": 3, "periodic": (False, False, True)},  # params16
     # {"n_size": (17, 30, 1), "n_domains": (2, 3, 1), "n_boundary": 3, "periodic": (True, True, True)},  # params14
@@ -34,15 +35,18 @@ parameters = [
 ]
 
 
-def construct_domain(n_size, n_domains, n_boundary, backend: Backend, periodic=(False, False, True)):
+def construct_domain(
+    n_size, n_domains, n_boundary, backend: Backend, periodic=(False, False, True), permittivity=None, boundary_widths=5
+):
     """Construct a domain or multi-domain"""
-    permittivity = random_permittivity(n_size, backend)
+    if permittivity is None:
+        permittivity = random_permittivity(n_size, backend)
     medium = Medium(
         permittivity=permittivity,
         pixel_size=0.25,
         periodic=periodic,
         backend=backend,
-        boundary_widths=5,
+        boundary_widths=boundary_widths,
         n_domains=n_domains,
     )
     if n_domains is not None:
@@ -93,6 +97,27 @@ def test_operators(backend, params):
     assert all_close(M(x), residual)  # x.to(residual.device) + α * residual)
 
 
+@pytest.mark.parametrize("backend", backends)
+def test_accretivity_homogeneous(backend):
+    permittivity = np.ones((128, 1, 1), dtype=np.complex64)  # permittivity (refractive index squared) of 1
+    domain = construct_domain(
+        n_size=(512, 1, 1),
+        n_domains=(2, 1, 1),
+        n_boundary=8,
+        boundary_widths=20,
+        backend=backend,
+        periodic=(False, True, True),
+        permittivity=permittivity,
+    )
+    source = domain.allocate(0)
+    assert_accretive(domain_operator(domain, "propagator"), "(L + 1)^-1", real_min=0.0)
+    assert_accretive(domain_operator(domain, "medium"), "B", norm_max=0.96, norm_offset=1.0)
+    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, pre_factor=domain.scale)
+    assert_accretive(domain_operator(domain, "inverse_propagator"), "L + 1", real_min=1.0 - 1e-6)
+    assert_accretive(domain_operator(domain, "preconditioned_operator"), "ΓA", norm_max=1.0, norm_offset=1.0)
+    assert_accretive(domain_operator(domain, "richardson", alpha=0.75, source=source), "1- α ΓA", norm_max=1.0)
+
+
 @pytest.mark.parametrize("params", parameters)
 @pytest.mark.parametrize("backend", backends)
 def test_accretivity(backend, params):
@@ -106,13 +131,15 @@ def test_accretivity(backend, params):
     (L+1)^-1 (propagator) should be accretive with a real part of at least 0.0
     A (forward) should be accretive with a real part of at least 0.0
     ΓA (preconditioned_operator) should be such that 1-ΓA is a contraction (a norm of less than 1.0)
+
+    We include a small tolerance of 1e-6 to account for numerical errors.
     """
     domain = construct_domain(backend=backend, **params)
     source = domain.allocate(0)
     assert_accretive(domain_operator(domain, "propagator"), "(L + 1)^-1", real_min=0.0)
     assert_accretive(domain_operator(domain, "medium"), "B", norm_max=0.96, norm_offset=1.0)
     assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, pre_factor=domain.scale)
-    assert_accretive(domain_operator(domain, "inverse_propagator"), "L + 1", real_min=1.0)
+    assert_accretive(domain_operator(domain, "inverse_propagator"), "L + 1", real_min=1.0 - 1e-6)
     assert_accretive(domain_operator(domain, "preconditioned_operator"), "ΓA", norm_max=1.0, norm_offset=1.0)
     assert_accretive(domain_operator(domain, "richardson", alpha=0.75, source=source), "1- α ΓA", norm_max=1.0)
 
@@ -125,10 +152,10 @@ def assert_accretive(operator, name, *, real_min=None, real_max=None, norm_max=N
     if pre_factor is not None:
         M *= pre_factor
 
-    import matplotlib.pyplot as plt
+    # import matplotlib.pyplot as plt
+    # eigs = np.linalg.eigvals(M)
+    # plt.plot(eigs.real, eigs.imag, "+")
 
-    eigs = np.linalg.eigvals(M)
-    plt.plot(eigs.real, eigs.imag, "+")
     if norm_max is not None:
         if norm_offset is not None:
             np.fill_diagonal(M, M.diagonal() - norm_offset)

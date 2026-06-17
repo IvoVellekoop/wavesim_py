@@ -123,16 +123,20 @@ class Medium:
         # and it is used directly without copying. This is used for internal purposes when splitting the medium into blocks.
         if copy_data:
             # compute full shape including boundaries, possibly with flexible widths for efficient FFTs
-            padded_shape_raw = permittivity.shape + self.boundary_widths.sum(axis=-1)
+            unpadded_shape = permittivity.shape + self.boundary_widths.sum(axis=-1)
             flexible = tuple(self.flexible_widths and not p for p in self.periodic)
             self.roi_shape = permittivity.shape
             if domain_boundaries is not None:
                 self.domain_boundaries = domain_boundaries
-                self.full_shape = tuple(padded_shape_raw)
+                self.full_shape = tuple(unpadded_shape)
             else:
                 self.domain_boundaries, self.full_shape = _find_efficient_splitting_nd(
-                    padded_shape_raw, self.n_domains, flexible
+                    unpadded_shape, self.n_domains, flexible
                 )
+                # adjust boundaries to take into account padding
+                padding = self.full_shape - unpadded_shape
+                self.boundary_widths[:, 0] += padding // 2
+                self.boundary_widths[:, 1] += padding - padding // 2
 
             # allocate new array and copy permittivity into it at the correct position (taking into account the boundaries)
             # initialize with nan to catch any uninitialized values (should not happen)
@@ -140,8 +144,6 @@ class Medium:
             self.permittivity = backend.allocate(np.nan, self.full_shape, is_complex=True)
             if self.blocked:
                 self.permittivity = BlockArray(self.permittivity, boundaries=self.domain_boundaries)
-            self.roi_slices = _roi_slices(self.full_shape, self.roi_shape, self.boundary_widths)
-            copy(self.permittivity[self.roi_slices], permittivity)
         elif isinstance(permittivity, Array):
             # don't copy or pad the data, it is already in the correct shape including boundaries.
             if self.blocked:
@@ -150,9 +152,12 @@ class Medium:
             self.full_shape = permittivity.shape
             self.roi_shape = tuple(permittivity.shape - np.sum(self.boundary_widths, axis=-1))
             self.domain_boundaries = ((),) * self.ndim  # no domain boundaries
-            self.roi_slices = _roi_slices(self.full_shape, self.roi_shape, self.boundary_widths)
         else:
             raise ValueError("Invalid type for 'permittivity', should be Array if copy_data is False.")
+
+        self.roi_slices = tuple(slice(bl, s - br) for s, (bl, br) in zip(self.full_shape, self.boundary_widths))
+        if copy_data:
+            copy(self.permittivity[self.roi_slices], permittivity)
 
         # Compute center and radius of the intensity distribution. Also compute abs(permittivity).max() for checking pixel size.
         # and permittivity.imag.min() for checking accretivity.
@@ -172,6 +177,9 @@ class Medium:
         """Validates the permittivity data for potential issues that may affect the simulation."""
         if np.any(self.boundary_widths[np.logical_not(self.periodic)] == 0):
             raise ValueError("Non-periodic boundaries must have a non-zero boundary width.")
+
+        if np.any(np.logical_and(self.roi_shape == 1, np.logical_not(self.periodic))):
+            logger.warning("Simulation has a size of 1 in a non-periodic dimension. This is most likely an error.")
 
         if np.all(self._radius + self._center.imag < 1e-8):
             raise ValueError("""There is no absorption in the medium and there are no absorbing boundaries.
@@ -443,24 +451,6 @@ def enclosing_circle(
 
     else:
         raise NotImplementedError(f"enclosing_circle not implemented for {x.__class__}")
-
-
-def _roi_slices(
-    full_shape: tuple[int, ...], roi_shape: tuple[int, ...], boundary_widths: NDArray[np.integer]
-) -> tuple[slice, ...]:
-    """Computes the slices corresponding to the region of interest (the original array without boundaries)
-
-    Args:
-        full_shape: The shape of the array including boundaries and padding.
-        roi_shape: The shape of the original array without boundaries.
-        boundary_widths: The widths of the boundaries on each side of each dimension, as an array of shape (ndim, 2), excluding padding.
-    """
-    full = np.array(full_shape)
-    padding = full - np.array(roi_shape) - boundary_widths.sum(axis=-1)
-    left = boundary_widths[:, 0] + padding // 2
-    right = full - boundary_widths[:, 1] - (padding - padding // 2)
-    # right - left = full - boundary_widths.sum(axis=-1) - padding = roi_shape
-    return tuple(slice(l, r) for l, r in zip(left, right))
 
 
 def expand_input(value, shape, *, dtype=None) -> np.ndarray:

@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 boundary_spec = Sequence[tuple[int, int]] | Sequence[int] | int | NDArray[np.integer]
 
 
-def linear_ramp_absorption(left: Array, right: Array, margin: int, backend: Backend):
+def linear_ramp_absorption(left: Array, right: Array, margin: int, relative_strength: float, backend: Backend):
     """Default boundary profile
 
     This function is applied *after* converting the permittivity to 1-V.
@@ -43,7 +43,7 @@ def linear_ramp_absorption(left: Array, right: Array, margin: int, backend: Back
     # todo: check if the modified linear profile (with 0.21, 0.66) indeed gives better results
     for x, flip in ((left[:-margin], False), (right[margin:], True)):
         width = x.shape[0]
-        absorption_taper = (np.arange(1, width + 1) - 0.21) / (width + 0.66)
+        absorption_taper = relative_strength * ((np.arange(1, width + 1) - 0.21) / (width + 0.66) - 1.0) + 1.0
         if flip:
             absorption_taper = absorption_taper[::-1]
         absorption_taper = backend.allocate(absorption_taper).roll_axis(1, ndim)
@@ -304,6 +304,7 @@ class Medium:
         self.shift = self.scale * self._center + 1.0
         permittivity_roi = self.permittivity[self.roi_slices]
         permittivity_roi.scale(-self.scale, offset=self.shift, out=permittivity_roi)  # type: ignore
+        relative_boundary_strength = self.boundary_strength / self._radius
 
         # then apply the absorbing boundaries to the permittivity
         margin = 1  # overlap of 1 pixel is needed for the boundary function to work correctly
@@ -311,7 +312,7 @@ class Medium:
             if sum(w) > 0:
                 left = self.permittivity[: roi_slice.start + margin]
                 right = self.permittivity[roi_slice.stop - margin :]
-                fn(left, right, margin, backend=self.backend)
+                fn(left, right, margin=margin, relative_strength=relative_boundary_strength, backend=self.backend)
             self.permittivity = self.permittivity.roll_axis()
 
         # we skipped multiplying the permittivity by the pre_multiplier, so we need to divide the scale by it to compensate

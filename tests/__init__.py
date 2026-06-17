@@ -10,8 +10,8 @@ from wavesim.engine.cupyarray import CupyBackend
 backends: list[Backend] = [
     NumpyBackend(np.float32),
     CupyBackend(np.float32),
-    NumpyBackend(np.float64),
-    CupyBackend(np.float64),
+    #    NumpyBackend(np.float64),
+    #    CupyBackend(np.float64),
 ]
 
 

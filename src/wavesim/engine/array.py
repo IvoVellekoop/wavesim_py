@@ -1,11 +1,11 @@
 from abc import ABC, abstractmethod
 from types import NotImplementedType
-from typing import Sequence, overload
+from typing import Sequence, SupportsIndex, overload
 
 import numpy as np
 from numpy.typing import NDArray
 
-from .index_utils import shape_like, array_index, array_slices
+from wavesim.engine.index_utils import shape_like, array_index, array_slices
 
 # Define type aliases for better readability
 scalar = np.number | int | float | complex
@@ -64,7 +64,7 @@ class Array(ABC):
         """Total number of elements"""
         return np.prod(self.shape)
 
-    def edge_slice(self, dim, side, width) -> "Array":
+    def edge_slice(self, dim: int, side: int, width: int) -> "Array":
         """Returns a view of the Array for the edge region along the specified dimension and side.
         Args:
             dim: The dimension along which to select the edge region.

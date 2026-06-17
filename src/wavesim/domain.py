@@ -4,9 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from wavesim.engine.array import Array, scalar
-from wavesim.engine.index_utils import shape_like
-from wavesim.engine.medium import Medium, expand_input
+from wavesim.engine import Array, scalar, shape_like, Medium, expand_input
 
 
 class Domain(metaclass=ABCMeta):

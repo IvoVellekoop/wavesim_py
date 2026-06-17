@@ -163,7 +163,7 @@ def test_basic_wrapping(backend: Backend):
     """
 
     # Construct the source and the domain
-    shape = (16, 1, 1)
+    shape = (24, 1, 1)
     n_domains = (2, 1, 1)
     n_boundary = 2
     source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape, backend=backend)
@@ -254,9 +254,10 @@ def test_basic_wrapping(backend: Backend):
     # of the left domain should be non-zero (wrapping correction)
     # and the first n_boundary elements of the right domain should be non-zero
     total2 = y.gather()
+    half = domain.domains[0, 0, 0].full_shape[0]
     assert total2.shape == total.shape
-    assert all_close(total2[:n_boundary], 0)
-    assert all_close(total2[-n_boundary:], 0)
+    assert not all_close(total2[:n_boundary], 0)
+    assert not all_close(total2[half : half + n_boundary], 0)
 
 
 @pytest.mark.parametrize("backend", backends)
@@ -312,6 +313,7 @@ def test_wrapped_propagator(backend):
     bs = shape[0] // 3
     mask = np.zeros_like(x[0], dtype=bool)
     for offset in np.arange(3) * bs:
-        mask[offset:offset + bw] = True
-        mask[bs+offset-bw:bs+offset] = True
-    assert all_close(x[0] * mask, x[1] * mask, atol=atol, plot=True)
+        mask[offset : offset + bw] = True
+        mask[bs + offset - bw : bs + offset] = True
+    assert all_close(x[0] * mask, x[1] * mask, atol=atol)
+    # all_close(x[1]-x[0], mask*20, plot=True)

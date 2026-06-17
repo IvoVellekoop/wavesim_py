@@ -1,10 +1,8 @@
 import numpy as np
 from numpy.typing import NDArray
 from scipy.special import exp1
-import matplotlib.pyplot as plt
 
-from wavesim.engine.array import Array, scalar
-from wavesim.engine.numpyarray import NumpyArray
+from wavesim.engine import Array, scalar, NumpyArray
 
 
 def normalize(
@@ -88,6 +86,8 @@ def plot_difference(a: NDArray[np.number], b: NDArray[np.number], tolerance: flo
         tolerance = tolerance[*section]
     else:
         tolerance = np.full_like(a, tolerance)
+
+    import matplotlib.pyplot as plt
 
     plt.subplot(2, 1, 1)
     plt.plot(a.real, label="a.real")
@@ -205,6 +205,7 @@ def plot_fields(u, u_ref, re=None, normalize_u=True):
     If normalize_u is True, the values are normalized to the same range.
     The relative error is (computed, if needed, and) displayed.
     """
+    import matplotlib.pyplot as plt
 
     re = relative_error(u, u_ref) if re is None else re
 

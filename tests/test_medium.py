@@ -40,7 +40,7 @@ def test_padding():
     p0 = (permittivity.real.min() + permittivity.real.max()) / 2
     assert np.isclose(m.shift, 1 - 0.95j * p0)
     assert m.scale == -0.95j  # scale is dominated by the strength of the boundaries
-    assert all_close(m.permittivity.gather()[m.roi_slices], m.shift - m.scale * permittivity, plot=True)
+    assert all_close(m.permittivity.gather()[m.roi_slices], m.shift - m.scale * permittivity)
 
     # outside the roi, the scaled permittivity should taper off to 0 (almost 0?)
     # assert all_close(m.permittivity.gather()[m.roi_slices].imag, permittivity, plot=True)

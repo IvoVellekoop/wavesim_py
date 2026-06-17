@@ -5,10 +5,17 @@ from numpy._typing import NDArray
 import logging
 
 from wavesim.domain import Domain
-from wavesim.engine import NumpyArray, Array, CupyArray, block_shape, block_enumerate, copy
-from wavesim.engine.cupyarray import CupyBackend
-from wavesim.engine.medium import Medium
-from wavesim.engine.numpyarray import NumpyBackend
+from wavesim.engine import (
+    NumpyArray,
+    Array,
+    CupyArray,
+    block_shape,
+    block_enumerate,
+    copy,
+    CupyBackend,
+    NumpyBackend,
+    Medium,
+)
 from wavesim.utilities import laplace_kernel_1d
 
 logger = logging.getLogger(__name__)
@@ -214,7 +221,7 @@ def _laplace_kernel(length: int, periodic: bool, pixel_size: float) -> NDArray[n
     return kernel_1d
 
 
-@numba.njit
+@numba.njit(cache=True, fastmath=True)
 def _numba_helmholtz_kernel(
     x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, shift: complex, out: np.ndarray
 ):
@@ -222,7 +229,7 @@ def _numba_helmholtz_kernel(
     out[:] = x / (1j * (kernel_x + kernel_y + kernel_z) + shift)
 
 
-@numba.njit
+@numba.njit(cache=True, fastmath=True)
 def _numba_inverse_helmholtz_kernel(
     x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, shift: complex, out: np.ndarray
 ):

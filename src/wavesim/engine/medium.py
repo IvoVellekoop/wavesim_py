@@ -7,10 +7,10 @@ from wavesim.engine.array import Array, Backend, copy
 from wavesim.engine.blockarray import BlockArray, block_enumerate
 from wavesim.engine.cupyarray import CupyArray
 from wavesim.engine.numpyarray import NumpyArray
-from wavesim.engine.functions import boundary_spec
 import logging
 
 logger = logging.getLogger(__name__)
+boundary_spec = Sequence[tuple[int, int]] | Sequence[int] | int | NDArray[np.integer]
 
 
 def linear_ramp_absorption(left: Array, right: Array, margin: int, backend: Backend):
@@ -135,8 +135,9 @@ class Medium:
                 )
 
             # allocate new array and copy permittivity into it at the correct position (taking into account the boundaries)
+            # initialize with nan to catch any uninitialized values (should not happen)
             # todo: allow different backends for different blocks
-            self.permittivity = backend.allocate(None, self.full_shape, is_complex=True)
+            self.permittivity = backend.allocate(np.nan, self.full_shape, is_complex=True)
             if self.blocked:
                 self.permittivity = BlockArray(self.permittivity, boundaries=self.domain_boundaries)
             self.roi_slices = _roi_slices(self.full_shape, self.roi_shape, self.boundary_widths)

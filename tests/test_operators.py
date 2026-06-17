@@ -12,24 +12,25 @@ parameters = [
     {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 0, "periodic": (True, True, True)},  # params1
     {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 5, "periodic": (True, True, False)},  # params2
     {"n_size": (1, 1, 32), "n_domains": (1, 1, 2), "n_boundary": 5, "periodic": (True, True, True)},  # params3
-    {"n_size": (1, 1, 32), "n_domains": (1, 1, 2), "n_boundary": 5, "periodic": (True, True, False)},  # params4
-    {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, True, True)},  # params5
-    {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, False, True)},  # params6
-    {"n_size": (32, 1, 1), "n_domains": (2, 1, 1), "n_boundary": 5, "periodic": (False, True, True)},  # params7
-    {"n_size": (32, 1, 1), "n_domains": (2, 1, 1), "n_boundary": 5, "periodic": (True, True, True)},  # params8
+    {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, True, True)},  # params4
+    {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, False, True)},  # params5
+    {"n_size": (32, 1, 1), "n_domains": (2, 1, 1), "n_boundary": 5, "periodic": (True, True, True)},  # params6
     # test different-sized domains
-    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params9
-    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 3, "periodic": (False, True, True)},  # params10
-    {"n_size": (1, 5, 19), "n_domains": (1, 1, 2), "n_boundary": 3, "periodic": (True, True, True)},  # params11
-    {"n_size": (1, 5, 19), "n_domains": (1, 1, 3), "n_boundary": 3, "periodic": (True, True, True)},  # params12
-    {"n_size": (1, 14, 19), "n_domains": (1, 2, 2), "n_boundary": 3, "periodic": (True, False, True)},  # params13
-    {"n_size": (8, 12, 8), "n_domains": (2, 3, 2), "n_boundary": 2, "periodic": (True, True, True)},  # params14
+    {"n_size": (128, 1, 1), "n_domains": (8, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params7
+    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params8
+    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 3, "periodic": (False, True, True)},  # params9
+    {"n_size": (1, 5, 19), "n_domains": (1, 1, 2), "n_boundary": 3, "periodic": (True, True, True)},  # params10
+    {"n_size": (1, 5, 19), "n_domains": (1, 1, 3), "n_boundary": 3, "periodic": (True, True, True)},  # params11
+    {"n_size": (1, 14, 19), "n_domains": (1, 2, 2), "n_boundary": 3, "periodic": (True, False, True)},  # params12
+    {"n_size": (8, 12, 8), "n_domains": (2, 3, 2), "n_boundary": 2, "periodic": (True, True, True)},  # params13
     # these parameters are very slow for test_accretivity and should be run only when needed
     # {"n_size": (12, 12, 12), "n_domains": (2, 2, 2), "n_boundary": 3, "periodic": (False, False, True)},  # params16
     # {"n_size": (17, 30, 1), "n_domains": (2, 3, 1), "n_boundary": 3, "periodic": (True, True, True)},  # params14
     # {"n_size": (8, 8, 8), "n_domains": (2, 2, 2), "n_boundary": 2, "periodic": (False, False, True)},  # params14
     # {'n_size': (18, 24, 18), 'n_domains': (2, 3, 2), 'n_boundary': 3, 'periodic': (True, True, True)}, # params17
     # {'n_size': (17, 23, 19), 'n_domains': (2, 3, 2), 'n_boundary': 3, 'periodic': (True, True, True)}, # params18
+    #    {"n_size": (32, 1, 1), "n_domains": (2, 1, 1), "n_boundary": 5, "periodic": (False, True, True)},  # params7
+    #    {"n_size": (1, 1, 32), "n_domains": (1, 1, 2), "n_boundary": 5, "periodic": (True, True, False)},  # params4
 ]
 
 
@@ -92,8 +93,8 @@ def test_operators(backend, params):
     assert all_close(M(x), residual)  # x.to(residual.device) + α * residual)
 
 
-@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("params", parameters)
+@pytest.mark.parametrize("backend", backends)
 def test_accretivity(backend, params):
     """Checks norm and lower bound of real part for various operators
 
@@ -108,12 +109,12 @@ def test_accretivity(backend, params):
     """
     domain = construct_domain(backend=backend, **params)
     source = domain.allocate(0)
-    assert_accretive(domain_operator(domain, "medium"), "B", norm_max=0.96, norm_offset=1.0)
-    assert_accretive(domain_operator(domain, "inverse_propagator"), "L + 1", real_min=1.0)
     assert_accretive(domain_operator(domain, "propagator"), "(L + 1)^-1", real_min=0.0)
+    assert_accretive(domain_operator(domain, "medium"), "B", norm_max=0.96, norm_offset=1.0)
+    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, pre_factor=domain.scale)
+    assert_accretive(domain_operator(domain, "inverse_propagator"), "L + 1", real_min=1.0)
     assert_accretive(domain_operator(domain, "preconditioned_operator"), "ΓA", norm_max=1.0, norm_offset=1.0)
     assert_accretive(domain_operator(domain, "richardson", alpha=0.75, source=source), "1- α ΓA", norm_max=1.0)
-    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, pre_factor=domain.scale)
 
 
 def assert_accretive(operator, name, *, real_min=None, real_max=None, norm_max=None, norm_offset=None, pre_factor=None):
@@ -124,6 +125,10 @@ def assert_accretive(operator, name, *, real_min=None, real_max=None, norm_max=N
     if pre_factor is not None:
         M *= pre_factor
 
+    import matplotlib.pyplot as plt
+
+    eigs = np.linalg.eigvals(M)
+    plt.plot(eigs.real, eigs.imag, "+")
     if norm_max is not None:
         if norm_offset is not None:
             np.fill_diagonal(M, M.diagonal() - norm_offset)

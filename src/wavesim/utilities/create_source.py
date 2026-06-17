@@ -3,7 +3,7 @@ from numpy.typing import NDArray
 from typing import Sequence
 from scipy.signal.windows import gaussian
 
-from wavesim.engine.index_utils import shape_like
+from wavesim.engine import shape_like
 
 
 def point_source(

@@ -1,11 +1,8 @@
 import numpy as np
 from wavesim.domain import Domain
-from wavesim.engine import Array, scalar, copy
-from wavesim.engine.blockarray import BlockArray, block_iter
-from wavesim.engine.medium import Medium
+from wavesim.engine import Array, scalar, copy, BlockArray, block_iter, Medium
 from wavesim.helmholtzdomain import Helmholtz
-from wavesim.utilities.utilities import laplace_kernel_1d
-import scipy.sparse
+from wavesim.utilities import laplace_kernel_1d
 
 
 class HelmholtzSplit(Domain):
@@ -13,7 +10,7 @@ class HelmholtzSplit(Domain):
         self,
         permittivity: Medium,
         wavelength: float,
-        buffer_width: int = 4,  # todo: check if this is good default
+        buffer_width: int = 8,
     ):
         """Helmholtz solver with domain decomposition.
 
@@ -51,9 +48,7 @@ class HelmholtzSplit(Domain):
         n_domains = tuple(self._medium.n_domains)
         v_wrap_norm = float(
             sum(  # combine the norms. todo: test
-                ((1.0 + np.cos(np.pi * (n - 1) / n)) if n > 1 else 1.0) * np.linalg.norm(v)
-                for v, n in zip(v_wrap, n_domains)
-                if v is not None
+                (3.0 if n > 1 else 1.0) * np.linalg.norm(v, ord=2) for v, n in zip(v_wrap, n_domains) if v is not None
             )
         )
         blocks = permittivity.split(radius_offset=v_wrap_norm / self.k02)
@@ -93,7 +88,16 @@ class HelmholtzSplit(Domain):
                     neighbor: Helmholtz = self.domains[tuple(neighbor_idx % n_domains)]  # type: ignore
                     dom.buffers["to_neighbor"][tuple(diff)] = neighbor.buffers["from_neighbor"][tuple(-diff)]
 
-        self.v_wrap = tuple(self.backend.allocate(v * self.scale) if v is not None else None for v in v_wrap)
+        # convert the wrap matrices to the backend and scale them by the scale factor
+        # also pre-compute the transposes (used for the right hand side corrections)
+        # store both as a 3-tuple (0 empty, 1 right, 2=-1 left) for each dimension
+        v_wrap_allocated = tuple(
+            self.backend.allocate(v * self.scale) if v is not None and v.shape[0] > 0 else None for v in v_wrap
+        )
+        v_wrap_transposed = tuple(v.transpose((1, 0)) if v is not None else None for v in v_wrap_allocated)
+        self.v_wrap = tuple(
+            (None, w, v) if v is not None else None for v, w in zip(v_wrap_allocated, v_wrap_transposed)
+        )
 
     def medium(self, x: Array, out: Array):
         """Apply the medium operator, allow for multi-domain correction."""
@@ -106,21 +110,18 @@ class HelmholtzSplit(Domain):
         block: Domain
         for block, x_ in block_iter(self.domains, x):
             for d in range(self.ndim):
-                if (v_wrap := self.v_wrap[d]) is None or (width := v_wrap.shape[0]) == 0:
+                if (v_wrap := self.v_wrap[d]) is None:
                     continue  # no buffer region for this dimension, so no wrap correction needed
                 for s in [-1, 1]:
                     idx = (0,) * d + (s,) + (0,) * (self.ndim - d - 1)
                     correction = block.buffers["computed_corrections"][idx]
-                    x_.edge_slice(d, s, width).matmul(v_wrap, axis=d, out=correction)
+                    x_.edge_slice(d, s, v_wrap[s].shape[0]).matmul(v_wrap[s], axis=d, out=correction)
                     transfer = block.buffers["to_neighbor"][idx]
                     if transfer is not None:
                         copy(transfer, correction)  # may transfer across GPU devices
 
         # apply the scattering operator
         self._medium.apply(x, out=out)
-
-        # wait until all other domains have computed their edges
-        # ...
 
         # apply the edge corrections
         for block, out_ in block_iter(self.domains, out):
@@ -180,53 +181,53 @@ def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:
 
 
 # not currently used:
-def connection_matrix(n_domains, periodic):
-    """Make the connection matrix that maps the edge correction of one block to the next block.
+# def connection_matrix(n_domains, periodic):
+#     """Make the connection matrix that maps the edge correction of one block to the next block.
 
-    This is used to compute the norm of the combined wrap and transfer correction, which is needed for scaling.
-    """
-    # determine how all the domains are connected for the wrap and transfer corrections.
-    # for each we define a connectivity matrix with a row and column for each combination
-    # of domain and side. We store this information as a sparse matrix of size (prod(n_domains)·3^d) × (prod(n_domains)·3^d)
-    all_indices = np.array(list(np.ndindex(n_domains)))
-    all_transfers = []
-    all_wraps = []
-    ndim = len(n_domains)
-    neighbor_array_shape = (3,) * ndim
-    for d in range(ndim):
-        if periodic[d] and n_domains[d] == 0:
-            continue
-        for side in [-1, 1]:
-            # transfers:
-            diff = np.zeros(ndim, dtype=int)
-            diff[d] = side
-            if periodic[d]:
-                neighbors = (all_indices + diff) % n_domains
-                masked_indices = all_indices
-            else:
-                mask = all_indices[:, d] > 0 if side == -1 else all_indices[:, d] < n_domains[d] - 1
-                neighbors = (all_indices + diff)[mask]
-                masked_indices = all_indices[mask]
+#     This is used to compute the norm of the combined wrap and transfer correction, which is needed for scaling.
+#     """
+#     # determine how all the domains are connected for the wrap and transfer corrections.
+#     # for each we define a connectivity matrix with a row and column for each combination
+#     # of domain and side. We store this information as a sparse matrix of size (prod(n_domains)·3^d) × (prod(n_domains)·3^d)
+#     all_indices = np.array(list(np.ndindex(n_domains)))
+#     all_transfers = []
+#     all_wraps = []
+#     ndim = len(n_domains)
+#     neighbor_array_shape = (3,) * ndim
+#     for d in range(ndim):
+#         if periodic[d] and n_domains[d] == 0:
+#             continue
+#         for side in [-1, 1]:
+#             # transfers:
+#             diff = np.zeros(ndim, dtype=int)
+#             diff[d] = side
+#             if periodic[d]:
+#                 neighbors = (all_indices + diff) % n_domains
+#                 masked_indices = all_indices
+#             else:
+#                 mask = all_indices[:, d] > 0 if side == -1 else all_indices[:, d] < n_domains[d] - 1
+#                 neighbors = (all_indices + diff)[mask]
+#                 masked_indices = all_indices[mask]
 
-            # compute from and to indices for the sparse matrix
-            all_transfers.append(((neighbors, (-diff) % 3), (masked_indices, diff % 3)))
-            all_wraps.append(((all_indices, (-diff) % 3), (all_indices, diff % 3)))
+#             # compute from and to indices for the sparse matrix
+#             all_transfers.append(((neighbors, (-diff) % 3), (masked_indices, diff % 3)))
+#             all_wraps.append(((all_indices, (-diff) % 3), (all_indices, diff % 3)))
 
-    # convert indices to 2d
-    all_connections = []
-    all_values = []
-    for indices, value in ((all_transfers, 1), (all_wraps, -1)):
-        for (to_idx, to_side), (from_idx, from_side) in indices:
-            to_index_side = np.ravel_multi_index(tuple(to_side), neighbor_array_shape)
-            to_index_domain = np.ravel_multi_index(to_idx.T, n_domains)
-            from_index_side = np.ravel_multi_index(from_side, neighbor_array_shape)
-            from_index_domain = np.ravel_multi_index(from_idx.T, n_domains)
-            to_index = to_index_domain * 3**ndim + to_index_side
-            from_index = from_index_domain * 3**ndim + from_index_side
-            all_connections.append(np.stack((to_index, from_index), axis=0))
-            all_values.append(np.full(to_index.shape, value))
+#     # convert indices to 2d
+#     all_connections = []
+#     all_values = []
+#     for indices, value in ((all_transfers, 1), (all_wraps, -1)):
+#         for (to_idx, to_side), (from_idx, from_side) in indices:
+#             to_index_side = np.ravel_multi_index(tuple(to_side), neighbor_array_shape)
+#             to_index_domain = np.ravel_multi_index(to_idx.T, n_domains)
+#             from_index_side = np.ravel_multi_index(from_side, neighbor_array_shape)
+#             from_index_domain = np.ravel_multi_index(from_idx.T, n_domains)
+#             to_index = to_index_domain * 3**ndim + to_index_side
+#             from_index = from_index_domain * 3**ndim + from_index_side
+#             all_connections.append(np.stack((to_index, from_index), axis=0))
+#             all_values.append(np.full(to_index.shape, value))
 
-    connections = scipy.sparse.coo_array(
-        (np.hstack(all_values), np.hstack(all_connections).T), (np.prod(n_domains) * 3**ndim,) * 2
-    )
-    return connections
+#     connections = scipy.sparse.coo_array(
+#         (np.hstack(all_values), np.hstack(all_connections).T), (np.prod(n_domains) * 3**ndim,) * 2
+#     )
+#     return connections

@@ -3,8 +3,8 @@ from typing import Any, Callable, Sequence, Generator, TypeVarTuple, overload
 import numpy as np
 from numpy.typing import NDArray
 
-from wavesim.engine.array import scalar, Array, array_index, array_slices, copy
-from wavesim.engine.index_utils import slices_to_pos
+from wavesim.engine.array import scalar, Array, copy
+from wavesim.engine.index_utils import array_index, array_slices, slices_to_pos
 from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine.sparsearray import SparseArray
 

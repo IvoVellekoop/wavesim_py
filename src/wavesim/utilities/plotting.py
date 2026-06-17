@@ -3,7 +3,7 @@ from matplotlib import colors
 import matplotlib.pyplot as plt
 from time import localtime, strftime
 
-from .utilities import normalize, relative_error
+from wavesim.utilities.utilities import normalize, relative_error
 
 
 def plot_computed(u, pixel_size, normalize_u=True, cmap="inferno", log=False, show=True, save=False, filename=None):
@@ -24,7 +24,7 @@ def plot_computed(u, pixel_size, normalize_u=True, cmap="inferno", log=False, sh
 
         plt.tight_layout()
         if filename is None:
-            filename = f'logs/fig1d_{date_time}'
+            filename = f"logs/fig1d_{date_time}"
 
     else:
         if u.ndim == 4:
@@ -48,15 +48,17 @@ def plot_computed(u, pixel_size, normalize_u=True, cmap="inferno", log=False, sh
         plt.tight_layout()
 
         if filename is None:
-            filename = f'logs/fig2d_{date_time}'
+            filename = f"logs/fig2d_{date_time}"
 
-    plt.savefig(f'{filename}.png', bbox_inches='tight', pad_inches=0.03, dpi=300) if save else None
-    plt.savefig(f'{filename}.pdf', bbox_inches='tight', pad_inches=0.03, dpi=300) if save else None
+    plt.savefig(f"{filename}.png", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
+    plt.savefig(f"{filename}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
     plt.show() if show else None
-    plt.close('all')
+    plt.close("all")
 
 
-def plot_computed_and_reference(u, u_ref, pixel_size, re=None, normalize_u=True, cmap="inferno", log=False, show=True, save=False, filename=None):
+def plot_computed_and_reference(
+    u, u_ref, pixel_size, re=None, normalize_u=True, cmap="inferno", log=False, show=True, save=False, filename=None
+):
     """Plot the computed field u and the reference field u_ref.
     If u and u_ref are 1D arrays, the real and imaginary parts are plotted separately.
     If u and u_ref are 2D arrays, the absolute values are plotted.
@@ -92,7 +94,7 @@ def plot_computed_and_reference(u, u_ref, pixel_size, re=None, normalize_u=True,
         plt.tight_layout()
 
         if filename is None:
-            filename = f'logs/fig1d_{date_time}'
+            filename = f"logs/fig1d_{date_time}"
 
     else:
         if u.ndim == 4 and u_ref.ndim == 4:
@@ -142,9 +144,9 @@ def plot_computed_and_reference(u, u_ref, pixel_size, re=None, normalize_u=True,
         plt.suptitle(f"Relative error (RE) = {re:.2e}")
         plt.tight_layout()
         if filename is None:
-            filename = f'logs/fig2d_{date_time}'
+            filename = f"logs/fig2d_{date_time}"
 
-    plt.savefig(f'{filename}.png', bbox_inches='tight', pad_inches=0.03, dpi=300) if save else None
-    plt.savefig(f'{filename}.pdf', bbox_inches='tight', pad_inches=0.03, dpi=300) if save else None
+    plt.savefig(f"{filename}.png", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
+    plt.savefig(f"{filename}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
     plt.show() if show else None
-    plt.close('all')
+    plt.close("all")

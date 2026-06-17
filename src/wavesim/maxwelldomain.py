@@ -2,11 +2,8 @@ import numpy as np
 import numba
 import cupy
 
-from wavesim.engine import Array, NumpyArray, CupyArray, copy
-from wavesim.engine.cupyarray import CupyBackend
-from wavesim.engine.medium import Medium
-from wavesim.engine.numpyarray import NumpyBackend
-from .domain import Domain
+from wavesim.engine import Array, NumpyArray, CupyArray, copy, CupyBackend, Medium, NumpyBackend
+from wavesim.domain import Domain
 
 
 class Maxwell(Domain):
@@ -93,7 +90,7 @@ class Maxwell(Domain):
         self._medium.apply(x, out=out)
 
 
-@numba.njit
+@numba.njit(cache=True, fastmath=True)
 def _numba_maxwell_kernel(
     x: np.ndarray,
     k_x: np.ndarray,
@@ -160,7 +157,7 @@ def _cupy_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, out_x, out_y, out_
     out_z[:] = g * (x_z + k_z * divergence)
 
 
-@numba.njit
+@numba.njit(cache=True, fastmath=True)
 def _numba_inverse_maxwell_kernel(
     x: np.ndarray,
     k_x: np.ndarray,

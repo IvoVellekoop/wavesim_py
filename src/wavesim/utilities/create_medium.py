@@ -2,13 +2,12 @@ import numpy as np
 from typing import Sequence
 from scipy.fft import fftn, ifftn, fftshift
 
-from wavesim.engine.index_utils import shape_like
-from wavesim.engine import Array
-from .utilities import normalize
+from wavesim.engine import Array, shape_like
+from wavesim.utilities.utilities import normalize
 
 
-def random_permittivity(shape: shape_like, pixel_size: float, seed = 0) -> Array:
-    """Construct a random permittivity (n^2) between 1 and 2 with a small positive imaginary part 
+def random_permittivity(shape: shape_like, pixel_size: float, seed=0) -> Array:
+    """Construct a random permittivity (n^2) between 1 and 2 with a small positive imaginary part
     (between 0 and 0.03), and a refractive index of 1 in the first and last 5 pixels of the x axis"""
     # convert shape from micrometers to pixels
     shape = tuple((np.asarray(shape) / pixel_size).astype(int))
@@ -65,7 +64,7 @@ def cuboids_permittivity(
     origin: str,
     origin_size_material: Sequence[
         tuple[Sequence[float], Sequence[float], np.complex64]
-        ] = None,  # sequence of tuples (originN, sizeN, material) for each shape
+    ] = None,  # sequence of tuples (originN, sizeN, material) for each shape
     background: np.complex64 = np.complex64(1 + 0j),  # background refractive index value
 ) -> np.ndarray:
     """
@@ -84,7 +83,7 @@ def cuboids_permittivity(
     Returns:
         np.ndarray: Array with permittivity distribution.
     """
-    if origin not in ['center', 'topleft']:
+    if origin not in ["center", "topleft"]:
         raise ValueError(f"Specify origin from the options ['center', 'topleft']. Invalid origin: '{origin}'")
 
     # convert shape from micrometers to pixels
@@ -102,10 +101,10 @@ def cuboids_permittivity(
         size_ = (np.asarray(sizeN) / pixel_size).astype(int)
 
         # Calculate the start and end indices for the filled region
-        if origin == 'center':
+        if origin == "center":
             start = [max(origin_[i] - size_[i] // 2, 0) for i in range(len(shape))]
             end = [min(start[i] + size_[i], shape[i]) for i in range(len(shape))]
-        elif origin == 'topleft':
+        elif origin == "topleft":
             start = [max(origin_[i], 0) for i in range(len(shape))]
             end = [min(start[i] + size_[i], shape[i]) for i in range(len(shape))]
 
@@ -116,7 +115,9 @@ def cuboids_permittivity(
         # Check for overlap with already filled regions
         slices = tuple(slice(start[i], end[i]) for i in range(len(shape)))
         if np.any(filled_mask[slices]):
-            raise ValueError(f"origin_size_material in the sequence overlap. Please ensure non-overlapping origin_size_material.")
+            raise ValueError(
+                f"origin_size_material in the sequence overlap. Please ensure non-overlapping origin_size_material."
+            )
 
         # Fill the specified region with the material value
         model[slices] = material

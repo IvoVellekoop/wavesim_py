@@ -81,7 +81,7 @@ def test_no_propagation(backend):
 
     # now use the run_algorithm function to do the same
     x_wavesim = preconditioned_richardson(domain, y, threshold=1e-16 if backend.dtype == np.float32 else 1e-26)[0]
-    assert all_close(x_wavesim, x, plot=True, rtol=1e-8 if backend.dtype == np.float32 else 1e-11)
+    assert all_close(x_wavesim, x, rtol=1e-8 if backend.dtype == np.float32 else 1e-11)
 
 
 def callback_1d(domain, iteration, x, /, *, residual_norm, max_iterations, threshold, **kwargs):
@@ -195,5 +195,5 @@ def test_1d_analytical(n_domains: tuple[int, int, int], use_gpu):
     c = pixel_size * np.arange(n_size[0])
     c = c - c[source_position[0]]
     u_ref = analytical_solution(c, wavelength)
-    assert all_close(u, u_ref, plot=True, rtol=4e-2)  # todo: error is too high
+    assert all_close(u, u_ref, rtol=4e-2)  # todo: error is too high
     assert relative_error(u, u_ref) < 1.0e-3

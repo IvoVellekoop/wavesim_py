@@ -7,9 +7,9 @@ from typing import Any, Generator, Sequence, overload
 import numpy as np
 from numpy.typing import NDArray
 
-from wavesim.engine.array import Backend, scalar, Array, array_index, array_slices
+from wavesim.engine.array import Backend, scalar, Array
 from wavesim.engine.numpyarray import NumpyArray
-from wavesim.engine.index_utils import shape_like
+from wavesim.engine.index_utils import shape_like, array_index, array_slices
 import wavesim.engine.blockarray as blockarray
 import logging
 

@@ -7,8 +7,8 @@ from numpy.typing import NDArray
 import scipy
 
 from wavesim.engine import blockarray
-from wavesim.engine.array import Backend, scalar, Array, array_index, array_slices
-from wavesim.engine.index_utils import shape_like
+from wavesim.engine.array import Backend, scalar, Array
+from wavesim.engine.index_utils import shape_like, array_index, array_slices
 
 
 class NumpyBackend(Backend):
@@ -188,12 +188,12 @@ class NumpyArray(Array):
 # the option fastmath=True enables the use of fused multiply-add functions, which are faster and *more* accurate
 
 
-@njit(fastmath=True)
+@njit(cache=True, fastmath=True)
 def _numba_mix(alpha, a, beta, b, out):
     out[:] = alpha * a + beta * b
 
 
-@njit(fastmath=True)
+@njit(cache=True, fastmath=True)
 def _numba_lerp(a, b, weight, out):
     out[:] = a + weight * (b - a)
 

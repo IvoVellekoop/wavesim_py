@@ -1,7 +1,7 @@
 from typing import Callable, Optional
 
-from wavesim.engine.array import Array
-from .domain import Domain
+from wavesim.engine import Array
+from wavesim.domain import Domain
 
 
 def preconditioned_richardson(

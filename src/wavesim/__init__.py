@@ -1,10 +1,8 @@
-from . import engine
-from . import utilities
-from .domain import Domain
-from .helmholtzdomain import Helmholtz
-from .helmholtzsplit import HelmholtzSplit
-from .engine import Array, SparseArray, BlockArray, Backend, CupyBackend, NumpyBackend, copy
-from .engine.medium import Medium
-from .maxwelldomain import Maxwell
-from .iteration import preconditioned_richardson
-from .simulate import simulate
+from wavesim import engine, utilities
+from wavesim.domain import Domain
+from wavesim.helmholtzdomain import Helmholtz
+from wavesim.helmholtzsplit import HelmholtzSplit
+from wavesim.maxwelldomain import Maxwell
+from wavesim.engine import Array, SparseArray, BlockArray, Backend, CupyBackend, NumpyBackend, copy, Medium
+from wavesim.iteration import preconditioned_richardson
+from wavesim.simulate import simulate

@@ -1,17 +1,10 @@
 import numpy as np
 from typing import Callable, Optional, Sequence
 
-from wavesim import (
-    CupyBackend,
-    NumpyBackend,
-    Medium,
-    Array,
-    SparseArray,
-    Medium,
-    Helmholtz,
-    HelmholtzSplit,
-    Maxwell,
-)
+from wavesim.engine import CupyBackend, NumpyBackend, Medium, Array, SparseArray, Medium
+from wavesim.helmholtzdomain import Helmholtz
+from wavesim.helmholtzsplit import HelmholtzSplit
+from wavesim.maxwelldomain import Maxwell
 from wavesim.iteration import preconditioned_richardson
 
 

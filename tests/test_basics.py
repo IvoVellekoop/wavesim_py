@@ -280,7 +280,7 @@ def test_wrapped_propagator(backend):
     )
     y = SparseArray.point(at=(0, 0, 0), shape=shape, backend=backend)
 
-    x: list[NDArray[np.complex128]] = []
+    x: list[NDArray[np.number]] = []
     for domain in [domain_single, domain_multi]:
         # evaluate L+1-B = L + Vscat + wrapping correction for the multi-domain,
         # and L+1-B = L + Vscat for the full domain
@@ -309,7 +309,7 @@ def test_wrapped_propagator(backend):
     print(pos)
     print(atol)
     # only compare the corrected parts (the rest is not exactly compensated because of the finite buffer width)
-    bw = domain_multi.buffer_widths[0]
+    bw = domain_multi.buffer_widths[0]  # type: ignore # checker does not know that the last domain is a HelmholtzSplit
     bs = shape[0] // 3
     mask = np.zeros_like(x[0], dtype=bool)
     for offset in np.arange(3) * bs:

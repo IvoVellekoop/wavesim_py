@@ -1,21 +1,21 @@
 import numpy as np
+from numpy.typing import NDArray
 from typing import Sequence
 from scipy.fft import fftn, ifftn, fftshift
 
-from wavesim.engine import Array, shape_like
+from wavesim.engine import Array, shape_like, scalar, float_shape_like
 from wavesim.utilities.utilities import normalize
 
 
-def random_permittivity(shape: shape_like, pixel_size: float, seed=0) -> Array:
+def random_permittivity(shape: shape_like, pixel_size: float, seed=0) -> NDArray[np.complex64]:
     """Construct a random permittivity (n^2) between 1 and 2 with a small positive imaginary part
     (between 0 and 0.03), and a refractive index of 1 in the first and last 5 pixels of the x axis"""
     # convert shape from micrometers to pixels
     shape = tuple((np.asarray(shape) / pixel_size).astype(int))
 
+    # Random refractive index
     np.random.seed(seed)  # Set the random seed for reproducibility
-    n = (
-        1.0 + np.random.rand(*shape).astype(np.float32) + 0.03j * np.random.rand(*shape).astype(np.float32)
-    )  # Random refractive index
+    n = 1.0 + np.random.rand(*shape).astype(np.float32) + 0.03j * np.random.rand(*shape).astype(np.float32)
     n = smooth_n(n, shape)  # Low pass filter to remove sharp edges
     n.real = normalize(n.real, a=1.0, b=2.0)  # Normalize to [1, 2]
     n.imag = normalize(n.imag, a=0.0, b=0.03)  # Normalize to [0, 0.03]
@@ -23,12 +23,12 @@ def random_permittivity(shape: shape_like, pixel_size: float, seed=0) -> Array:
     mask = (n**2).imag < 0
     n.imag[mask] *= -1.0
 
-    n[0:5, :, :] = 1
+    n[:5, :, :] = 1
     n[-5:, :, :] = 1
     return n**2
 
 
-def smooth_n(n, shape):
+def smooth_n(n: NDArray[np.number], shape) -> NDArray[np.number]:
     """Low pass filter to remove sharp edges"""
     n_fft = fftn(n)
     w = (window(shape[1]).T @ window(shape[0])).T[:, :, None] * window(shape[2]).reshape(1, 1, shape[2])
@@ -62,9 +62,7 @@ def cuboids_permittivity(
     shape: shape_like,  # Shape of the simulation domain in micrometer (μm)
     pixel_size: float,
     origin: str,
-    origin_size_material: Sequence[
-        tuple[Sequence[float], Sequence[float], np.complex64]
-    ] = None,  # sequence of tuples (originN, sizeN, material) for each shape
+    origin_size_material: Sequence[tuple[float_shape_like, float_shape_like, scalar]] = (),
     background: np.complex64 = np.complex64(1 + 0j),  # background refractive index value
 ) -> np.ndarray:
     """

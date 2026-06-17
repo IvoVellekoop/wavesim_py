@@ -93,7 +93,7 @@ class Medium:
         self.center_radius_override = center_radius_override
         self.backend = backend
         self.scaling_applied = False  # to be set by '_scale' method
-        self.scale: complex | NDArray[np.complex128] = 0.0j  # will be set in the '_scale' method
+        self.scale: float | NDArray[np.float64] = 0.0  # will be set in the '_scale' method
         self.shift: complex | NDArray[np.complex128] = 0.0j  # will be set in the _scale method
 
         # extend all inputs to the number of dimensions
@@ -232,9 +232,9 @@ class Medium:
             A ndarray of Medium objects corresponding to the domains defined by the domain boundaries.
         """
         if not self.blocked:
-            radius = self._radius + radius_offset  # type: ignore
+            radius = float(self._radius + radius_offset)  # type: ignore # type checker does not understand that self._radius is a float in the unblocked case
         else:
-            radius = self._radius.max() + radius_offset  # type: ignore
+            radius = float(self._radius.max() + radius_offset)  # type: ignore # type checker does not understand that self._radius is an array in the blocked case
 
         media = np.empty(self.n_domains, dtype=object)
         for idx, block, center in block_enumerate(self.permittivity, self._center):
@@ -281,7 +281,7 @@ class Medium:
 
     def _scale(
         self, base_scale: complex, pre_multiplier: float, for_vector_field: bool = False
-    ) -> tuple[complex, complex]:
+    ) -> tuple[float, complex]:
         """Applies scaling, shift and absorbing boundaries to the stored permittivity.
 
         This function modifies the permittivity in-place to apply the shift and scale, and returns the scale and shift that were applied.
@@ -308,8 +308,8 @@ class Medium:
         self.scaling_applied = True
 
         # Apply shift and scale.  (1-V_scat)
-        self.scale = base_scale / self._radius  # type: ignore
-        self.shift = self.scale * self._center + 1.0
+        self.scale = complex(base_scale / self._radius)  # type: ignore # type checker does not understand that self._radius is a float in the unblocked case
+        self.shift = complex(self.scale * self._center + 1.0)  # type: ignore # type checker does not understand that self._center is a float in the unblocked case
         permittivity_roi = self.permittivity[self.roi_slices]
         permittivity_roi.scale(-self.scale, offset=self.shift, out=permittivity_roi)  # type: ignore
         relative_boundary_strength = self.boundary_strength / self._radius
@@ -324,7 +324,7 @@ class Medium:
             self.permittivity = self.permittivity.roll_axis()
 
         # we skipped multiplying the permittivity by the pre_multiplier, so we need to divide the scale by it to compensate
-        self.scale = self.scale / pre_multiplier
+        self.scale = float(self.scale / pre_multiplier)
 
         # add leading singleton dimension for broadcasting over vector components
         if for_vector_field:

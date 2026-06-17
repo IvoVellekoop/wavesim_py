@@ -3,19 +3,12 @@ import pytest
 import numpy as np
 from matplotlib import pyplot as plt
 
-from wavesim import Array, SparseArray, Backend, copy, CupyBackend, NumpyBackend, Medium, Helmholtz
+from wavesim import Array, SparseArray, copy, Medium, Helmholtz
 from wavesim.utilities import all_close, analytical_solution, relative_error
 from wavesim.utilities.create_source import point_source
 from wavesim.iteration import preconditioned_iteration, preconditioner, preconditioned_richardson
 from wavesim.simulate import simulate
-from . import domain_operator, random_vector, random_permittivity
-
-backends: list[Backend] = [
-    NumpyBackend(np.float32),
-    CupyBackend(np.float32),
-    NumpyBackend(np.float64),
-    CupyBackend(np.float64),
-]
+from . import domain_operator, random_vector, random_permittivity, backends
 
 """Tests to compare the result of Wavesim to analytical results"""
 

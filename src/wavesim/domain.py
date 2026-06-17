@@ -17,6 +17,9 @@ class Domain(metaclass=ABCMeta):
     (e.g. Helmholtz or Maxwell), the domain size, decomposition, floating point accuracy, etc.
     """
 
+    scale: float
+    shift: complex
+
     def __init__(
         self,
         *,

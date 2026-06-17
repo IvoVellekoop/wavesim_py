@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class CupyBackend(Backend):
     """The cupy backend for allocating new arrays"""
 
-    def __init__(self, dtype):
+    def __init__(self, dtype=np.float32):
         super().__init__(dtype)
 
     def allocate(

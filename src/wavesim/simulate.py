@@ -1,7 +1,7 @@
 import numpy as np
 from typing import Callable, Optional, Sequence
 
-from wavesim.engine import CupyBackend, NumpyBackend, Medium, Array, SparseArray, Medium
+from wavesim.engine import CupyBackend, NumpyBackend, Medium, Array, SparseArray, Medium, float_shape_like
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.helmholtzsplit import HelmholtzSplit
 from wavesim.maxwelldomain import Maxwell
@@ -10,7 +10,7 @@ from wavesim.iteration import preconditioned_richardson
 
 def simulate(
     permittivity: np.ndarray | Array,
-    sources: Sequence[tuple[np.ndarray, Sequence[int]]],
+    sources: Sequence[tuple[np.ndarray, float_shape_like]],
     wavelength: float,
     pixel_size: float,
     boundary_width: float = 1.0,

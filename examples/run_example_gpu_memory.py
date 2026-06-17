@@ -10,11 +10,9 @@ import cupy as cp
 import numpy as np
 from time import time
 
-from wavesim.engine import BlockArray, CupyArray, NumpyArray, SparseArray
+from wavesim import BlockArray, SparseArray, CupyBackend, Medium, Helmholtz, preconditioned_richardson
 from wavesim.utilities.create_medium import random_permittivity
 from wavesim.utilities import plot_computed
-from wavesim.helmholtzdomain import Helmholtz
-from wavesim.iteration import preconditioned_richardson
 
 # Enable memory pool management
 pool = cp.get_default_memory_pool()
@@ -35,22 +33,20 @@ initial_memory = pool.total_bytes() / 1024**3
 initial_free_memory = pool.free_bytes() / 1024**3
 
 # Create a permittivity (refractive index squared) map
-permittivity = random_permittivity(sim_size, pixel_size)
-permittivity, roi = add_absorbing_boundaries(NumpyArray(permittivity), boundary_widths, strength=1.0)
-factory = CupyArray  # NumpyArray for CPU, CupyArray for GPU acceleration
-permittivity = factory(permittivity)
+backend = CupyBackend()  # Use GPU acceleration
+permittivity = Medium(
+    random_permittivity(sim_size, pixel_size),
+    pixel_size=pixel_size,
+    boundary_widths=boundary_widths,
+    boundary_strength=1.0,
+    backend=backend,
+    n_domains=None,  # number of domains in each direction
+)
 
 # Create a point source at the center of the domain
-source = SparseArray.point(at=np.asarray(permittivity.shape) // 2, shape=permittivity.shape, backend=factory)
-source = factory(source)
+source = SparseArray.point(at=np.asarray(permittivity.full_shape) // 2, shape=permittivity.full_shape, backend=backend)
 
-n_domains = None  # number of domains in each direction
-if n_domains is not None:
-    permittivity = BlockArray(permittivity, n_domains=n_domains, backends=factory)
-else:
-    n_domains = (1, 1, 1)  # Only used for the file name
-
-domain = Helmholtz(permittivity=permittivity, pixel_size=pixel_size, wavelength=wavelength, periodic=periodic)
+domain = Helmholtz(permittivity=permittivity, wavelength=wavelength)
 
 # Record memory after domain creation
 memory_after_domain = pool.total_bytes() / 1024**3

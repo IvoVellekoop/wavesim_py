@@ -14,7 +14,7 @@ from wavesim.engine.index_utils import shape_like, array_index, array_slices
 class NumpyBackend(Backend):
     """The numpy backend for allocating new arrays"""
 
-    def __init__(self, dtype):
+    def __init__(self, dtype=np.float32):
         self.dtype = dtype
         self.cdtype = np.complex128 if dtype == np.float64 else np.complex64
 

@@ -64,7 +64,7 @@ u, iterations, residual_norm = simulate(
     boundary_width=5,  # Boundary width in micrometer (μm)
     periodic=(False, False, False),
     use_gpu=True,
-    n_domains=[1, 1, 3],
+    n_domains=(1, 1, 3),
     max_iterations=1000,
     threshold=1.0e-7,  # tolerance for convergence. Default is 1.0e-6.
     alpha=0.9,  # relaxation factor for the preconditioned Richardson method. Default is 0.75.
@@ -74,13 +74,13 @@ u, iterations, residual_norm = simulate(
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
-print(f"(Residual norm {residual_norm[-1]:.2e})")
+print(f"(Residual norm {residual_norm[-1]:.2e})")  # type: ignore # residual_norm is a list of residuals at each iteration since full_residuals=True
 
 # Plot the results (with absorbing boundaries)
 plot_computed(u, pixel_size)
 
 # Plot the residual norm with iterations
-plt.semilogy(np.arange(1, iterations + 1), [asnumpy(r) for r in residual_norm])
+plt.semilogy(np.arange(1, iterations + 1), [asnumpy(r) for r in residual_norm])  # type: ignore
 plt.xlabel("Iterations")
 plt.ylabel("Residual norm")
 plt.show()

@@ -4,6 +4,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 shape_like = Sequence[int] | NDArray[np.integer]
+float_shape_like = Sequence[float | int] | NDArray[np.integer | np.floating]
 array_index = SupportsIndex | tuple[SupportsIndex, ...]
 array_slices = slice | SupportsIndex | tuple[slice | SupportsIndex, ...]
 

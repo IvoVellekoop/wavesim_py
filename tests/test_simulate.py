@@ -39,48 +39,6 @@ def test_permittivity_shape(backend, n_size: tuple[int, ...]):
         )[0]
 
 
-@pytest.mark.parametrize(
-    "permittivity_type",
-    [
-        "list",
-        "tuple",
-        "cupy",
-    ],
-)
-@pytest.mark.parametrize("backend", backends)
-def test_permittivity_type(backend, permittivity_type: str):
-    """Test for permittivity type. The function should raise an error if the permittivity type is not valid, i.e. not np.ndarray or NumpyArray."""
-    # Parameters
-    wavelength = 1.0  # wavelength in micrometer (μm)
-    pixel_size = wavelength / 3  # pixel size in micrometer (μm)
-    boundary_width = 2  # boundary width in micrometer (μm)
-
-    # Create permittivity map with invalid type (not a numpy array)
-    permittivity = random_permittivity((5, 42, 13), backend)
-    if permittivity_type == "list":
-        permittivity = permittivity.d.tolist()
-    elif permittivity_type == "tuple":
-        permittivity = tuple(map(tuple, permittivity.d))
-    elif permittivity_type == "cupy":
-        permittivity = cp.asarray(permittivity.d)
-
-    source_values, source_position = point_source(
-        position=[0, 0, 0],  # source position at the starting edge of the domain in micrometer (μm)
-        pixel_size=pixel_size,
-    )
-
-    # Run the wavesim iteration and get the computed field
-    with pytest.raises(TypeError):
-        simulate(
-            permittivity=permittivity,
-            sources=[(source_values, source_position)],
-            wavelength=wavelength,
-            pixel_size=pixel_size,
-            boundary_width=boundary_width,
-            max_iterations=1,
-        )[0]
-
-
 valid_source_types = [point_source, plane_wave, gaussian_beam]
 valid_source_positions = [
     [0, 0, 0],

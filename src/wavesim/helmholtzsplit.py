@@ -58,7 +58,7 @@ class HelmholtzSplit(Domain):
         # allocate a regular Helmholtz domain for each block, and store them in a grid
         # also allocate buffers for transfer/wrapping corrections
         self.domains = np.empty_like(blocks, dtype=object)
-        self.shift = np.empty_like(blocks, dtype=complex)
+        self.all_shifts = np.empty_like(blocks, dtype=complex)
 
         for idx, block in np.ndenumerate(blocks):
             has_right_neighbor = np.logical_or(self.periodic, np.array(idx) + 1 < n_domains)
@@ -73,7 +73,7 @@ class HelmholtzSplit(Domain):
             dom.allocate_buffers("to_neighbor", 0)  # holds references only
             dom.allocate_buffers("wrapping_in", 0)  # holds references only
             self.domains[idx] = dom
-            self.shift[idx] = dom.shift
+            self.all_shifts[idx] = dom.shift
             self.scale = dom.scale  # all the same
 
         for idx, dom in np.ndenumerate(self.domains):

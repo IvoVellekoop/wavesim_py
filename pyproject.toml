@@ -51,7 +51,7 @@ docs = [
 [egg_info]
 egg_base = "build"
 
-[pytest]
+[tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-n8"
+addopts = "-n auto"
 

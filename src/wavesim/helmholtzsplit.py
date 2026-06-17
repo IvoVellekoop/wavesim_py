@@ -40,17 +40,19 @@ class HelmholtzSplit(Domain):
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
 
         # Compute the wrap correction matrices for all dimensions that need wrap correction
-        # (not for dimensions that are periodic and have only one domain)
+        # To compute the norm of the correction, we multiply the norm of a single matrix by a multiplier
+        # (see `norm_multiplier`).
         buffer_widths = np.full((self.ndim,), buffer_width, dtype=int)
         buffer_widths[np.logical_and(self.periodic, np.array(self._medium.n_domains) == 1)] = 0
         self.buffer_widths = tuple(buffer_widths)
         v_wrap = [_make_wrap_matrix(s, w) if w else None for s, w in zip(self._medium.pixel_size, buffer_widths)]
         n_domains = tuple(self._medium.n_domains)
-        v_wrap_norm = float(
-            sum(  # combine the norms. todo: test
-                (3.0 if n > 1 else 1.0) * np.linalg.norm(v, ord=2) for v, n in zip(v_wrap, n_domains) if v is not None
-            )
+        v_wrap_norm = sum(
+            float(norm_multiplier(n, p) * np.linalg.norm(v, ord=2))
+            for v, n, p in zip(v_wrap, n_domains, self.periodic)
+            if v is not None
         )
+
         blocks = permittivity.split(radius_offset=v_wrap_norm / self.k02)
 
         # allocate a regular Helmholtz domain for each block, and store them in a grid
@@ -91,13 +93,9 @@ class HelmholtzSplit(Domain):
         # convert the wrap matrices to the backend and scale them by the scale factor
         # also pre-compute the transposes (used for the right hand side corrections)
         # store both as a 3-tuple (0 empty, 1 right, 2=-1 left) for each dimension
-        v_wrap_allocated = tuple(
-            self.backend.allocate(v * self.scale) if v is not None and v.shape[0] > 0 else None for v in v_wrap
-        )
+        v_wrap_allocated = tuple(self.backend.allocate(v * self.scale) if v is not None else None for v in v_wrap)
         v_wrap_transposed = tuple(v.transpose((1, 0)) if v is not None else None for v in v_wrap_allocated)
-        self.v_wrap = tuple(
-            (None, w, v) if v is not None else None for v, w in zip(v_wrap_allocated, v_wrap_transposed)
-        )
+        self.v_wrap = tuple((None, w, v) for v, w in zip(v_wrap_allocated, v_wrap_transposed))
 
     def medium(self, x: Array, out: Array):
         """Apply the medium operator, allow for multi-domain correction."""
@@ -110,12 +108,12 @@ class HelmholtzSplit(Domain):
         block: Domain
         for block, x_ in block_iter(self.domains, x):
             for d in range(self.ndim):
-                if (v_wrap := self.v_wrap[d]) is None:
-                    continue  # no buffer region for this dimension, so no wrap correction needed
                 for s in [-1, 1]:
+                    if (v_wrap := self.v_wrap[d][s]) is None:
+                        continue  # no buffer region for this dimension, so no wrap correction needed
                     idx = (0,) * d + (s,) + (0,) * (self.ndim - d - 1)
                     correction = block.buffers["computed_corrections"][idx]
-                    x_.edge_slice(d, s, v_wrap[s].shape[0]).matmul(v_wrap[s], axis=d, out=correction)
+                    x_.edge_slice(d, s, v_wrap.shape[0]).matmul(v_wrap, axis=d, out=correction)
                     transfer = block.buffers["to_neighbor"][idx]
                     if transfer is not None:
                         copy(transfer, correction)  # may transfer across GPU devices
@@ -180,54 +178,26 @@ def _make_wrap_matrix(pixel_size: float, n_boundary: int) -> np.ndarray:
     return wrap_matrix
 
 
-# not currently used:
-# def connection_matrix(n_domains, periodic):
-#     """Make the connection matrix that maps the edge correction of one block to the next block.
+def norm_multiplier(n: int, periodic: bool) -> float:
+    """Compute the multiplier for the norm of the wrap and transfer correction matrices.
 
-#     This is used to compute the norm of the combined wrap and transfer correction, which is needed for scaling.
-#     """
-#     # determine how all the domains are connected for the wrap and transfer corrections.
-#     # for each we define a connectivity matrix with a row and column for each combination
-#     # of domain and side. We store this information as a sparse matrix of size (prod(n_domains)·3^d) × (prod(n_domains)·3^d)
-#     all_indices = np.array(list(np.ndindex(n_domains)))
-#     all_transfers = []
-#     all_wraps = []
-#     ndim = len(n_domains)
-#     neighbor_array_shape = (3,) * ndim
-#     for d in range(ndim):
-#         if periodic[d] and n_domains[d] == 0:
-#             continue
-#         for side in [-1, 1]:
-#             # transfers:
-#             diff = np.zeros(ndim, dtype=int)
-#             diff[d] = side
-#             if periodic[d]:
-#                 neighbors = (all_indices + diff) % n_domains
-#                 masked_indices = all_indices
-#             else:
-#                 mask = all_indices[:, d] > 0 if side == -1 else all_indices[:, d] < n_domains[d] - 1
-#                 neighbors = (all_indices + diff)[mask]
-#                 masked_indices = all_indices[mask]
+    The approach is to construct an 2n x 2n block-diagonal matrix with entries ±W and ±W.T
+    corresponding to wrapping and transfer to/from each side of each block.
+    Then multiply the matrix with its transpose so that it becomes a block matrix with entries W*W.T and pre-factors -1, +1, and +2.
+    Now represent this block matrix as a small matrix with only the pre-factors and return the square root of the norm of this.
 
-#             # compute from and to indices for the sparse matrix
-#             all_transfers.append(((neighbors, (-diff) % 3), (masked_indices, diff % 3)))
-#             all_wraps.append(((all_indices, (-diff) % 3), (all_indices, diff % 3)))
+    For n==1 and p=True, the norm is 0 (no correction needed).
+    For n==1 and p=False, the norm is 1 (only wrapping correction).
+    For all other combinations, the norm is (slightly) less than 2.0.
 
-#     # convert indices to 2d
-#     all_connections = []
-#     all_values = []
-#     for indices, value in ((all_transfers, 1), (all_wraps, -1)):
-#         for (to_idx, to_side), (from_idx, from_side) in indices:
-#             to_index_side = np.ravel_multi_index(tuple(to_side), neighbor_array_shape)
-#             to_index_domain = np.ravel_multi_index(to_idx.T, n_domains)
-#             from_index_side = np.ravel_multi_index(from_side, neighbor_array_shape)
-#             from_index_domain = np.ravel_multi_index(from_idx.T, n_domains)
-#             to_index = to_index_domain * 3**ndim + to_index_side
-#             from_index = from_index_domain * 3**ndim + from_index_side
-#             all_connections.append(np.stack((to_index, from_index), axis=0))
-#             all_values.append(np.full(to_index.shape, value))
-
-#     connections = scipy.sparse.coo_array(
-#         (np.hstack(all_values), np.hstack(all_connections).T), (np.prod(n_domains) * 3**ndim,) * 2
-#     )
-#     return connections
+    Args:
+        n: number of domains in this dimension
+        periodic: whether this dimension is periodic
+    """
+    block_matrix = 2 * np.eye(2 * n) - np.diag(np.ones(2 * n - 2), 2) - np.diag(np.ones(2 * n - 2), -2)
+    if periodic:
+        block_matrix -= np.diag(np.ones(2), 2 * n - 2) + np.diag(np.ones(2), -2 * n + 2)
+    else:
+        block_matrix[0, 0] = 1
+        block_matrix[-1, -1] = 1
+    return float(np.sqrt(np.linalg.norm(block_matrix, ord=2)))

@@ -47,7 +47,10 @@ def test_set_with_array(backend, case):
     elif case == "numpy32":
         source = backends[0].allocate(data)
     elif case == "numpy64":
-        source = backends[2].allocate(data)
+        if len(backends) > 2:  # only test if also testing the 64-bit backend
+            source = backends[2].allocate(data)
+        else:
+            return
     elif case == "scalar":
         source = 5.0
 

@@ -3,11 +3,11 @@ from numpy.typing import NDArray
 from typing import Sequence
 from scipy.signal.windows import gaussian
 
-from wavesim.engine import shape_like
+from wavesim.engine import shape_like, float_shape_like
 
 
 def point_source(
-    position: Sequence[float] | NDArray[np.number],
+    position: float_shape_like,
     pixel_size: float,
     amplitude: complex = 1.0,
 ) -> tuple[NDArray[np.number], tuple[int, ...]]:
@@ -34,7 +34,7 @@ def point_source(
 def plane_wave(
     shape: shape_like,
     origin: str,
-    position: Sequence[float],
+    position: float_shape_like,
     source_plane: str,
     pixel_size: float,
     amplitude: complex = 1.0,
@@ -109,7 +109,7 @@ def plane_wave(
 def gaussian_beam(
     shape: shape_like,
     origin: str,
-    position: Sequence[float],
+    position: float_shape_like,
     source_plane: str,
     pixel_size: float,
     amplitude: complex = 1.0,
@@ -117,9 +117,9 @@ def gaussian_beam(
     phi: float | None = None,
     wavelength: float | None = None,
     alpha: float = 3,
-    sigma: float = None,
+    sigma: float | None = None,
 ):
-    """Define a plane wave source with a Gaussian intensity profile, given by
+    r"""Define a plane wave source with a Gaussian intensity profile, given by
     :math:`w(n) = e^{ -\frac{1}{2} { \left( \alpha \frac{n}{(m-1)/2} \right) }^2 } = e^{-n^2 / 2\sigma^2}`
 
     gaussian(m, sigma) from scipy.signal.windows gives the same output as gausswin(m, alpha) from MATLAB,
@@ -155,8 +155,7 @@ def gaussian_beam(
     p = polarization_(position)
 
     # convert shape from micrometers to pixels
-    shape = (np.asarray(shape) / pixel_size).astype(int)
-    shape = (shape,) if isinstance(shape, int) or isinstance(shape, np.int64) else tuple(shape)
+    shape = tuple((np.atleast_1d(shape) / pixel_size).astype(int))
 
     m = shape[0]  # number of points in the Gaussian window
     if sigma is None:  # alpha is given as input and sigma is computed from it
@@ -217,7 +216,7 @@ def expand_source_shape(source_values, plane: str):
         raise ValueError("source_plane should be in ['x', 'y', 'z', 'xy', 'yz', 'xz']")
 
 
-def check_source_parameters(position, shape=None, source_plane=None):
+def check_source_parameters(position, shape: shape_like | None = None, source_plane=None):
     if len(tuple(position)) != 3 and len(tuple(position)) != 4:
         raise ValueError(
             f"Source position {position} invalid, should be a tuple of 3 (or 4) floats indicating the (polarization axis and the) position in x, y, and z axes in micrometer (μm)"
@@ -225,14 +224,14 @@ def check_source_parameters(position, shape=None, source_plane=None):
 
     if shape is not None and source_plane is not None:
         if source_plane in ["x", "y", "z"]:
-            try:
+            try: # todo: fix this. What is the intent?
                 len(shape) == 1
             except TypeError:
                 isinstance(shape, int)
             else:
                 print(f"Source shape {shape} invalid, should be 1D for source_plane='{source_plane}'")
         elif source_plane in ["xy", "yz", "xz"]:
-            assert len(shape) == 2, f"Source shape {shape} invalid, should be 2D for source_plane='{source_plane}'"
+            assert len(shape) == 2, f"Source shape {shape} invalid, should be 2D for source_plane='{source_plane}'" # todo: replace all asserts by valueerrors!
         else:
             raise ValueError("source_plane should be in ['x', 'y', 'z', 'xy', 'yz', 'xz']")
 

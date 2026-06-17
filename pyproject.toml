@@ -49,7 +49,7 @@ docs = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# run tests in parallel using 4 workers
+# run tests in parallel using 8 workers
 # more may exhaust cuda memory on low-end GPUs.
-addopts = "-n4"
+addopts = "-n8"
 

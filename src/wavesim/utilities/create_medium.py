@@ -15,8 +15,8 @@ def random_permittivity(shape: shape_like, pixel_size: float, seed=0) -> NDArray
 
     # Random refractive index
     np.random.seed(seed)  # Set the random seed for reproducibility
-    n = 1.0 + np.random.rand(*shape).astype(np.float32) + 0.03j * np.random.rand(*shape).astype(np.float32)
-    n = smooth_n(n, shape)  # Low pass filter to remove sharp edges
+    n = 1.0 + np.random.rand(*shape) + 0.03j * np.random.rand(*shape)
+    n = smooth_n(n.astype(np.complex64), shape)  # Low pass filter to remove sharp edges
     n.real = normalize(n.real, a=1.0, b=2.0)  # Normalize to [1, 2]
     n.imag = normalize(n.imag, a=0.0, b=0.03)  # Normalize to [0, 0.03]
     # make sure that the imaginary part of n² is positive
@@ -25,14 +25,14 @@ def random_permittivity(shape: shape_like, pixel_size: float, seed=0) -> NDArray
 
     n[:5, :, :] = 1
     n[-5:, :, :] = 1
-    return n**2
+    return n**2  # type: ignore # complex64 type hint is lost somewhere
 
 
 def smooth_n(n: NDArray[np.number], shape) -> NDArray[np.number]:
     """Low pass filter to remove sharp edges"""
     n_fft = fftn(n)
     w = (window(shape[1]).T @ window(shape[0])).T[:, :, None] * window(shape[2]).reshape(1, 1, shape[2])
-    n = ifftn(n_fft * fftshift(w))
+    n = ifftn(n_fft * fftshift(w))  # type: ignore # fftshift loses type hint
     n = np.clip(n.real, a_min=1.0, a_max=None) + 1.0j * np.clip(n.imag, a_min=0.0, a_max=None)
 
     assert (n**2).imag.min() >= 0, "Imaginary part of n² is negative"

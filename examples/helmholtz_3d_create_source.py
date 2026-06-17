@@ -22,12 +22,11 @@ wavelength = 1.0  # wavelength in micrometer (μm)
 pixel_size = wavelength / 8  # Pixel size in micrometer (μm)
 
 # Create refractive index map
+# medium with refractive index of 2 in the lower half of the domain
 sim_size = np.array([10, 8, 5])
 n_size = (sim_size / pixel_size).astype(int)  # Size of the simulation domain in pixels
 refractive_index = np.ones(n_size, dtype=np.complex64)  # background refractive index of 1
-refractive_index[:, refractive_index.shape[1] // 2 :, :] = (
-    2.0  # medium with refractive index of 2 in the lower half of the domain
-)
+refractive_index[:, refractive_index.shape[1] // 2 :, :] = 2.0  # type: ignore # type checker thinks that refractive_index is 1D, but it's actually 3D.
 
 # Generate source term (values and position) using one of the three create_source utility primitive sources.
 # Uncomment one of the sources below to use in the simulation
@@ -59,7 +58,7 @@ source_values, source_position = create_source.gaussian_beam(
     position=[0, 0, 0],  # source top left position in (x, y, z) in micrometer (μm)
     source_plane="xz",  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
     pixel_size=pixel_size,
-    amplitude=np.complex64(2.0, 0.0),
+    amplitude=2.0,
     theta=np.pi / 4,  # angle of incidence of the source with respect to the source axis in radians
     phi=np.pi / 6,  # angle of incidence of the source in the plane orthogonal to the source axis in radians
     wavelength=wavelength,  # wavelength must be defined for angled source, i.e. when theta or phi is not None

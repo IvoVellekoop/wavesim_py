@@ -93,7 +93,7 @@ class Medium:
         self.center_radius_override = center_radius_override
         self.backend = backend
         self.scaling_applied = False  # to be set by '_scale' method
-        self.scale: float | NDArray[np.float64] = 0.0  # will be set in the '_scale' method
+        self.scale: complex = 0.0  # will be set in the '_scale' method
         self.shift: complex | NDArray[np.complex128] = 0.0j  # will be set in the _scale method
 
         # extend all inputs to the number of dimensions
@@ -281,7 +281,7 @@ class Medium:
 
     def _scale(
         self, base_scale: complex, pre_multiplier: float, for_vector_field: bool = False
-    ) -> tuple[float, complex]:
+    ) -> tuple[complex, complex]:
         """Applies scaling, shift and absorbing boundaries to the stored permittivity.
 
         This function modifies the permittivity in-place to apply the shift and scale, and returns the scale and shift that were applied.
@@ -324,7 +324,7 @@ class Medium:
             self.permittivity = self.permittivity.roll_axis()
 
         # we skipped multiplying the permittivity by the pre_multiplier, so we need to divide the scale by it to compensate
-        self.scale = float(self.scale / pre_multiplier)
+        self.scale = complex(self.scale / pre_multiplier)
 
         # add leading singleton dimension for broadcasting over vector components
         if for_vector_field:

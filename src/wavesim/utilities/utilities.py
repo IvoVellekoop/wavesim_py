@@ -6,8 +6,8 @@ from wavesim.engine import Array, scalar, NumpyArray
 
 
 def normalize(
-    x: np.ndarray, min_val: float | None = None, max_val: float | None = None, a: float = 0, b: float = 1
-) -> np.ndarray:
+    x: NDArray[np.number], min_val: float | None = None, max_val: float | None = None, a: float = 0, b: float = 1
+) -> NDArray[np.number]:
     """Normalize x to the range [a, b]
 
     :param x: Input array

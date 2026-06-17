@@ -61,7 +61,12 @@ def simulate(
     boundary_width_integer = (np.asarray(boundary_width) / pixel_size).astype(int)
     backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
     medium = Medium(
-        permittivity, boundary_widths=boundary_width_integer, periodic=periodic, pixel_size=pixel_size, backend=backend
+        permittivity,
+        boundary_widths=boundary_width_integer,
+        periodic=periodic,
+        pixel_size=pixel_size,
+        backend=backend,
+        n_domains=n_domains,
     )
 
     # Create a SparseArray for the sources

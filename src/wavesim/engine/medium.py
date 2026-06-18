@@ -231,6 +231,9 @@ class Medium:
         Returns:
             A ndarray of Medium objects corresponding to the domains defined by the domain boundaries.
         """
+        if self.scaling_applied:
+            raise ValueError("Cannot split medium after scaling has been applied. Most likely this medium was already assigned to a different Domain object.")
+
         if not self.blocked:
             radius = float(self._radius + radius_offset)  # type: ignore # type checker does not understand that self._radius is a float in the unblocked case
         else:
@@ -280,7 +283,7 @@ class Medium:
             )
 
     def _scale(
-        self, base_scale: complex, pre_multiplier: float, for_vector_field: bool = False
+        self, base_scale: complex, for_vector_field: bool = False
     ) -> tuple[complex, complex]:
         """Applies scaling, shift and absorbing boundaries to the stored permittivity.
 
@@ -302,7 +305,7 @@ class Medium:
             shift: The shift that was applied to the permittivity. Returns an array of shifts if the permittivity is a BlockArray, otherwise returns a single complex number.
         """
         if self.scaling_applied:
-            raise ValueError("Scale has already been set. This method should only be called once.")
+            raise ValueError("Scale has already been set. Most likely this medium was already assigned to a different Domain object.")
         if self.blocked:
             raise ValueError("Scaling is not implemented for blocked media. First split the medium into blocks.")
         self.scaling_applied = True
@@ -322,9 +325,6 @@ class Medium:
                 right = self.permittivity[roi_slice.stop - margin :]
                 fn(left, right, margin=margin, relative_strength=relative_boundary_strength, backend=self.backend)
             self.permittivity = self.permittivity.roll_axis()
-
-        # we skipped multiplying the permittivity by the pre_multiplier, so we need to divide the scale by it to compensate
-        self.scale = complex(self.scale / pre_multiplier)
 
         # add leading singleton dimension for broadcasting over vector components
         if for_vector_field:

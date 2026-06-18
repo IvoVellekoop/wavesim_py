@@ -33,7 +33,7 @@ def test_padding():
     backend = backends[0]
     permittivity = 0.1 * np.random.rand(10, 7) + 1.0
     m = Medium(permittivity=permittivity, backend=backend, pixel_size=0.25, periodic=False, boundary_widths=10)
-    m._scale(base_scale=-0.95j, pre_multiplier=1.0)
+    m._scale(base_scale=-0.95j)
     assert m.permittivity.shape == (30, 27)  # padded shape
 
     # check shift/scale

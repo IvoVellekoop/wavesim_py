@@ -27,7 +27,8 @@ class Maxwell(Domain):
 
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
-        self.scale, self.shift = self._medium._scale(base_scale=-0.95j, pre_multiplier=self.k02, for_vector_field=True)
+        self.scale, self.shift = self._medium._scale(base_scale=-0.95j, for_vector_field=True)
+        self.scale /= self.k02  # (not included in the medium scaling, so we need to divide by it here)
 
         # Construct the propagator kernels, which are just the scaled k-space coordinates
         k_scale = np.sqrt((1.0j * self.scale).real)

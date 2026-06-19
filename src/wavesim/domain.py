@@ -107,6 +107,6 @@ class Domain(metaclass=ABCMeta):
         # todo: make part of Array (include pixel size property)
         return self._medium.coordinates_f(dim)
 
-    def coordinates(self, dim, coordinate_type: str = "linear", crop: bool = True):
+    def coordinates(self, dim: int, coordinate_type: str = "linear", crop: bool = True):
         """Returns the real-space coordinates along the specified dimension, starting at 0"""
         return self._medium.coordinates(dim, coordinate_type=coordinate_type, crop=crop)

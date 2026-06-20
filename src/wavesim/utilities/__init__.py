@@ -2,6 +2,8 @@ from wavesim.utilities import create_medium
 from wavesim.utilities import create_source
 from wavesim.utilities import plotting
 from wavesim.utilities import utilities
+from wavesim.utilities import callbacks
+from wavesim.utilities.callbacks import DisplayCallback
 from wavesim.utilities.create_medium import random_permittivity, sphere_permittivity, cuboids_permittivity
 from wavesim.utilities.create_source import (
     point_source,
@@ -26,4 +28,5 @@ from wavesim.utilities.utilities import (
     plot_fields,
     relative_error_check,
     analytical_solution,
+    get_staggered_coordinates,
 )

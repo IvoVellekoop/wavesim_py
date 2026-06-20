@@ -14,7 +14,7 @@ class Domain(metaclass=ABCMeta):
     and for single or multi domain simulations.
 
     Domain provides an interface for algorithms to use, without knowing anything about the type of simulation
-    (e.g. Helmholtz or Maxwell), the domain size, decomposition, floating point accuracy, etc.
+    (e.g. Helmholtz, Maxwell or Acoustic), the domain size, decomposition, floating point accuracy, etc.
     """
 
     scale: complex
@@ -107,6 +107,15 @@ class Domain(metaclass=ABCMeta):
         # todo: make part of Array (include pixel size property)
         return self._medium.coordinates_f(dim)
 
-    def coordinates(self, dim: int, coordinate_type: str = "linear", crop: bool = True):
+    def stagger_shift_f(self, dim):
+        """Returns the Fourier-domain half-grid shift operator S_d = exp(i * k_d * dx/2).
+
+        Used by the staggered grid formulation to shift velocity components
+        by half a pixel relative to the pressure grid.
+        """
+        k_d = self.coordinates_f(dim)
+        return np.exp(0.5j * self.pixel_size[dim] * k_d)
+
+    def coordinates(self, dim, coordinate_type: str = "linear", crop: bool = False):
         """Returns the real-space coordinates along the specified dimension, starting at 0"""
         return self._medium.coordinates(dim, coordinate_type=coordinate_type, crop=crop)

@@ -23,6 +23,11 @@ def simulate(
     full_residuals: bool = False,
     crop_boundaries: bool = True,
     callback: Optional[Callable] = None,
+    display: bool = False,
+    display_component: int = 0,
+    display_cross_section: float = 0.5,
+    display_update_interval: int = 500,
+    display_show_convergence: bool = True,
     **kwargs,
 ):
     """Simulate the Helmholtz equation or time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials in 3D
@@ -47,7 +52,19 @@ def simulate(
         alpha: float, relaxation factor for the preconditioned Richardson method. Default is 0.75.
         full_residuals: bool, if True, return full residuals, and if False, return only the final residual norm. Default is False.
         crop_boundaries: bool, if True, crop the boundaries of the field to remove the absorbing boundaries. Default is True.
-        callback: Optional[Callable], callback function that is called after each iteration.
+        callback: Optional[Callable], callback function that is called after each iteration. If provided,
+            overrides the built-in display callback.
+        display: bool, if True, show a live matplotlib display of the field and
+            convergence during the simulation. Ignored if callback is provided.
+            Default is False.
+        display_component: int, which field component to display (0=Ex, 1=Ey,
+            2=Ez). Ignored for Helmholtz (scalar). Default is 0 (Ex).
+        display_cross_section: float, fractional position (0-1) along the first
+            spatial axis at which to take a cross-section for 3-D fields.
+            Default is 0.5 (mid-plane).
+        display_update_interval: int, redraw every N iterations. Default 500.
+        display_show_convergence: bool, if True, show the residual convergence
+            plot above the field panel. Default is True.
     Returns:
         u: np.ndarray, the field in the simulation domain
         iterations: int, number of iterations taken to converge
@@ -87,6 +104,16 @@ def simulate(
         domain = HelmholtzSplit(permittivity=medium, wavelength=wavelength)
     else:
         domain = Helmholtz(permittivity=medium, wavelength=wavelength)
+
+    if display and callback is None:
+        from .utilities.callbacks import DisplayCallback
+        callback = DisplayCallback(
+            component=display_component,
+            cross_section=display_cross_section,
+            update_interval=display_update_interval,
+            pixel_size=pixel_size,
+            show_convergence=display_show_convergence,
+        )
 
     u, iterations, residual_norm = preconditioned_richardson(
         domain,

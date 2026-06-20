@@ -17,3 +17,5 @@ from wavesim.engine import (
 )
 from wavesim.iteration import preconditioned_richardson
 from wavesim.simulate import simulate
+from wavesim.acousticdomain import Acoustic
+from wavesim.simulate_acoustic import simulate_acoustic

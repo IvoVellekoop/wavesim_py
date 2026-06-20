@@ -15,9 +15,8 @@ class Domain(metaclass=ABCMeta):
     (e.g. Helmholtz, Maxwell or Acoustic), the domain size, decomposition, floating point accuracy, etc.
     """
 
-    scale: Array | scalar
-    shift: Array | scalar
-    inv_scale: Array | scalar
+    scale: Array | complex
+    shift: Array | complex
 
     def __init__(
         self,
@@ -35,12 +34,10 @@ class Domain(metaclass=ABCMeta):
         self.ndim = len(self.roi_shape)
         self.pixel_size = medium.pixel_size
         self.periodic = medium.periodic
-        self.scale = 0.0  # to be set in the constructor (copied from medium)
-        self.inv_scale = 0.0  # to be set in the constructor (copied from medium)
-        self.shift = 0.0  # to be set in the constructor (copied from medium)
         self.buffers = {}
         vector_dim = len(self.vector_shape) - self.ndim
         self.fft_axes = tuple(range(vector_dim, vector_dim + self.ndim))
+        # scale and shift are set by the subclasses, since they depend on the type of simulation (Helmholtz, Maxwell, Acoustic, etc.)
 
     def allocate(self, data: np.ndarray | scalar | None, is_complex=True, **kwargs) -> Array:
         """Allocates a new vector for the simulation."""

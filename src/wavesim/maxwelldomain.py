@@ -20,6 +20,8 @@ class Maxwell(Domain):
 
     _kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
     _inverse_kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
+    scale: complex
+    shift: complex
 
     def __init__(
         self,
@@ -32,25 +34,22 @@ class Maxwell(Domain):
 
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
-        scale, shift = self._medium._scale(base_scale=-0.95j, for_vector_field=True)
-        self.scale = scale.item() / self.k02  # (not included in the medium scaling, so we need to divide by it here)
-        self.inv_scale = 1.0 / self.scale
-        self.shift = shift.item()  # convert to scalar for numba/cupy kernels
-
+        self.scale, self.shift = self._medium._scale(base_scale=-0.95j, for_vector_field=True) # type: ignore _scale is guarenteed to return scalars here
+        self.scale /= self.k02  # (not included in the medium scaling, so we need to divide by it here)
+        
         # Construct the propagator kernels, which are just the scaled k-space coordinates
         k_scale = np.sqrt((1.0j * self.scale).real)
         self.kernels = tuple(self.backend.allocate(k_scale * self.coordinates_f(d)) for d in range(self.ndim))
 
         # select the proper kernels for this backend
-        shift = self.shift
         if isinstance(self.backend, NumpyBackend):
             kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
-            self._kernel = lambda x, out: _numba_maxwell_kernel(x.d, kx, ky, kz, shift, out.d)
-            self._inverse_kernel = lambda x, out: _numba_inverse_maxwell_kernel(x.d, kx, ky, kz, shift, out.d)
+            self._kernel = lambda x, out: _numba_maxwell_kernel(x.d, kx, ky, kz, self.shift, out.d)
+            self._inverse_kernel = lambda x, out: _numba_inverse_maxwell_kernel(x.d, kx, ky, kz, self.shift, out.d)
         elif isinstance(self.backend, CupyBackend):
             kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
-            self._kernel = lambda x, out: _cupy_maxwell_kernel(*x.d, kx, ky, kz, shift, *out.d)
-            self._inverse_kernel = lambda x, out: _cupy_inverse_maxwell_kernel(*x.d, kx, ky, kz, shift, *out.d)
+            self._kernel = lambda x, out: _cupy_maxwell_kernel(*x.d, kx, ky, kz, self.shift, *out.d)
+            self._inverse_kernel = lambda x, out: _cupy_inverse_maxwell_kernel(*x.d, kx, ky, kz, self.shift, *out.d)
         else:
             raise ValueError(f"Unsupported backend {type(self.backend)}")
 

@@ -9,17 +9,17 @@ class DisplayCallback:
     """Live-updating matplotlib display callback for wavesim simulations.
 
     Works with all simulation domain types:
-      Acoustic: displays Re(component) scaled to physical units
-        (Pa for pressure, m/s for velocity).
-      Maxwell: displays |E| (total electric field magnitude).
-      Helmholtz: displays |E| (scalar field magnitude).
+        Acoustic: displays Re(component) scaled to physical units
+            (Pa for pressure, m/s for velocity).
+        Maxwell: displays |E| (total electric field magnitude).
+        Helmholtz: displays |E| (scalar field magnitude).
 
     The domain type is auto-detected from the domain argument on the
     first callback invocation.
 
     At each update step the callback:
-      Optionally shows a log-scale convergence plot (residual vs iteration).
-      Shows the appropriate field quantity for the detected domain type.
+        Optionally shows a log-scale convergence plot (residual vs iteration).
+        Shows the appropriate field quantity for the detected domain type.
 
     Args:
         component (int):
@@ -293,7 +293,7 @@ class DisplayCallback:
         # Squeeze singleton spatial dimensions (e.g. 1-D simulations)
         field = field.squeeze()
 
-        return self._cross_section(field)
+        return self._cross_section(field)  # todo: also return coordinates and axis labels!
 
     def _extract_acoustic(self, state: np.ndarray, domain) -> np.ndarray:
         """Extract Re(component) in physical units for Acoustic domains.

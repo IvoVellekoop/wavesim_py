@@ -28,8 +28,8 @@ class Helmholtz(Domain):
 
     _kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
     _inverse_kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
-    shift: complex
     scale: complex
+    shift: complex
 
     def __init__(
         self,
@@ -45,9 +45,8 @@ class Helmholtz(Domain):
 
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
-        scale, shift = self._medium._scale(base_scale=-0.95j)
-        self.scale = scale.item() / self.k02  # (not included in the medium scaling, so we need to divide by it here)
-        self.shift = shift.item()  # convert to scalar for numba/cupy kernels
+        self.scale, self.shift = self._medium._scale(base_scale=-0.95j)  # type: ignore _scale is guarenteed to return scalars here
+        self.scale /= self.k02  # (not included in the medium scaling, so we need to divide by it here)
 
         # Construct the propagator kernels, which are just the scaled k-space coordinates
         # todo: cleaner to compute _laplace kernel using the coordinates_f?

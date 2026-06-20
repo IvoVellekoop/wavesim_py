@@ -6,9 +6,6 @@ from wavesim.utilities import laplace_kernel_1d
 
 
 class HelmholtzSplit(Domain):
-    scale: complex
-    inv_scale: complex
-
     def __init__(
         self,
         permittivity: Medium,
@@ -78,7 +75,6 @@ class HelmholtzSplit(Domain):
             self.domains[idx] = dom
             self.all_shifts[idx] = dom.shift
             self.scale = dom.scale  # all the same
-            self.inv_scale = 1.0 / self.scale
 
         for idx, dom in np.ndenumerate(self.domains):
             for d in range(self.ndim):

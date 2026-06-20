@@ -54,7 +54,7 @@ def test_no_propagation(backend):
     # When running the algorithm, we are now solving the system (2 π n / λ)² x = y
 
     # first check if all operators are correct
-    B = complex(domain.shift - k2 * domain.scale)
+    B = domain.shift - k2 * domain.scale
     alpha = 0.75
     assert all_close(domain_operator(domain, "inverse_propagator")(x), xg * L1)
     assert all_close(domain_operator(domain, "propagator")(x), xg / L1)

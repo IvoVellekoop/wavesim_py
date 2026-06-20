@@ -109,11 +109,9 @@ class Acoustic(Domain):
         self.frequency = float(frequency)
         self.staggered = bool(staggered)
         scale, shift = self._medium._scale(base_scale=-0.95j)
-        scale = (
-            np.array([scale[0], scale[0], scale[0], scale[1]]) / self.omega
-        )  # (not included in the medium scaling, so we need to divide by it here)
+        scale = np.array([scale[0], scale[0], scale[0], scale[1]]) / self.omega
+        # omega is (not included in the medium scaling, so we need to divide by it here)
         self.scale = medium.backend.allocate(scale)
-        self.inv_scale = medium.backend.allocate(1.0 / scale)
         self.shift = medium.backend.allocate(np.array([shift[0], shift[0], shift[0], shift[1]]))  # todo: reverse
 
         # =====================================================================
@@ -122,13 +120,13 @@ class Acoustic(Domain):
         # Use the scale for the pressure component ([1]), and keep track of the relative scale of the velocity component ([0])
         # =====================================================================
         # todo: computations here are just drafts/placeholders, not expected to be correct
-        k_scale = -(1.0j * self.scale[1]).real
+        k_scale = -(1.0j * scale[-1]).real
         self.kernels = tuple(
             self.backend.allocate(k_scale * medium.coordinates_f(d)).roll_axis(d + 1, ndim=self.ndim)
             for d in range(self.ndim)
         )
         relative_scale_velocity = scale[0] / scale[1]
-        alpha: complex = shift[0]  # todo: reverse
+        alpha: complex = shift[0]
         beta: complex = shift[1]
         v_scale = relative_scale_velocity / alpha  # relative scale for the velocity components
         alpha_rel = alpha * relative_scale_velocity  # relative shift for the velocity components

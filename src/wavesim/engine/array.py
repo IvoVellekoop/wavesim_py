@@ -107,6 +107,16 @@ class Array(ABC):
         else:
             return retval
 
+    # def item(self) -> float | complex:
+    #     """Returns the single element of the array as a scalar.
+
+    #     This is a helper function for converting a 1-element array to a scalar, which is used in the implementation of the __getitem__ method.
+    #     The array must have exactly one element, otherwise an error is raised.
+    #     """
+    #     if self.size != 1:
+    #         raise ValueError(f"Cannot convert array with size {self.size} to scalar")
+    #     return self.gather().item()
+
     def _copy_from(self, source) -> NotImplementedType | None:
         """Copy the data from another source
 

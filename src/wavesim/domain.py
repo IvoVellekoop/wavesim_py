@@ -1,10 +1,8 @@
 from abc import ABCMeta, abstractmethod
-from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
-
-from wavesim.engine import Array, scalar, shape_like, Medium, expand_input
+from wavesim.engine import Array, scalar, shape_like, Medium, expand_input, copy
 
 
 class Domain(metaclass=ABCMeta):
@@ -17,8 +15,9 @@ class Domain(metaclass=ABCMeta):
     (e.g. Helmholtz, Maxwell or Acoustic), the domain size, decomposition, floating point accuracy, etc.
     """
 
-    scale: complex
-    shift: complex
+    scale: Array | scalar
+    shift: Array | scalar
+    inv_scale: Array | scalar
 
     def __init__(
         self,
@@ -37,9 +36,11 @@ class Domain(metaclass=ABCMeta):
         self.pixel_size = medium.pixel_size
         self.periodic = medium.periodic
         self.scale = 0.0  # to be set in the constructor (copied from medium)
-        self.shift = 0.0j
+        self.inv_scale = 0.0  # to be set in the constructor (copied from medium)
+        self.shift = 0.0  # to be set in the constructor (copied from medium)
         self.buffers = {}
-        np.empty((3,) * self.ndim, dtype=object)
+        vector_dim = len(self.vector_shape) - self.ndim
+        self.fft_axes = tuple(range(vector_dim, vector_dim + self.ndim))
 
     def allocate(self, data: np.ndarray | scalar | None, is_complex=True, **kwargs) -> Array:
         """Allocates a new vector for the simulation."""
@@ -88,19 +89,37 @@ class Domain(metaclass=ABCMeta):
         """
         ...
 
-    @abstractmethod
+    def _kernel(self, x: Array, /, *, out: Array):
+        """Applies the operator (L+1)^-1 in Fourier space"""
+        raise NotImplementedError("This method should be implemented by subclasses")
+
+    def _inverse_kernel(self, x: Array, /, *, out: Array):
+        """Applies the operator (L+1) in Fourier space"""
+        raise NotImplementedError("This method should be implemented by subclasses")
+
     def propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x."""
-        ...
+        if not x.is_full:
+            copy(out, x)
+            x = out
 
-    @abstractmethod
+        x.fft(axes=self.fft_axes, out=out)
+        self._kernel(out, out=out)
+        out.ifft(axes=self.fft_axes, out=out)
+
     def inverse_propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1) x .
 
         This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,
         and can be used to evaluate the residue of the solution.
         """
-        ...
+        if not x.is_full:
+            copy(out, x)  # todo: not tested
+            x = out
+
+        x.fft(axes=self.fft_axes, out=out)
+        self._inverse_kernel(out, out=out)
+        out.ifft(axes=self.fft_axes, out=out)
 
     def coordinates_f(self, dim):
         """Returns the Fourier-space coordinates along the specified dimension"""

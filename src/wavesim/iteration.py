@@ -148,7 +148,7 @@ def forward(domain: Domain, x: Array, *, out: Array):
 
     domain.medium(x, out=out)  # (1-V) x
     domain.inverse_propagator(x, out=x)  # (L+1) x
-    x.mix(1.0 / domain.scale, -1.0 / domain.scale, out, out=out)  # c⁻¹ (L+V) x
+    x.mix(domain.inv_scale, -1.0 / domain.inv_scale, out, out=out)  # c⁻¹ (L+V) x
 
 
 def preconditioned_operator(domain: Domain, x: Array, *, out: Array):

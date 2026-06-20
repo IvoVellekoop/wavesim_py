@@ -1,3 +1,5 @@
+from typing import Callable
+
 import numpy as np
 import numba
 import cupy
@@ -16,6 +18,9 @@ class Maxwell(Domain):
     Note: we use the first axis in the arrays for indexing the vector components (0=x, 1=y, 2=z).
     """
 
+    _kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
+    _inverse_kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
+
     def __init__(
         self,
         *,
@@ -27,59 +32,27 @@ class Maxwell(Domain):
 
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
-        self.scale, self.shift = self._medium._scale(base_scale=-0.95j, for_vector_field=True)
-        self.scale /= self.k02  # (not included in the medium scaling, so we need to divide by it here)
+        scale, shift = self._medium._scale(base_scale=-0.95j, for_vector_field=True)
+        self.scale = scale.item() / self.k02  # (not included in the medium scaling, so we need to divide by it here)
+        self.inv_scale = 1.0 / self.scale
+        self.shift = shift.item()  # convert to scalar for numba/cupy kernels
 
         # Construct the propagator kernels, which are just the scaled k-space coordinates
         k_scale = np.sqrt((1.0j * self.scale).real)
         self.kernels = tuple(self.backend.allocate(k_scale * self.coordinates_f(d)) for d in range(self.ndim))
 
         # select the proper kernels for this backend
+        shift = self.shift
         if isinstance(self.backend, NumpyBackend):
-            kk: tuple[NumpyArray, ...] = self.kernels  # type: ignore
-            self._maxwell_kernel = lambda x, out: _numba_maxwell_kernel(
-                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
-            )
-            self._inverse_maxwell_kernel = lambda x, out: _numba_inverse_maxwell_kernel(
-                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
-            )
+            kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
+            self._kernel = lambda x, out: _numba_maxwell_kernel(x.d, kx, ky, kz, shift, out.d)
+            self._inverse_kernel = lambda x, out: _numba_inverse_maxwell_kernel(x.d, kx, ky, kz, shift, out.d)
         elif isinstance(self.backend, CupyBackend):
-            kk: tuple[CupyArray, ...] = self.kernels  # type: ignore
-            self._maxwell_kernel = lambda x, out: _cupy_maxwell_kernel(
-                x.d[0], x.d[1], x.d[2], kk[0].d, kk[1].d, kk[2].d, self.shift, out.d[0], out.d[1], out.d[2]
-            )
-            self._inverse_maxwell_kernel = lambda x, out: _cupy_inverse_maxwell_kernel(
-                x.d[0], x.d[1], x.d[2], kk[0].d, kk[1].d, kk[2].d, self.shift, out.d[0], out.d[1], out.d[2]
-            )
+            kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
+            self._kernel = lambda x, out: _cupy_maxwell_kernel(*x.d, kx, ky, kz, shift, *out.d)
+            self._inverse_kernel = lambda x, out: _cupy_inverse_maxwell_kernel(*x.d, kx, ky, kz, shift, *out.d)
         else:
             raise ValueError(f"Unsupported backend {type(self.backend)}")
-
-    def propagator(self, x: Array, /, *, out: Array):
-        """Applies the operator (L+1)^-1 x.
-
-        Args:
-            x: The input array. Must have shape (N_x, N_y, N_z).
-            out: The output array. Must have the same shape as x.
-        """
-        """Applies the operator (L+1)^-1 x."""
-        if not x.is_full:
-            copy(out, x)
-            x = out
-
-        axes = tuple(range(1, self.ndim + 1))
-        x.fft(axes=axes, out=out)
-        self._maxwell_kernel(out, out=out)
-        out.ifft(axes=axes, out=out)
-
-    def inverse_propagator(self, x: Array, /, *, out: Array):  # todo: whole function not tested
-        if not x.is_full:
-            copy(out, x)
-            x = out
-
-        axes = tuple(range(1, self.ndim + 1))
-        x.fft(axes=axes, out=out)
-        self._inverse_maxwell_kernel(out, out=out)
-        out.ifft(axes=axes, out=out)
 
     def medium(self, x: Array, /, *, out: Array):
         """Applies the operator B=1-V.

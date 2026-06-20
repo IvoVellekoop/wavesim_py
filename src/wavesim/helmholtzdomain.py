@@ -1,3 +1,5 @@
+from typing import Callable
+
 import numpy as np
 import numba
 import cupy
@@ -24,6 +26,11 @@ class Helmholtz(Domain):
     Helmholtz equation with an inhomogeneous refractive index.
     """
 
+    _kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
+    _inverse_kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
+    shift: complex
+    scale: complex
+
     def __init__(
         self,
         *,
@@ -38,8 +45,9 @@ class Helmholtz(Domain):
 
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
-        self.scale, self.shift = self._medium._scale(base_scale=-0.95j)
-        self.scale /= self.k02  # (not included in the medium scaling, so we need to divide by it here)
+        scale, shift = self._medium._scale(base_scale=-0.95j)
+        self.scale = scale.item() / self.k02  # (not included in the medium scaling, so we need to divide by it here)
+        self.shift = shift.item()  # convert to scalar for numba/cupy kernels
 
         # Construct the propagator kernels, which are just the scaled k-space coordinates
         # todo: cleaner to compute _laplace kernel using the coordinates_f?
@@ -53,61 +61,18 @@ class Helmholtz(Domain):
 
         # select the proper kernels for this backend
         if isinstance(self.backend, NumpyBackend):
-            kk: tuple[NumpyArray, ...] = self.kernels  # type: ignore
-            self._helmholtz_kernel = lambda x, out: _numba_helmholtz_kernel(
-                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
-            )
-            self._inverse_helmholtz_kernel = lambda x, out: _numba_inverse_helmholtz_kernel(
-                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
-            )
+            kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
+            self._kernel = lambda x, out: _numba_helmholtz_kernel(x.d, kx, ky, kz, self.shift, out.d)
+            self._inverse_kernel = lambda x, out: _numba_inverse_helmholtz_kernel(x.d, kx, ky, kz, self.shift, out.d)
         elif isinstance(self.backend, CupyBackend):
-            kk: tuple[CupyArray, ...] = self.kernels  # type: ignore
-            self._helmholtz_kernel = lambda x, out: _cupy_helmholtz_kernel(
-                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
-            )
-            self._inverse_helmholtz_kernel = lambda x, out: _cupy_inverse_helmholtz_kernel(
-                x.d, kk[0].d, kk[1].d, kk[2].d, self.shift, out.d
-            )
+            kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
+            self._kernel = lambda x, out: _cupy_helmholtz_kernel(x.d, kx, ky, kz, self.shift, out.d)
+            self._inverse_kernel = lambda x, out: _cupy_inverse_helmholtz_kernel(x.d, kx, ky, kz, self.shift, out.d)
         else:
             raise ValueError(f"Unsupported backend {type(self.backend)}")
 
-        # self.domains = np.zeros(block_shape(permittivity), dtype=object)
-        # self.block_boundaries = permittivity.boundaries if isinstance(permittivity, BlockArray) else ((),) * self.ndim
-
-        # # compute how many wrapping/transfer corrections we have
-        # single_block = np.asarray(self.domains.shape) == 1  # dimensions along which there is only one subdomain
-        # no_correction = [bool(s == 1 and p) for p, s in zip(self.periodic, self.domains.shape)]
-        # boundary_widths = np.full((self.ndim, 2), boundary_width)
-        # boundary_widths[no_correction, :] = 0
-
     def medium(self, x: Array, /, *, out: Array):
         self._medium.apply(x, out=out)
-
-    def propagator(self, x: Array, /, *, out: Array):
-        """Applies the operator (L+1)^-1 x."""
-        if not x.is_full:
-            copy(out, x)
-            x = out
-
-        axes = tuple(range(x.ndim))
-        x.fft(axes=axes, out=out)
-        self._helmholtz_kernel(out, out=out)
-        out.ifft(axes=axes, out=out)
-
-    def inverse_propagator(self, x: Array, /, *, out: Array):
-        """Applies the operator (L+1) x .
-
-        This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,
-        and can be used to evaluate the residue of the solution.
-        """
-        if not x.is_full:
-            copy(out, x)  # todo: not tested
-            x = out
-
-        axes = tuple(range(x.ndim))
-        x.fft(axes=axes, out=out)
-        self._inverse_helmholtz_kernel(out, out=out)
-        out.ifft(axes=axes, out=out)
 
 
 def _laplace_kernel(length: int, periodic: bool, pixel_size: float) -> NDArray[np.float64]:

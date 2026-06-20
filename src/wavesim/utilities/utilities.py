@@ -308,11 +308,14 @@ def analytical_solution(x: np.ndarray, wavelength: float):
     u_theory[small] = 1.0j * h / (2 * k) * (1 + 2j * np.arctanh(h * k / np.pi) / np.pi)  # exact value at 0.
     return u_theory
 
-def get_staggered_coordinates(shape: Sequence[int], pixel_size: float, dim: int, coordinate_type: str = "linear") -> np.ndarray:
+
+def get_staggered_coordinates(
+    shape: tuple[int, ...], pixel_size: float, dim: int, coordinate_type: str = "linear"
+) -> np.ndarray:
     """Returns the real-space coordinates along the specified dimension,
-    shifted by +1/2 pixel. 
-    
-    This corresponds to the physical location of the staggered velocity 
+    shifted by +1/2 pixel.
+
+    This corresponds to the physical location of the staggered velocity
     component along this dimension in the Acoustic domain.
     """
     x = pixel_size * np.arange(shape[dim])
@@ -328,7 +331,7 @@ def get_staggered_coordinates(shape: Sequence[int], pixel_size: float, dim: int,
 
     # Add the +1/2 pixel staggered shift
     x += 0.5 * pixel_size
-    
+
     # Reshape for broadcasting (similar to Domain.coordinates)
     _shapes = [[-1, 1, 1], [1, -1, 1], [1, 1, -1]]
     if len(shape) <= 3 and dim < 3:

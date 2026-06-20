@@ -38,7 +38,7 @@ def test_no_propagation(backend):
         wavelength=wavelength,
     )
     # manually disable the propagator
-    L1 = domain.shift
+    L1 = complex(domain.shift)
 
     def propagator_replacement(data: Array, /, *, out: Array):
         """Applies the operator (L+1)^-1 x, with L only containing shift."""
@@ -54,7 +54,7 @@ def test_no_propagation(backend):
     # When running the algorithm, we are now solving the system (2 π n / λ)² x = y
 
     # first check if all operators are correct
-    B = domain.shift - k2 * domain.scale
+    B = complex(domain.shift - k2 * domain.scale)
     alpha = 0.75
     assert all_close(domain_operator(domain, "inverse_propagator")(x), xg * L1)
     assert all_close(domain_operator(domain, "propagator")(x), xg / L1)

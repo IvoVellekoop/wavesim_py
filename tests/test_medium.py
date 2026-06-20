@@ -7,13 +7,17 @@ from wavesim.utilities.utilities import all_close
 from . import backends
 
 
+@pytest.mark.parametrize("type", ("scalar", "diagonal"))
 @pytest.mark.parametrize("backend", backends)
-def test_basics(backend):
+def test_basics(type, backend):
     permittivity = np.arange(70).reshape(10, 7) + 1j
-    m = Medium(permittivity=permittivity, backend=backend, pixel_size=0.25, periodic=True)
+    if type == "diagonal":
+        permittivity = np.stack((permittivity, permittivity), axis=-1)
+    m = Medium(permittivity=permittivity, backend=backend, pixel_size=0.25, periodic=True, type=type)
     assert m.roi_shape == (10, 7)
     assert m.pixel_size == (0.25, 0.25)
     assert m.periodic == (True, True)
+    assert m.element_shape == () if type == "scalar" else (2,)
     assert m.coordinates(0).shape == (10, 1)
     assert m.coordinates(1).shape == (1, 7)
     assert m.coordinates(0)[0] == 0.0
@@ -23,8 +27,8 @@ def test_basics(backend):
     assert m.coordinates_f(0).shape == (10, 1)
     assert m.coordinates_f(1).shape == (1, 7)
 
-    ones = m.backend.allocate(1.0, shape=(10, 7), is_complex=True)
-    assert np.allclose(ones.gather(), np.ones((10, 7)))
+    ones = m.backend.allocate(1.0, permittivity.shape, is_complex=True)
+    assert np.allclose(ones.gather(), np.ones(permittivity.shape))
     m.apply(ones, out=ones)
     assert np.allclose(ones.gather(), permittivity)
 
@@ -38,9 +42,9 @@ def test_padding():
 
     # check shift/scale
     p0 = (permittivity.real.min() + permittivity.real.max()) / 2
-    assert np.isclose(m.shift, 1 - 0.95j * p0)
-    assert m.scale == -0.95j  # scale is dominated by the strength of the boundaries
-    assert all_close(m.permittivity.gather()[m.roi_slices], m.shift - m.scale * permittivity)
+    assert np.isclose(m.shift.item(), 1 - 0.95j * p0)
+    assert np.isclose(m.scale.item(), -0.95j)  # scale is dominated by the strength of the boundaries
+    assert all_close(m.permittivity.gather()[m.roi_slices], m.shift.item() - m.scale.item() * permittivity)
 
     # outside the roi, the scaled permittivity should taper off to 0 (almost 0?)
     # assert all_close(m.permittivity.gather()[m.roi_slices].imag, permittivity, plot=True)

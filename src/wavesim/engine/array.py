@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from types import NotImplementedType
-from typing import Sequence, SupportsIndex, overload
+from typing import Sequence, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -219,7 +219,7 @@ class Array(ABC):
         """
         self.mix(1.0, -1.0, b, out=out)  # todo: not tested
 
-    def scale(self, alpha: scalar, /, *, offset: "Array | scalar" = 0.0, out: "Array"):
+    def scale(self, alpha: "Array | scalar", /, *, offset: "Array | scalar" = 0.0, out: "Array"):
         """Computes out = α·self + offset
 
         This function is implemented in terms of the mix function by default,

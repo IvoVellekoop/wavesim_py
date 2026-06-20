@@ -2,11 +2,10 @@ import numpy as np
 from typing import Callable, Optional, Sequence
 
 from .engine import CupyArray, NumpyArray, SparseArray, Array
-from .engine.functions import pad
-from .engine.array import as_complex
 from .acousticdomain import Acoustic
 from .iteration import preconditioned_richardson
 from .utilities.callbacks import DisplayCallback
+
 
 def simulate_acoustic(
     rho: np.ndarray | NumpyArray,
@@ -136,11 +135,11 @@ def simulate_acoustic(
     # 2. Pad rho, c, a (edge-replicate)
     # ------------------------------------------------------------------
     rho_padded = pad(factory(rho), bw, mode="edge", block_array=False)
-    c_padded   = pad(factory(c),   bw, mode="edge", block_array=False)
-    a_padded   = pad(factory(a),   bw, mode="edge", block_array=False)
+    c_padded = pad(factory(c), bw, mode="edge", block_array=False)
+    a_padded = pad(factory(a), bw, mode="edge", block_array=False)
 
     # ------------------------------------------------------------------
-    # 2.5 Add a Physical Absorption Sponge Layer to the boundaries   
+    # 2.5 Add a Physical Absorption Sponge Layer to the boundaries
     # ------------------------------------------------------------------
     if sponge:
         a_cpu = a_padded.gather()  # Extract numpy array (Nx, Ny, Nz) for scalar field
@@ -149,39 +148,34 @@ def simulate_acoustic(
             right_w = int(bw[d, 1])
             if left_w == 0 and right_w == 0:
                 continue
-                
+
             spatial_size = a_cpu.shape[d]
             full_filter = np.zeros(spatial_size, dtype=a_cpu.dtype)
-            
+
             if left_w > 0:
                 L_m = left_w * pixel_size
                 max_alpha = 50.0 / L_m if L_m > 0 else 0.0
                 x_l = np.linspace(1, 0, left_w)
-                full_filter[:left_w] = max_alpha * (x_l ** 3)
-                
+                full_filter[:left_w] = max_alpha * (x_l**3)
+
             if right_w > 0:
                 L_m = right_w * pixel_size
                 max_alpha = 50.0 / L_m if L_m > 0 else 0.0
                 x_r = np.linspace(0, 1, right_w)
-                full_filter[-right_w:] = max_alpha * (x_r ** 3)
-                
+                full_filter[-right_w:] = max_alpha * (x_r**3)
+
             shape = [1] * ndim
             shape[d] = spatial_size
             a_cpu += full_filter.reshape(shape)
-            
+
         from wavesim.engine.array import copy
+
         copy(a_cpu, out=a_padded)
 
         # ROI slices for later cropping
-        roi = tuple(
-            slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None)
-            for d in range(ndim)
-        )
+        roi = tuple(slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None) for d in range(ndim))
     else:
-        roi = tuple(
-            slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None)
-            for d in range(ndim)
-        )
+        roi = tuple(slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None) for d in range(ndim))
 
     # ------------------------------------------------------------------
     # 3. Create the Acoustic domain
@@ -204,14 +198,14 @@ def simulate_acoustic(
 
     c_dtype = np.complex64 if rho_padded.dtype == np.float32 else np.complex128
     data = []
-    
+
     rho_cpu = np.asarray(rho)
     c_cpu = np.asarray(c)
 
     for s in sources:
         src_val = np.asarray(s[0], dtype=c_dtype)
         comp, x, y, z = s[1]
-        
+
         # Extract the local region of rho and c matching the source shape
         slices = []
         for i, pos in enumerate((x, y, z)):
@@ -221,9 +215,9 @@ def simulate_acoustic(
             else:
                 slices.append(pos)
         slices = tuple(slices)
-        
+
         rho_local = rho_cpu[slices]
-        
+
         if comp in (0, 1, 2):
             # Velocity source: pre-scale to cancel domain.scale and apply Tl_v
             # Tl_v / (-domain.scale) = 1 / (1j * Tr_p) = -1j / Tr_p
@@ -232,12 +226,10 @@ def simulate_acoustic(
             # Pressure source: pre-scale to cancel domain.scale and apply Tl_p
             # Tl_p / (-domain.scale) = 1 / (1j * Tr_v) = -1j / Tr_v
             src_val = src_val * (-1j / domain.tr_v)
-            
+
         data.append(factory(src_val, dtype=c_dtype))
     positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
     source = SparseArray(data, at=positions, shape=shape)
-
-
 
     # ------------------------------------------------------------------
     # 6. Run the solver
@@ -269,7 +261,7 @@ def simulate_acoustic(
     #    by orders of magnitude for velocity vs pressure.
     # ------------------------------------------------------------------
     u[0:3] *= domain.tr_v
-    u[3]   *= domain.tr_p
+    u[3] *= domain.tr_p
 
     # ------------------------------------------------------------------
     # 8. Crop boundaries and squeeze singleton dimensions

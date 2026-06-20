@@ -1,5 +1,5 @@
 import itertools
-from typing import Iterable, Sequence, Callable
+from typing import Iterable, Sequence, Callable, overload
 import numpy as np
 from numpy.typing import NDArray
 from scipy.fft import next_fast_len
@@ -56,6 +56,7 @@ class Medium:
         permittivity: Array | np.ndarray,
         *,
         pixel_size: float | Iterable[float],
+        type: str = "scalar",
         backend: Backend,
         boundary_widths: boundary_spec = 32,
         periodic: bool | Sequence[bool] | NDArray[np.bool_] | None = None,
@@ -76,6 +77,8 @@ class Medium:
                 This can be a single integer if the width is the same for all sides, an iterable of integers specifying the width for each side,
                 or an ndim x 2 array specifying the width for each side of each dimension (left and right).
             pixel_size: The size of each pixel in the medium. This can be a single float if the pixel size is the same in all dimensions, or an iterable of floats specifying the pixel size for each dimension.
+            type: The type of the medium. Currently supports "scalar" (scalar relative permittivity (Maxwell) or k^2/k0^2 (Helmholtz)),
+                or "diagonal" (one extra trailing dimension for the diagonal elements of a 'permittivity' tensor (densitiy and bulk modulus for sound)).
             center_radius_override: An optional override for the center and radius of the minimum enclosing circle used for scaling the medium.
                 If None (default), these values are computed from the permittivity distribution. This is used for testing purposes to create specific scenarios.
             n_domains: The number of domains to divide the medium into. The domains are approximately equally sized.
@@ -86,23 +89,26 @@ class Medium:
                 when boundaries are added. For internal use only.
         """
         # store basic attributes
-        self.ndim = permittivity.ndim
-        self.pixel_size = tuple(pixel_size) if isinstance(pixel_size, Iterable) else (pixel_size,) * self.ndim
+        self.element_shape = permittivity.shape[-1:] if type == "diagonal" else ()
+        self.ndim = permittivity.ndim - len(self.element_shape)
+        self.pixel_size = expand_input(pixel_size, self.ndim, dtype=float)
         self.flexible_widths = bool(flexible_widths)
         self.backend = backend
         self.center_radius_override = center_radius_override
         self.backend = backend
         self.scaling_applied = False  # to be set by '_scale' method
-        self.scale: complex = 0.0  # will be set in the '_scale' method
-        self.shift: complex | NDArray[np.complex128] = 0.0j  # will be set in the _scale method
+        # shift and scale will be set in the _scale method. The shift may also be different for each block or element
+        self.scale = np.zeros(permittivity.shape[-1:], dtype=np.complex128)
+        self.shift = np.zeros(permittivity.shape[-1:], dtype=np.complex128)
+        self.type = {"scalar": "scalar", "diagonal": "diagonal"}[type.lower()]  # ensure type is valid
 
         # extend all inputs to the number of dimensions
         periodic = periodic if periodic is not None else np.all(self.boundary_widths == 0, axis=-1)
         self.boundary_widths = expand_input(boundary_widths, (self.ndim, 2), dtype=int)
-        self.periodic = tuple(expand_input(periodic, (self.ndim,), dtype=bool))
+        self.periodic = expand_input(periodic, self.ndim, dtype=bool)
         self.boundary_widths[self.periodic,] = 0  # ensure periodic boundaries have zero width
         self.boundary_strength = float(boundary_strength) if self.boundary_widths.max() > 0 else 0.0
-        self.boundary_function = expand_input(boundary_function, (self.ndim,), dtype=object)
+        self.boundary_function = expand_input(boundary_function, self.ndim, dtype=object)
 
         # compute shape (including boundaries), block boundaries, and slices for the region of interest (the original array)
         # first compute domain boundaries from n_domains or vice versa.
@@ -123,13 +129,13 @@ class Medium:
         # and it is used directly without copying. This is used for internal purposes when splitting the medium into blocks.
         if copy_data:
             # compute full shape including boundaries, possibly with flexible widths for efficient FFTs
-            unpadded_shape = permittivity.shape + self.boundary_widths.sum(axis=-1)
-            flexible = tuple(self.flexible_widths and not p for p in self.periodic)
-            self.roi_shape = permittivity.shape
+            self.roi_shape = permittivity.shape[: self.ndim]
+            unpadded_shape = self.roi_shape + self.boundary_widths.sum(axis=-1)
             if domain_boundaries is not None:
                 self.domain_boundaries = domain_boundaries
                 self.full_shape = tuple(unpadded_shape)
             else:
+                flexible = tuple(self.flexible_widths and not p for p in self.periodic)
                 self.domain_boundaries, self.full_shape = _find_efficient_splitting_nd(
                     unpadded_shape, self.n_domains, flexible
                 )
@@ -138,10 +144,9 @@ class Medium:
                 self.boundary_widths[:, 0] += padding // 2
                 self.boundary_widths[:, 1] += padding - padding // 2
 
-            # allocate new array and copy permittivity into it at the correct position (taking into account the boundaries)
-            # initialize with nan to catch any uninitialized values (should not happen)
+            # allocate new array and initialize with nan to catch any uninitialized values (should not happen)
             # todo: allow different backends for different blocks
-            self.permittivity = backend.allocate(np.nan, self.full_shape, is_complex=True)
+            self.permittivity = backend.allocate(np.nan, self.full_shape + self.element_shape, is_complex=True)
             if self.blocked:
                 self.permittivity = BlockArray(self.permittivity, boundaries=self.domain_boundaries)
         elif isinstance(permittivity, Array):
@@ -149,23 +154,26 @@ class Medium:
             if self.blocked:
                 raise ValueError("Blocked media must be initialized with copy_data=True.")
             self.permittivity = permittivity
-            self.full_shape = permittivity.shape
-            self.roi_shape = tuple(permittivity.shape - np.sum(self.boundary_widths, axis=-1))
+            self.full_shape = permittivity.shape[: self.ndim]
+            self.roi_shape = tuple(self.full_shape - np.sum(self.boundary_widths, axis=-1))
             self.domain_boundaries = ((),) * self.ndim  # no domain boundaries
         else:
             raise ValueError("Invalid type for 'permittivity', should be Array if copy_data is False.")
 
         self.roi_slices = tuple(slice(bl, s - br) for s, (bl, br) in zip(self.full_shape, self.boundary_widths))
+        self.roi_slices += (slice(None),) * len(self.element_shape)
         if copy_data:
             copy(self.permittivity[self.roi_slices], permittivity)
 
         # Compute center and radius of the intensity distribution. Also compute abs(permittivity).max() for checking pixel size.
         # and permittivity.imag.min() for checking accretivity.
-        center, radius, self._max_abs_permittivity, i_min = enclosing_circle(self.permittivity[self.roi_slices])  # type: ignore # permittivity[] is an array
+        center, radius, self._max_abs_permittivity, i_min = enclosing_circle(self.permittivity[self.roi_slices], len(self.element_shape))  # type: ignore # permittivity[] is an array
         if center_radius_override is None:
-            radius: float | NDArray[np.float64] = np.maximum(radius, self.boundary_strength)
+            radius: NDArray[np.float64] = np.maximum(radius, self.boundary_strength)
         else:
-            center, radius = center_radius_override
+            center, radius = np.asarray(center_radius_override[0], dtype=np.complex128), np.asarray(
+                center_radius_override[1], dtype=np.float64
+            )
 
         self._center = center
         self._radius = radius
@@ -216,7 +224,7 @@ class Medium:
         # shift to the correct axis and return
         retval = np.expand_dims(x, axis=tuple(i for i in range(self.ndim) if i != dim))
         if crop:
-            retval = retval[self.roi_slices]
+            retval = retval[self.roi_slices[dim]]
         return retval
 
     def split(self, radius_offset: float = 0.0) -> NDArray[np.object_]:
@@ -232,7 +240,9 @@ class Medium:
             A ndarray of Medium objects corresponding to the domains defined by the domain boundaries.
         """
         if self.scaling_applied:
-            raise ValueError("Cannot split medium after scaling has been applied. Most likely this medium was already assigned to a different Domain object.")
+            raise ValueError(
+                "Cannot split medium after scaling has been applied. Most likely this medium was already assigned to a different Domain object."
+            )
 
         if not self.blocked:
             radius = float(self._radius + radius_offset)  # type: ignore # type checker does not understand that self._radius is a float in the unblocked case
@@ -284,7 +294,7 @@ class Medium:
 
     def _scale(
         self, base_scale: complex, for_vector_field: bool = False
-    ) -> tuple[complex, complex]:
+    ) -> tuple[NDArray[np.complex128], NDArray[np.complex128]]:
         """Applies scaling, shift and absorbing boundaries to the stored permittivity.
 
         This function modifies the permittivity in-place to apply the shift and scale, and returns the scale and shift that were applied.
@@ -305,14 +315,16 @@ class Medium:
             shift: The shift that was applied to the permittivity. Returns an array of shifts if the permittivity is a BlockArray, otherwise returns a single complex number.
         """
         if self.scaling_applied:
-            raise ValueError("Scale has already been set. Most likely this medium was already assigned to a different Domain object.")
+            raise ValueError(
+                "Scale has already been set. Most likely this medium was already assigned to a different Domain object."
+            )
         if self.blocked:
             raise ValueError("Scaling is not implemented for blocked media. First split the medium into blocks.")
         self.scaling_applied = True
 
         # Apply shift and scale.  (1-V_scat)
-        self.scale = complex(base_scale / self._radius)  # type: ignore # type checker does not understand that self._radius is a float in the unblocked case
-        self.shift = complex(self.scale * self._center + 1.0)  # type: ignore # type checker does not understand that self._center is a float in the unblocked case
+        self.scale: NDArray[np.complex128] = base_scale / self._radius  # type: ignore # type checker does not derive np.complex type
+        self.shift: NDArray[np.complex128] = self.scale * self._center + 1.0  # type: ignore # type checker does not derive np.complex type
         permittivity_roi = self.permittivity[self.roi_slices]
         permittivity_roi.scale(-self.scale, offset=self.shift, out=permittivity_roi)  # type: ignore
         relative_boundary_strength = self.boundary_strength / self._radius
@@ -411,7 +423,8 @@ def _find_efficient_splitting(length: int, n_domains: int, flexible: bool) -> tu
 
 def enclosing_circle(
     x: Array,
-) -> tuple[complex, float, float, float] | tuple[NDArray[np.complex128], NDArray[np.float64], float, float]:
+    n_element_dims: int,
+) -> tuple[NDArray[np.complex128], NDArray[np.float64], float, float]:
     """Computes a circle enclosing all complex values in the array
 
     todo: remove from Array class
@@ -427,13 +440,31 @@ def enclosing_circle(
         float: the maximum absolute value of all elements in the array
         float: the minimum imaginary part of all elements in the array
     """
+    n_elements = x.shape[-n_element_dims:]
+    if len(n_elements) == 1:
+        # for diagonal permittivity matrices, we need to compute the enclosing circle for each element separately
+        # todo: update to allow blocked arrays
+        for idx in range(n_elements[0]):
+            select = (slice(None),) * (x.ndim - n_element_dims) + (idx,)
+            c, r, m, i_min = enclosing_circle(x[select], n_element_dims=0)
+            if idx == 0:
+                centers = np.empty(n_elements[0], dtype=np.complex128)
+                radii = np.empty(n_elements[0], dtype=np.float64)
+                max_abs = m
+                min_imag = i_min
+            centers[idx] = c
+            radii[idx] = r
+            max_abs = np.maximum(max_abs, m)
+            min_imag = np.minimum(min_imag, i_min)
+        return centers, radii, max_abs, min_imag
+
     if isinstance(x, BlockArray):
         c = np.empty(x.blocks.shape, dtype=np.complex128)
         r = np.empty(x.blocks.shape, dtype=np.float64)
         m = np.empty(x.blocks.shape, dtype=np.float64)
         i_min = np.empty(x.blocks.shape, dtype=np.float64)
         for idx, block in np.ndenumerate(x.blocks):
-            c[idx], r[idx], m[idx], i_min[idx] = enclosing_circle(block)  # type: ignore
+            c[idx], r[idx], m[idx], i_min[idx] = enclosing_circle(block, n_element_dims)  # type: ignore
         return c, r, m.max(), i_min.min()
     elif isinstance(x, NumpyArray) or isinstance(x, CupyArray):
         # todo: convert to actual smallest circle
@@ -447,32 +478,56 @@ def enclosing_circle(
         r = abs(x.d - c).max()
         # note: to avoid memory allocation, the maximum absolute value is approximated as |c| + r,
         # which is an upper bound on the maximum absolute value of the elements in the array.
-        return complex(c), float(r), abs(c) + r, i_min
+        return c, r, abs(c) + r, i_min
 
     else:
         raise NotImplementedError(f"enclosing_circle not implemented for {x.__class__}")
 
 
-def expand_input(value, shape, *, dtype=None) -> np.ndarray:
+@overload
+def expand_input(value, shape: tuple[int, ...], *, dtype=None) -> np.ndarray: ...
+
+
+@overload
+def expand_input(value, shape: int, *, dtype=None) -> tuple: ...
+
+
+def expand_input(value, shape: tuple[int, ...] | int, *, dtype=None) -> np.ndarray | tuple:
     """Expands the input value to the given shape and dtype, using broadcasting rules.
 
     scalar input: all values the same
     1D input: distribute over first dimension, broadcast over second dimension
     2D input: copy
     3D input: not supported
+
+    Args:
+        value: The input value to expand. Can be a scalar, 1D array, or 2D array.
+        shape: The desired shape of the output array. Can be a tuple of integers or a single integer.
+        dtype: The desired data type of the output array. If None, the data type of the input value is used.
+
+    Returns:
+        np.ndarray | tuple: The expanded data as a numpy array (when shape is a tuple) or a tuple (when shape is an integer).
+
     """
     value = np.asarray(value, dtype=dtype)
     if value.ndim == 0:
-        return np.full(shape, value, dtype=dtype)
+        retval = np.full(shape, value, dtype=dtype)
     elif value.ndim == 1:
-        if len(shape) == 1:
-            return value
-        arr = np.empty(shape, dtype=dtype)
-        arr[:, :] = value[:, np.newaxis]
-        return arr
+        retval = np.empty(shape, dtype=dtype)
+        if isinstance(shape, tuple) and len(shape) == 2:
+            retval[:, :] = value[:, np.newaxis]
+        else:
+            retval[:] = value
     elif value.ndim == 2:
         if value.shape != shape:
             raise ValueError(f"Input shape {value.shape} does not match the required shape {shape}")
         return value
     else:
         raise NotImplementedError(f"expand_input does not support input with ndim={value.ndim}")
+    if isinstance(shape, int):
+        if dtype in (int, float, complex, bool):
+            return tuple(dtype(r) for r in retval)  # convert from numpy type to python type for better readability
+        else:
+            return tuple(retval)
+    else:
+        return retval

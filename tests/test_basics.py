@@ -18,7 +18,7 @@ from . import random_vector, random_permittivity, backends
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
 
 
-def construct_domain(permittivity, n_domains, periodic, backend, boundary_width=8):
+def construct_domain(permittivity, n_domains, periodic, backend, boundary_width=8) -> Helmholtz | HelmholtzSplit:
     """Construct a domain or multi-domain
 
     The permittivity data is copied so that the original data can still be used for testing.

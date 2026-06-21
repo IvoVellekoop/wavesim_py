@@ -114,7 +114,8 @@ def laplace_kernel_1d(pixel_size: float, length: int) -> np.ndarray:
     if length % 2 == 0:
         x_kernel[length // 2] -= np.sum(x_kernel)  # even length, adjust only the furthest end point
     else:
-        x_kernel[length // 2 : length // 2 + 1] -= 0.5 * np.sum(x_kernel)  # odd length, adjust the two end points
+        # odd length, adjust the two end points so the mean is exactly zero.
+        x_kernel[length // 2 : length // 2 + 2] -= 0.5 * np.sum(x_kernel)
 
     return x_kernel
 

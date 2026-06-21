@@ -90,6 +90,11 @@ def vectors(input_count: int, shape: tuple[int, ...] = (3, 4, 5), with_sparse: b
 
     Returns: a tuple of the backend, followed by Arrays of the vectors, with the output array at the end.
     """
+    # pytest cannot handle generators, so we need to return a tuple instead of yielding the vectors.
+    return tuple(vector_generator(input_count, shape, with_sparse))
+
+
+def vector_generator(input_count: int, shape: tuple[int, ...] = (3, 4, 5), with_sparse: bool = False):
     # random data for the vectors. The data is read-only to prevent accidental modification of the input vectors during in-place operations.
     dshape = (input_count + 1,) + shape
     data = np.random.normal(scale=np.sqrt(0.5), size=dshape) + 1.0j * np.random.normal(scale=np.sqrt(0.5), size=dshape)

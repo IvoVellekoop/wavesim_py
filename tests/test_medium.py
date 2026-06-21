@@ -37,14 +37,16 @@ def test_padding():
     backend = backends[0]
     permittivity = 0.1 * np.random.rand(10, 7) + 1.0
     m = Medium(permittivity=permittivity, backend=backend, pixel_size=0.25, periodic=False, boundary_widths=10)
-    m._scale(base_scale=-0.95j)
+    scale, shift = m._scale(base_scale=-0.95j)
     assert m.permittivity.shape == (30, 27)  # padded shape
 
     # check shift/scale
     p0 = (permittivity.real.min() + permittivity.real.max()) / 2
-    assert np.isclose(m.shift.item(), 1 - 0.95j * p0)
-    assert np.isclose(m.scale.item(), -0.95j)  # scale is dominated by the strength of the boundaries
-    assert all_close(m.permittivity.gather()[m.roi_slices], m.shift.item() - m.scale.item() * permittivity)
+    assert isinstance(shift, complex)
+    assert isinstance(scale, complex)
+    assert np.isclose(shift, 1 - 0.95j * p0)
+    assert np.isclose(scale, -0.95j)  # scale is dominated by the strength of the boundaries
+    assert all_close(m.permittivity.gather()[m.roi_slices], shift - scale * permittivity)
 
     # outside the roi, the scaled permittivity should taper off to 0 (almost 0?)
     # assert all_close(m.permittivity.gather()[m.roi_slices].imag, permittivity, plot=True)

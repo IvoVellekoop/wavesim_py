@@ -104,6 +104,12 @@ class Acoustic(Domain):
             raise ValueError("Blocked media are not supported.")
 
         super().__init__(medium=medium, vector_shape=(4, *medium.full_shape))
+        c_min = np.min(medium.center - medium.radius)
+        # self._medium.check_pixel_size(c_min wavelength)
+        if medium.pixel_size >= c_min / (2.0 * frequency):
+            raise ValueError(
+                f"Nyquist criterion violated: Pixel size ({medium.pixel_size}) must be < min(c)/(2*frequency) ({c_min / (2.0 * frequency)})"
+            )
 
         self.omega = float(2.0 * np.pi * frequency)
         self.frequency = float(frequency)

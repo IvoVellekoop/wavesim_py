@@ -189,23 +189,21 @@ class Medium:
 
         # Compute center and radius of the intensity distribution. Also compute abs(permittivity).max() for checking pixel size.
         # and permittivity.imag.min() for checking accretivity.
-        center, radius, self._max_abs_permittivity, i_min = enclosing_circle(self.permittivity[self.roi_slices], len(self.element_shape))  # type: ignore # permittivity[] is an array
+        center, radius, self._max_abs_permittivity, i_min = enclosing_circle(self.permittivity[self.roi_slices], self.element_shape)  # type: ignore # permittivity[] is an array
         if center_radius_override is None:
-            radius = np.asarray(np.maximum(radius, self.boundary_strength), dtype=np.complex64)
+            radius = np.maximum(radius, self.boundary_strength)
         else:
-            center, radius = np.asarray(center_radius_override[0], dtype=np.complex128), np.asarray(
-                center_radius_override[1], dtype=np.float64
-            )
+            center, radius = center_radius_override
 
-        self.center = center
-        self.radius = radius
-
+        # ensure center and radius are arrays, even for scalar permittivity
+        self.center = np.asarray(center, np.complex128).reshape(self.n_domains + self.element_shape)
+        self.radius = np.asarray(radius, np.float64).reshape(self.n_domains + self.element_shape)
         if copy_data:
             self._validate_data(i_min)
 
     def _validate_data(self, i_min):
         """Validates the permittivity data for potential issues that may affect the simulation."""
-        if any(w == 1 for w, p in zip(self.boundary_widths, self.periodic) if not p):
+        if any(w[0] == 1 or w[1] == 1 for w, p in zip(self.boundary_widths, self.periodic) if not p):
             raise ValueError("Non-periodic boundaries must have a non-zero boundary width.")
 
         if any(s == 1 for s, p in zip(self.roi_shape, self.periodic) if not p):
@@ -266,7 +264,7 @@ class Medium:
                 "Cannot split medium after scaling has been applied. Most likely this medium was already assigned to a different Domain object."
             )
 
-        # if the medium is blocked, take the maximum radius across all blocks, otherwise use the single radius value
+        # take the maximum over all blocks, don't average over element dimensions (if any).
         radius = self.radius.max(axis=tuple(range(len(self.n_domains)))) + radius_offset  # type: ignore # type checker does not understand that self._radius is an array in the blocked case
 
         media = np.empty(self.n_domains, dtype=object)
@@ -354,7 +352,7 @@ class Medium:
         # then apply the absorbing boundaries to the permittivity
         # the boundary is applied one element and one dimension at a time
         margin = 1  # overlap of 1 pixel is needed for the boundary function to work correctly
-        relative_boundary_strength = self.boundary_strength / self.radius
+        relative_boundary_strength = self.boundary_strength / self.radius.item()
         for idx, rs in np.ndenumerate(relative_boundary_strength):
             p = self.permittivity[(slice(None),) * self.ndim + idx]  # select element
             for fn, w, roi_slice in zip(self.boundary_function, self.boundary_widths, self.roi_slices):
@@ -456,12 +454,9 @@ def _find_efficient_splitting(length: int, n_domains: int, flexible: bool) -> tu
 
 
 def enclosing_circle(
-    x: Array,
-    n_element_dims: int,
+    x: Array, n_elements: tuple[int, ...]
 ) -> tuple[NDArray[np.complex128], NDArray[np.float64], float, float]:
     """Computes a circle enclosing all complex values in the array
-
-    todo: remove from Array class
 
     The circle does not need to be the smallest enclosing circle.
     It just should be large enough to contain all values:
@@ -480,14 +475,13 @@ def enclosing_circle(
         float: the maximum absolute value of all elements in the array
         float: the minimum imaginary part of all elements in the array
     """
-    n_elements = x.shape[-n_element_dims:]
     if isinstance(x, BlockArray):
         c = np.empty(x.blocks.shape + n_elements, dtype=np.complex128)
         r = np.empty(x.blocks.shape + n_elements, dtype=np.float64)
         m = np.empty(x.blocks.shape + n_elements, dtype=np.float64)
         i_min = np.empty(x.blocks.shape + n_elements, dtype=np.float64)
         for idx, block in np.ndenumerate(x.blocks):
-            c[idx], r[idx], m[idx], i_min[idx] = enclosing_circle(block, n_element_dims)  # type: ignore
+            c[idx], r[idx], m[idx], i_min[idx] = enclosing_circle(block, n_elements)  # type: ignore
         return c, r, m.max(), i_min.min()
 
     elif len(n_elements) == 1:
@@ -497,8 +491,8 @@ def enclosing_circle(
         m = np.empty(n_elements, dtype=np.float64)
         i_min = np.empty(n_elements, dtype=np.float64)
         for idx in range(n_elements[0]):
-            select = (slice(None),) * (x.ndim - n_element_dims) + (idx,)
-            c[idx], r[idx], m[idx], i_min[idx] = enclosing_circle(x[select], n_element_dims=0)
+            select = (slice(None),) * (x.ndim - len(n_elements)) + (idx,)
+            c[idx], r[idx], m[idx], i_min[idx] = enclosing_circle(x[select], n_elements=())
         return c, r, m.max(), i_min.min()
 
     elif isinstance(x, NumpyArray) or isinstance(x, CupyArray):
@@ -512,7 +506,10 @@ def enclosing_circle(
         c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
         r = abs(x.d - c).max()  # todo: avoidable memory allocation here
         m = abs(x.d).max()  # todo: avoidable memory allocation here # type: ignore
-        return np.array(c), np.array(r), m, i_min
+        if isinstance(x, CupyArray):
+            return c.get(), r.get(), m.item(), i_min.item()
+        else:
+            return np.array(c), np.array(r), m, i_min
 
     else:
         raise NotImplementedError(f"enclosing_circle not implemented for {x.__class__}")

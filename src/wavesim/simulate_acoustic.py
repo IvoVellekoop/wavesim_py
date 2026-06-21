@@ -101,13 +101,6 @@ def simulate_acoustic(
         if not isinstance(arr, (np.ndarray, Array)):
             raise TypeError(f"{name} must be a numpy array or WaveSim Array")
 
-    # Nyquist limit: pixel size must be less than half the minimum wavelength
-    c_min = float(np.min(c.gather() if hasattr(c, "gather") else c))
-    if pixel_size >= c_min / (2.0 * frequency):
-        raise ValueError(
-            f"Nyquist criterion violated: Pixel size ({pixel_size}) must be < min(c)/(2*frequency) ({c_min / (2.0 * frequency)})"
-        )
-
     factory = CupyArray if use_gpu else NumpyArray
     ndim = 3  # always 3-D grids
 
@@ -118,18 +111,9 @@ def simulate_acoustic(
         c_max = float(np.max(c.gather() if hasattr(c, "gather") else c))
         lambda_max = c_max / frequency
         # Convert physical width to pixels
-        boundary_width_pixels = np.asarray(5.0 * lambda_max / pixel_size).astype(int)
+        bw = np.asarray(5.0 * lambda_max / pixel_size).astype(int)
     else:
-        boundary_width_pixels = np.asarray(boundary_width).astype(int)
-
-    if np.isscalar(boundary_width_pixels) or boundary_width_pixels.ndim == 0:
-        bw = np.full((ndim, 2), int(boundary_width_pixels))
-    elif boundary_width_pixels.shape == (ndim,):
-        bw = np.repeat(boundary_width_pixels[:, None], 2, axis=1)
-    else:
-        bw = np.asarray(boundary_width_pixels)
-    # Zero out periodic dimensions
-    bw[np.asarray(periodic), :] = 0
+        bw = np.asarray(boundary_width).astype(int)
 
     # ------------------------------------------------------------------
     # 2. Pad rho, c, a (edge-replicate)

@@ -44,7 +44,6 @@ def test_maxwell_mie():
     source_position = [1, 0, 0, 0]  # 1 for y-polarization
 
     u_sphere = simulate(
-        use_gpu=True,
         permittivity=permittivity,
         sources=[(source_values, source_position)],
         wavelength=wavelength,

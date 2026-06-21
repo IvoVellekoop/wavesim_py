@@ -48,8 +48,12 @@ class Maxwell(Domain):
             self._inverse_kernel = lambda x, out: _numba_inverse_maxwell_kernel(x.d, kx, ky, kz, self.shift, out.d)
         elif isinstance(self.backend, CupyBackend):
             kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
-            self._kernel = lambda x, out: _cupy_maxwell_kernel(x.d, kx, ky, kz, self.shift, *out.d)
-            self._inverse_kernel = lambda x, out: _cupy_inverse_maxwell_kernel(x.d, kx, ky, kz, self.shift, *out.d)
+            self._kernel = lambda x, out: _cupy_maxwell_kernel(
+                x.d, kx, ky, kz, self.shift, out.d[0], out.d[1], out.d[2]
+            )
+            self._inverse_kernel = lambda x, out: _cupy_inverse_maxwell_kernel(
+                x.d, kx, ky, kz, self.shift, out.d[0], out.d[1], out.d[2]
+            )
         else:
             raise ValueError(f"Unsupported backend {type(self.backend)}")
 
@@ -111,9 +115,7 @@ def _cupy_maxwell_kernel(x, k_x, k_y, k_z, shift, out_x, out_y, out_z):
     the computation may be simplified slightly.
 
     Args:
-        x_x: The x-component of the input vector field. Must have shape (N_x, N_y, N_z).
-        x_y: The y-component of the input vector field. Must have shape (N_x, N_y, N_z).
-        x_z: The z-component of the input vector field. Must have shape (N_x, N_y, N_z).
+        x: A tuple containing the components of the input vector field. Each component must have shape (N_x, N_y, N_z).
         k_x: The scaled Fourier-space coordinates along the x-axis. Must have shape (N_x, 1, 1).
         k_y: The scaled Fourier-space coordinates along the y-axis. Must have shape (1, N_y, 1).
         k_z: The scaled Fourier-space coordinates along the z-axis. Must have shape (1, 1, N_z).
@@ -124,9 +126,9 @@ def _cupy_maxwell_kernel(x, k_x, k_y, k_z, shift, out_x, out_y, out_z):
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift  # i(kᵀk)+shift
     g = 1.0 / k2s  # vector wave equation Green's function g=[i(kᵀk)+shift]⁻¹
     divergence = ii_shift * (k_x * x[0] + k_y * x[1] + k_z * x[2])  # [1.0j/ shift]kᵀ·E
-    out_x[:] = g * (x[0] + k_x * divergence)
-    out_y[:] = g * (x[1] + k_y * divergence)
-    out_z[:] = g * (x[2] + k_z * divergence)
+    out_x = g * (x[0] + k_x * divergence)
+    out_y = g * (x[1] + k_y * divergence)
+    out_z = g * (x[2] + k_z * divergence)
 
 
 @numba.njit(cache=True, fastmath=True)
@@ -158,6 +160,6 @@ def _numba_inverse_maxwell_kernel(
 def _cupy_inverse_maxwell_kernel(x, k_x, k_y, k_z, shift, out_x, out_y, out_z):
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
     divergence = -1.0j * (k_x * x[0] + k_y * x[1] + k_z * x[2])  # -ikᵀ
-    out_x[:] = k2s * x[0] + k_x * divergence
-    out_y[:] = k2s * x[1] + k_y * divergence
-    out_z[:] = k2s * x[2] + k_z * divergence
+    out_x = k2s * x[0] + k_x * divergence
+    out_y = k2s * x[1] + k_y * divergence
+    out_z = k2s * x[2] + k_z * divergence

@@ -62,7 +62,7 @@ class Medium:
         periodic: bool | Sequence[bool] | NDArray[np.bool_] | None = None,
         boundary_function: Callable | str | Sequence[Callable | str] | NDArray[np.object_] = linear_ramp_absorption,
         flexible_widths: bool = True,
-        boundary_strength: float = 1.0,
+        boundary_strength: float | Sequence[float] | NDArray[np.floating] = 1.0,
         center_radius_override: tuple[complex, float] | None = None,
         n_domains: tuple[int, ...] | None = None,
         domain_boundaries: tuple[tuple[int, ...], ...] | None = None,
@@ -97,7 +97,8 @@ class Medium:
             periodic: Whether the medium is periodic in each dimension.
             boundary_function: The function used to apply the absorbing boundaries.
             flexible_widths: Whether to allow flexible widths for the absorbing boundaries to optimize FFT performance.
-            boundary_strength: The strength of the absorbing boundaries. A value of 1.0 corresponds to maximum absorption.
+            boundary_strength: The strength of the absorbing boundaries. May be a scalar or an array of the same shape as the extra element dimensions
+                (e.g. for different polarizations or for sound with density and bulk modulus), which allows for different absorption strengths for different components of the field.
             center_radius_override: An optional override for the center and radius of the minimum enclosing circle used for scaling the medium.
             n_domains: The number of domains to divide the medium into.
             domain_boundaries: The exact position of the boundaries between domains.
@@ -259,10 +260,13 @@ class Medium:
         Returns:
             A ndarray of Medium objects corresponding to the domains defined by the domain boundaries.
         """
-        if self._scaling_applied:
+        if not self.blocked:
             raise ValueError(
-                "Cannot split medium after scaling has been applied. Most likely this medium was already assigned to a different Domain object."
+                "Cannot split medium that is not blocked. Please specify n_domains > 1 or domain_boundaries when creating the medium."
             )
+        if self._scaling_applied:
+            raise ValueError("The medium was already split.")
+        self._scaling_applied = True  # to prevent splitting multiple times
 
         # take the maximum over all blocks, don't average over element dimensions (if any).
         radius = self.radius.max(axis=tuple(range(len(self.n_domains)))) + radius_offset  # type: ignore # type checker does not understand that self._radius is an array in the blocked case
@@ -330,12 +334,12 @@ class Medium:
             scale: The scale that was applied to the permittivity. .
             shift: The shift that was applied to the permittivity. Returns an array of shifts if the permittivity is a BlockArray, otherwise returns a single complex number.
         """
+        if self.blocked:
+            raise ValueError("Scaling is not implemented for blocked media. First split the medium into blocks.")
         if self._scaling_applied:
             raise ValueError(
                 "Scale has already been set. Most likely this medium was already assigned to a different Domain object."
             )
-        if self.blocked:
-            raise ValueError("Scaling is not implemented for blocked media. First split the medium into blocks.")
         self._scaling_applied = True
 
         # Apply shift and scale.  (1-V_scat)

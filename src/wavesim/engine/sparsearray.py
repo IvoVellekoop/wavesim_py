@@ -209,6 +209,33 @@ class SparseArray(Array):
         for a_, b_, out_ in blocked(self, b, out):
             a_.multiply(b_, out=out_)
 
+    def divide(self, b: "Array | scalar", /, *, out: Array):
+        """Computes out = a/b
+
+        The output should be a full array, or this array itself.
+        """
+        if out is not self:
+            copy(out, 0.0)
+        for a_, b_, out_ in blocked(self, b, out):
+            a_.divide(b_, out=out_)
+
+    def matmul(self, matrix: Array, /, *, axis: int, out: Array):
+        raise NotImplementedError(
+            "Matrix multiplication is not implemented for SparseArray. Please convert to a full array first using gather() or copy()."
+        )
+
+    def lerp(self, b: "Array | scalar", alpha: scalar, /, *, out: Array):
+        """Computes out = (1-α)·a + α·b"""
+        if out is not self:
+            if isinstance(b, Array):
+                b.multiply(alpha, out=out)
+            elif isinstance(alpha, Array):
+                alpha.multiply(b, out=out)
+            else:
+                copy(out, alpha * b)
+        for a_, b_, alpha_, out_ in blocked(self, b, alpha, out):
+            a_.lerp(b_, alpha_, out=out_)
+
     def add(self, b: "Array | scalar", /, *, out: Array):
         """Computes out = a+b"""
         # copy b, then add the sparse parts

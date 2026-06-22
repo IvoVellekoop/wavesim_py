@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 boundary_spec = Sequence[tuple[int, int]] | Sequence[int] | int | NDArray[np.integer]
 
 
-def linear_ramp_absorption(left: Array, right: Array, margin: int, relative_strength: float, backend: Backend):
+def linear_ramp_absorption(left: Array, right: Array, margin: int, boundary_strength: float, backend: Backend):
     """Default boundary profile
 
     This function is applied *after* converting the permittivity to 1-V.
@@ -41,13 +41,13 @@ def linear_ramp_absorption(left: Array, right: Array, margin: int, relative_stre
 
     # linearly taper the values at the edge towards 0
     # todo: check if the modified linear profile (with 0.21, 0.66) indeed gives better results
-    for x, flip in ((left[:-margin], False), (right[margin:], True)):
+    for x, flip in ((left[:-margin], True), (right[margin:], False)):
         width = x.shape[0]
-        absorption_taper = relative_strength * ((np.arange(1, width + 1) - 0.21) / (width + 0.66) - 1.0) + 1.0
+        absorption_taper = ((np.arange(1, width + 1) - 0.21) / (width + 0.66) - 1.0) + 1.0
         if flip:
             absorption_taper = absorption_taper[::-1]
         absorption_taper = backend.allocate(absorption_taper).roll_axis(1, ndim)
-        x.multiply(absorption_taper, out=x)
+        x.lerp(boundary_strength * 1j, absorption_taper, out=x)
 
 
 class Medium:
@@ -187,13 +187,12 @@ class Medium:
         self.roi_slices += (slice(None),) * len(self.element_shape)
         if copy_data:
             copy(self.permittivity[self.roi_slices], permittivity)
+            self._apply_absorbing_boundaries()
 
         # Compute center and radius of the intensity distribution. Also compute abs(permittivity).max() for checking pixel size.
         # and permittivity.imag.min() for checking accretivity.
-        center, radius, self._max_abs_permittivity, i_min = enclosing_circle(self.permittivity[self.roi_slices], self.element_shape)  # type: ignore # permittivity[] is an array
-        if center_radius_override is None:
-            radius = np.maximum(radius, self.boundary_strength)
-        else:
+        center, radius, self._max_abs_permittivity, i_min = enclosing_circle(self.permittivity, self.element_shape)  # type: ignore # permittivity[] is an array
+        if center_radius_override is not None:
             center, radius = center_radius_override
 
         # ensure center and radius are arrays, even for scalar permittivity
@@ -204,7 +203,7 @@ class Medium:
 
     def _validate_data(self, i_min):
         """Validates the permittivity data for potential issues that may affect the simulation."""
-        if any(w[0] == 1 or w[1] == 1 for w, p in zip(self.boundary_widths, self.periodic) if not p):
+        if any(w[0] == 0 or w[1] == 0 for w, p in zip(self.boundary_widths, self.periodic) if not p):
             raise ValueError("Non-periodic boundaries must have a non-zero boundary width.")
 
         if any(s == 1 for s, p in zip(self.roi_shape, self.periodic) if not p):
@@ -347,24 +346,10 @@ class Medium:
         # which is the case for diagonal permittivity tensors.
         scale = np.asarray(base_scale / self.radius, dtype=np.complex128)
         shift = np.asarray(scale * self.center + 1.0, dtype=np.complex128)
-        permittivity_roi = self.permittivity[self.roi_slices]
 
         mscale = self.backend.allocate(-scale) if scale.size > 1 else -scale.item()
         ashift = self.backend.allocate(shift) if shift.size > 1 else shift.item()
-        permittivity_roi.scale(mscale, offset=ashift, out=permittivity_roi)
-
-        # then apply the absorbing boundaries to the permittivity
-        # the boundary is applied one element and one dimension at a time
-        margin = 1  # overlap of 1 pixel is needed for the boundary function to work correctly
-        relative_boundary_strength = self.boundary_strength / self.radius.item()
-        for idx, rs in np.ndenumerate(relative_boundary_strength):
-            p = self.permittivity[(slice(None),) * self.ndim + idx]  # select element
-            for fn, w, roi_slice in zip(self.boundary_function, self.boundary_widths, self.roi_slices):
-                if sum(w) > 0:
-                    left = p[: roi_slice.start + margin]
-                    right = p[roi_slice.stop - margin :]
-                    fn(left, right, margin=margin, relative_strength=rs, backend=self.backend)
-                p = p.roll_axis()
+        self.permittivity.scale(mscale, offset=ashift, out=self.permittivity)
 
         # add leading singleton dimension for broadcasting over vector components
         if for_vector_field:
@@ -382,6 +367,18 @@ class Medium:
     def apply(self, x: Array, /, *, out: Array):
         """Applies the operator B=1-V."""
         self.permittivity.multiply(x, out=out)
+
+    def _apply_absorbing_boundaries(self):
+        """Applies the absorbing boundaries to the permittivity array."""
+        margin = 1  # overlap of 1 pixel is needed for the boundary function to work correctly
+        for idx, bs in np.ndenumerate(self.boundary_strength):
+            p = self.permittivity[(slice(None),) * self.ndim + idx]  # select element
+            for fn, w, roi_slice in zip(self.boundary_function, self.boundary_widths, self.roi_slices):
+                if sum(w) > 0:
+                    left = p[: roi_slice.start + margin]
+                    right = p[roi_slice.stop - margin :]
+                    fn(left, right, margin=margin, boundary_strength=bs, backend=self.backend)
+                p = p.roll_axis()
 
 
 def _find_efficient_splitting_nd(

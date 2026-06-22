@@ -313,7 +313,9 @@ class Medium:
                 "Pixel size is recommended to be < wavelength/3 for better accuracy. Consider using a smaller pixel size for better results."
             )
 
-    def _scale(self, base_scale: complex, for_vector_field: bool = False) -> tuple[complex | Array, complex | Array]:
+    def _scale(
+        self, base_scale: complex, for_vector_field: bool = False
+    ) -> tuple[complex | NDArray[np.complex128], complex | NDArray[np.complex128]]:
         """Applies scaling, shift and absorbing boundaries to the stored permittivity.
 
         This function modifies the permittivity in-place to apply the shift and scale, and returns the scale and shift that were applied.
@@ -330,8 +332,8 @@ class Medium:
             for_vector_field: If True, adds a leading singleton dimension to the permittivity to allow broadcasting over vector components.
                 This is used for Maxwell's equations, where the permittivity is applied to a vector field.
         Returns:
-            scale: The scale that was applied to the permittivity. .
-            shift: The shift that was applied to the permittivity. Returns an array of shifts if the permittivity is a BlockArray, otherwise returns a single complex number.
+            scale: The scale that was applied to the permittivity for each domain and each element. This is an array of size self.n_domains + self.element_shape.
+            shift: The shift that was applied to the permittivity. This is an array of size self.n_domains + self.element_shape.
         """
         if self.blocked:
             raise ValueError("Scaling is not implemented for blocked media. First split the medium into blocks.")

@@ -1,16 +1,19 @@
 import numpy as np
+from numpy.typing import NDArray
 from typing import Callable, Optional, Sequence
 
-from .engine import CupyArray, NumpyArray, SparseArray, Array
-from .acousticdomain import Acoustic
-from .iteration import preconditioned_richardson
-from .utilities.callbacks import DisplayCallback
+from wavesim.engine import CupyArray, NumpyArray, SparseArray, Array, copy, Medium
+from wavesim.acousticdomain import Acoustic, compute_acoustic_potential
+from wavesim.engine.cupyarray import CupyBackend
+from wavesim.engine.numpyarray import NumpyBackend
+from wavesim.iteration import preconditioned_richardson
+from wavesim.utilities.callbacks import DisplayCallback
 
 
 def simulate_acoustic(
-    rho: np.ndarray | NumpyArray,
-    c: np.ndarray | NumpyArray,
-    a: np.ndarray | NumpyArray,
+    rho: NDArray[np.floating] | NumpyArray,
+    c: NDArray[np.floating] | NumpyArray,
+    a: NDArray[np.floating] | NumpyArray,
     sources: Sequence[tuple[np.ndarray, Sequence[int]]],
     frequency: float,
     pixel_size: float,
@@ -107,6 +110,7 @@ def simulate_acoustic(
     # ------------------------------------------------------------------
     # 1. Compute boundary widths in pixels (per-dimension, per-side)
     # ------------------------------------------------------------------
+    # todo: the convention is different from that in simulate!
     if boundary_width is None:
         c_max = float(np.max(c.gather() if hasattr(c, "gather") else c))
         lambda_max = c_max / frequency
@@ -115,105 +119,74 @@ def simulate_acoustic(
     else:
         bw = np.asarray(boundary_width).astype(int)
 
-    # ------------------------------------------------------------------
-    # 2. Pad rho, c, a (edge-replicate)
-    # ------------------------------------------------------------------
-    rho_padded = pad(factory(rho), bw, mode="edge", block_array=False)
-    c_padded = pad(factory(c), bw, mode="edge", block_array=False)
-    a_padded = pad(factory(a), bw, mode="edge", block_array=False)
+    # # ------------------------------------------------------------------
+    # # 2.5 Add a Physical Absorption Sponge Layer to the boundaries
+    # # ------------------------------------------------------------------
+    # if sponge:
+    #     a_cpu = a_padded.gather()  # Extract numpy array (Nx, Ny, Nz) for scalar field
+    #     for d in range(ndim):
+    #         left_w = int(bw[d, 0])
+    #         right_w = int(bw[d, 1])
+    #         if left_w == 0 and right_w == 0:
+    #             continue
 
-    # ------------------------------------------------------------------
-    # 2.5 Add a Physical Absorption Sponge Layer to the boundaries
-    # ------------------------------------------------------------------
-    if sponge:
-        a_cpu = a_padded.gather()  # Extract numpy array (Nx, Ny, Nz) for scalar field
-        for d in range(ndim):
-            left_w = int(bw[d, 0])
-            right_w = int(bw[d, 1])
-            if left_w == 0 and right_w == 0:
-                continue
+    #         spatial_size = a_cpu.shape[d]
+    #         full_filter = np.zeros(spatial_size, dtype=a_cpu.dtype)
 
-            spatial_size = a_cpu.shape[d]
-            full_filter = np.zeros(spatial_size, dtype=a_cpu.dtype)
+    #         if left_w > 0:
+    #             L_m = left_w * pixel_size
+    #             max_alpha = 50.0 / L_m if L_m > 0 else 0.0
+    #             x_l = np.linspace(1, 0, left_w)
+    #             full_filter[:left_w] = max_alpha * (x_l**3)
 
-            if left_w > 0:
-                L_m = left_w * pixel_size
-                max_alpha = 50.0 / L_m if L_m > 0 else 0.0
-                x_l = np.linspace(1, 0, left_w)
-                full_filter[:left_w] = max_alpha * (x_l**3)
+    #         if right_w > 0:
+    #             L_m = right_w * pixel_size
+    #             max_alpha = 50.0 / L_m if L_m > 0 else 0.0
+    #             x_r = np.linspace(0, 1, right_w)
+    #             full_filter[-right_w:] = max_alpha * (x_r**3)
 
-            if right_w > 0:
-                L_m = right_w * pixel_size
-                max_alpha = 50.0 / L_m if L_m > 0 else 0.0
-                x_r = np.linspace(0, 1, right_w)
-                full_filter[-right_w:] = max_alpha * (x_r**3)
+    #         shape = [1] * ndim
+    #         shape[d] = spatial_size
+    #         a_cpu += full_filter.reshape(shape)
+    #    copy(a_cpu, out=a_padded)
 
-            shape = [1] * ndim
-            shape[d] = spatial_size
-            a_cpu += full_filter.reshape(shape)
+    #     # ROI slices for later cropping
+    #     roi = tuple(slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None) for d in range(ndim))
+    # else:
+    #     roi = tuple(slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None) for d in range(ndim))
 
-        from wavesim.engine.array import copy
-
-        copy(a_cpu, out=a_padded)
-
-        # ROI slices for later cropping
-        roi = tuple(slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None) for d in range(ndim))
-    else:
-        roi = tuple(slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None) for d in range(ndim))
-
-    # ------------------------------------------------------------------
-    # 3. Create the Acoustic domain
-    # ------------------------------------------------------------------
-    domain = Acoustic(
-        rho=rho_padded,
-        c=c_padded,
-        a=a_padded,
-        frequency=frequency,
-        pixel_size=pixel_size,
+    backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
+    medium = Medium(
+        compute_acoustic_potential(c, rho, a, frequency),
+        boundary_widths=bw,
         periodic=periodic,
+        pixel_size=pixel_size,
+        backend=backend,
+    )
+    domain = Acoustic(
+        medium=medium,
+        frequency=frequency,
         staggered=staggered,
     )
 
-    # ------------------------------------------------------------------
-    # 4. Build the source SparseArray
-    # ------------------------------------------------------------------
-    top_left = [0] + [s.start for s in roi]  # component offset is 0
-    shape = (4, *rho_padded.shape)
-
-    c_dtype = np.complex64 if rho_padded.dtype == np.float32 else np.complex128
-    data = []
-
-    rho_cpu = np.asarray(rho)
-    c_cpu = np.asarray(c)
-
-    for s in sources:
-        src_val = np.asarray(s[0], dtype=c_dtype)
-        comp, x, y, z = s[1]
-
-        # Extract the local region of rho and c matching the source shape
-        slices = []
-        for i, pos in enumerate((x, y, z)):
-            if i < src_val.ndim:
-                dim = src_val.shape[i]
-                slices.append(slice(pos, pos + dim))
-            else:
-                slices.append(pos)
-        slices = tuple(slices)
-
-        rho_local = rho_cpu[slices]
-
-        if comp in (0, 1, 2):
-            # Velocity source: pre-scale to cancel domain.scale and apply Tl_v
-            # Tl_v / (-domain.scale) = 1 / (1j * Tr_p) = -1j / Tr_p
-            src_val = src_val * (-1j / domain.tr_p)
-        elif comp == 3:
-            # Pressure source: pre-scale to cancel domain.scale and apply Tl_p
-            # Tl_p / (-domain.scale) = 1 / (1j * Tr_v) = -1j / Tr_v
-            src_val = src_val * (-1j / domain.tr_v)
-
-        data.append(factory(src_val, dtype=c_dtype))
+    # Create a SparseArray for the sources
+    roi = (slice(None),) + medium.roi_slices
+    # component offset is 0. todo: this is inconsistent with rest, source is now in 0th component (=v_x) by default!
+    top_left = [0] + [s.start for s in roi]
+    shape = (4,) + medium.full_shape
+    data = [backend.allocate(s[0]) for s in sources]
     positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
     source = SparseArray(data, at=positions, shape=shape)
+
+    # todo: check scaling (should happen automattically!)
+    # if comp in (0, 1, 2):
+    #     # Velocity source: pre-scale to cancel domain.scale and apply Tl_v
+    #     # Tl_v / (-domain.scale) = 1 / (1j * Tr_p) = -1j / Tr_p
+    #     src_val = src_val * (-1j / domain.tr_p)
+    # elif comp == 3:
+    #     # Pressure source: pre-scale to cancel domain.scale and apply Tl_p
+    #     # Tl_p / (-domain.scale) = 1 / (1j * Tr_v) = -1j / Tr_v
+    #     src_val = src_val * (-1j / domain.tr_v)
 
     # ------------------------------------------------------------------
     # 6. Run the solver
@@ -244,8 +217,9 @@ def simulate_acoustic(
     #    requires un-scaling by the per-component Tr factors which differ
     #    by orders of magnitude for velocity vs pressure.
     # ------------------------------------------------------------------
-    u[0:3] *= domain.tr_v
-    u[3] *= domain.tr_p
+    # todo: should happen automatically
+    # u[0:3] *= domain.tr_v
+    # u[3] *= domain.tr_p
 
     # ------------------------------------------------------------------
     # 8. Crop boundaries and squeeze singleton dimensions

@@ -133,7 +133,7 @@ def all_close(
     ulp = np.maximum(_ulp(a), _ulp(b))
     tolerance = atol + rtol * ab_max + ulptol * ulp  # tolerance per element
     diff = np.abs(a - b)
-    if np.any(diff > tolerance):
+    if np.any(diff > tolerance) or np.isnan(diff).any():
         abs_err = diff.max().item()
         rel_err = (diff / ab_max).max()
         print(f"\nabsolute error {abs_err} = {abs_err / ulp} ulp\nrelative error {rel_err}")
@@ -189,6 +189,8 @@ def max_relative_error(e, e_true):
 
 def relative_error(e, e_true):
     """Relative error ``⟨|e-e_true|^2⟩ / ⟨|e_true|^2⟩``
+
+    todo: remove? this may return nan, and is instable if e_true = 0
 
     :param e: Computed field
     :param e_true: True field

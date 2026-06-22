@@ -267,8 +267,6 @@ def test_matmul(input):
     """Tests matrix multiplication of two arrays"""
     (x, ax), (_, az_template) = unpack(input)
     backend = input[0]
-    if isinstance(ax, BlockArray):
-        pytest.skip("matmul not implemented for BlockArray in the first input.")
     try:
         for d in range(3):
             o_shape = list(ax.shape)

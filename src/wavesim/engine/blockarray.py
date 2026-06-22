@@ -129,10 +129,9 @@ class BlockArray(Array):
             a_.divide(b_, out=out_)
 
     def matmul(self, matrix: Array, /, *, axis: int, out: Array):
-        if isinstance(matrix, BlockArray) or not matrix.is_full:  # todo: not tested
-            raise NotImplementedError("Matrix must be a full array")
-        for x_, out_ in blocked(self, out):
-            x_.matmul(matrix, axis=axis, out=out_)
+        raise NotImplementedError(
+            "Matrix multiplication is not implemented for BlockArray. Please convert to a full array first using gather() or copy()."
+        )
 
     def roll_axis(self, count: int = -1, ndim: int | None = None) -> Array:
         # transpose block structure

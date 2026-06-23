@@ -9,7 +9,6 @@ from wavesim.engine import (
     SparseArray,
     Array,
 )
-from wavesim.engine.numpyarray import NumpyArray
 from wavesim.engine import copy
 from wavesim.utilities import all_close
 from . import backends, random_vector

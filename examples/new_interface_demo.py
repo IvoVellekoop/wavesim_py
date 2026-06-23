@@ -27,7 +27,7 @@ slab_end = 60 * unit.um
 # set up permittivity map using a callback function that takes coordinates as input
 def construct_permittivity(coordinates, slices) -> np.ndarray:
     """Construct a permittivity map for the simulation."""
-    return np.where(np.logical_and(slab_start < coordinates[0], coordinates[0] < slab_end), 1.5**2, 1.0)
+    return np.where(np.logical_and(slab_start <= coordinates[0], coordinates[0] < slab_end), 1.5**2, 1.0)
 
 
 # create a backend (telling wavesim to use numpy with single precision floats for computations)

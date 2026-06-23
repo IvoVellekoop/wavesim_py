@@ -9,7 +9,7 @@ from wavesim.utilities.utilities import normalize
 
 def random_permittivity(shape: shape_like, pixel_size: float, seed=0) -> NDArray[np.complex64]:
     """Construct a random permittivity (n^2) between 1 and 2 with a small positive imaginary part
-    (between 0 and 0.03), and a refractive index of 1 in the first and last 5 pixels of the x axis"""
+    (between 0 and 0.03), and a refractive index of 1 in the first and last five pixels of the x axis"""
     # convert shape from micrometers to pixels
     shape = tuple((np.asarray(shape) / pixel_size).astype(int))
 
@@ -17,7 +17,7 @@ def random_permittivity(shape: shape_like, pixel_size: float, seed=0) -> NDArray
     np.random.seed(seed)  # Set the random seed for reproducibility
     n = 1.0 + np.random.rand(*shape) + 0.03j * np.random.rand(*shape)
     n = smooth_n(n.astype(np.complex64), shape)  # Low pass filter to remove sharp edges
-    n.real = normalize(n.real, a=1.0, b=2.0)  # Normalize to [1, 2]
+    n.real = normalize(n.real, a=1.0, b=np.sqrt(2.0))  # Normalize relative permittivity to [1, 2]
     n.imag = normalize(n.imag, a=0.0, b=0.03)  # Normalize to [0, 0.03]
     # make sure that the imaginary part of n² is positive
     mask = (n**2).imag < 0

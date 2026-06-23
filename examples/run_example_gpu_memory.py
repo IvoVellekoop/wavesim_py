@@ -10,7 +10,7 @@ import cupy as cp
 import numpy as np
 from time import time
 
-from wavesim import BlockArray, SparseArray, CupyBackend, Medium, Helmholtz, preconditioned_richardson
+from wavesim import SparseArray, CupyBackend, Medium, Helmholtz, preconditioned_richardson
 from wavesim.utilities.create_medium import random_permittivity
 from wavesim.utilities import plot_computed
 
@@ -23,8 +23,6 @@ pixel_size = wavelength / 4  # Pixel size in micrometer (μm)
 periodic = (False, False, False)
 boundary_width = 5  # Boundary width in micrometer (μm)
 boundary_width = int(boundary_width / pixel_size)  # Boundary width in pixels
-boundary_widths = np.full((3, 2), boundary_width, dtype=np.int32)
-boundary_widths[np.array(periodic)] = 0
 
 # Size of the simulation domain
 sim_size = 50 * np.array([1, 1, 1])  # Simulation size in micrometer (μm)
@@ -37,7 +35,7 @@ backend = CupyBackend()  # Use GPU acceleration
 permittivity = Medium(
     random_permittivity(sim_size, pixel_size),
     pixel_size=pixel_size,
-    boundary_widths=boundary_widths,
+    boundary_widths=boundary_width,
     boundary_strength=1.0,
     backend=backend,
     n_domains=None,  # number of domains in each direction
@@ -69,7 +67,6 @@ print(f"Released Memory           : {pool.free_bytes() / 1024**3:5.2f} GB")
 
 
 # Cleanup intermediate results
-del permittivity
 pool.free_all_blocks()
 final_memory = pool.total_bytes() / 1024**3
 final_free_memory = pool.free_bytes() / 1024**3
@@ -79,7 +76,6 @@ print(f"Final Free Memory         : {final_free_memory:5.2f} GB")
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")
 
-roi = (slice(boundary_widths[i][0], u.shape[i] - boundary_widths[i][1]) for i in range(3))
-u = u[*roi].squeeze()
+u = u[*permittivity.roi_slices].squeeze()
 
 plot_computed(u, pixel_size)

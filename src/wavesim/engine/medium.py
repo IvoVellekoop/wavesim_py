@@ -126,8 +126,8 @@ class Medium:
         self.type = {"scalar": "scalar", "diagonal": "diagonal"}[type.lower()]  # ensure type is valid
 
         # extend all inputs to the number of dimensions
-        periodic = periodic if periodic is not None else np.all(self.boundary_widths == 0, axis=-1)
         self.boundary_widths = expand_input(boundary_widths, (self.ndim, 2), dtype=int)
+        periodic = periodic if periodic is not None else np.all(self.boundary_widths == 0, axis=-1)
         self.periodic = expand_input(periodic, self.ndim, dtype=bool)
         self.boundary_widths[self.periodic,] = 0  # ensure periodic boundaries have zero width
         self.boundary_strength = expand_input(boundary_strength, self.element_shape, dtype=float)

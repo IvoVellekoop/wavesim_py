@@ -245,7 +245,7 @@ def test_scale(input):
 @pytest.mark.parametrize("input", vectors(0, with_sparse=True), ids=ids)
 def test_norm_squared(input):
     ((x, ax),) = unpack(input)
-    correct = np.linalg.vector_norm(x) ** 2
+    correct = np.linalg.vector_norm(x) ** 2  # note: don't use vector_norm in production code, it is slow!
     assert all_close(ax.norm_squared(), correct)
 
 

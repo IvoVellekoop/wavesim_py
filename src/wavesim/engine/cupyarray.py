@@ -136,6 +136,13 @@ class CupyArray(Array):
         retval = cp.vdot(self.d, _get_value(other, self.d.dtype))  # type: ignore
         return retval.real if self is other else retval  # remove small imaginary part if present
 
+    def norm_squared(self, /) -> float:
+        """Computes the squared L2 norm of the array."""
+        if self.is_complex:
+            return float(_cupy_norm_kernel_complex(self.d))
+        else:
+            return inner_product(self, self)  # type: ignore
+
     def divide(self, b: "CupyArray | scalar", /, *, out: "CupyArray"):
         for out_, a_, b_ in blocked(out.dtype, out, self, b):
             cp.divide(a_, b_, out=out_)
@@ -252,3 +259,47 @@ def blocked(
             yield tuple(_get_value(b, dtype) for b in blocks)  # type: ignore
     else:
         raise ValueError("Output array must be a CupyArray")
+
+
+_cupy_norm_kernel_complex = cp.ReductionKernel(
+    "T x",  # input params
+    "T z",  # output params
+    "x.real() * x.real() + x.imag() * x.imag()",  # map
+    "a + b",  # reduce
+    "z = a",  # post-reduction map
+    "0",  # identity value
+    "l2norm",  # kernel name
+)
+
+if __name__ == "__main__":
+    from cupyx.profiler import benchmark
+    from cupy.cuda import memory_hooks
+
+    c_ = cp.ones((3, 1000, 100, 100), dtype=np.complex64)
+    from timeit import timeit
+
+    _cupy_norm_kernel_complex(c_)
+    _cupy_norm_kernel_complex(c_[0])
+    cp.vdot(c_, c_)
+    cp.linalg.norm(c_.ravel())
+    c0 = c_[0]
+
+    print(benchmark(lambda: _cupy_norm_kernel_complex(c_), n_repeat=1000))
+    print(benchmark(lambda: _cupy_norm_kernel_complex(c_[0]), n_repeat=1000))
+    print(benchmark(lambda: _cupy_norm_kernel_complex(c0), n_repeat=1000))
+    print(benchmark(lambda: cp.vdot(c_, c_), n_repeat=1000))
+    print(benchmark(lambda: cp.linalg.norm(c_.ravel()), n_repeat=1000))
+
+    hook = memory_hooks.LineProfileHook()
+    with hook:
+        _cupy_norm_kernel_complex(c_)
+    print("cupy norm kernel complex")
+    hook.print_report()
+    with hook:
+        cp.vdot(c_, c_)
+    print("cupy vdot")
+    hook.print_report()
+    with hook:
+        cp.linalg.norm(c_.ravel())
+    print("cupy linalg norm")
+    hook.print_report()

@@ -17,6 +17,15 @@ data_file_path = script_dir.parent / "examples" / "wavesim_mat_to_py" / "matlab_
 reference_data = loadmat(str(data_file_path))
 
 
+def _gpu_available():
+    try:
+        import cupy as cp
+
+        return cp.cuda.is_available()
+    except Exception:
+        return False
+
+
 def test_maxwell_mie():
     """Test for Maxwell's equations for Mie scattering. Compare with reference solution (matlab repo result)."""
     wavelength = 1.0  # Wavelength in micrometer (μm)
@@ -87,6 +96,9 @@ def test_maxwell_2d(use_gpu):
     - For more accurate results, use ifft to get result for true Gaussian wave
     - Check if the matlab result is correct, is energy conserved?
     """
+    if use_gpu and not _gpu_available():
+        pytest.skip("GPU backend not available")
+
     # simulation parameters
     wavelength = 1.0  # Wavelength in micrometer (μm)
     pixel_size = wavelength / 8  # Pixel size in micrometer (μm)

@@ -59,10 +59,13 @@ def preconditioned_richardson(
     )
 
     # compute initial residual norm (with preconditioned source) for normalization
+    source_norm = source.norm_squared()  # |y|²
+    if np.isnan(source_norm) or np.isclose(source_norm, 0.0):
+        raise ValueError(f"Error, the norm of the source is {np.sqrt(source_norm)}.")
     preconditioner(domain, source, out=tmp)  # tmp = B(L+1)⁻¹y
     init_norm = tmp.norm_squared()  # |tmp|²
-    if np.isnan(0):
-        raise Exception("Internal error, the norm of the preconditioned source is NaN.")
+    if np.isnan(init_norm) or np.isclose(init_norm, 0.0):
+        raise Exception(f"Internal error, the norm^2 of the preconditioned source is {init_norm}.")
 
     # save list of residuals
     residuals = []

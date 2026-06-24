@@ -139,7 +139,7 @@ class CupyArray(Array):
     def norm_squared(self, /) -> float:
         """Computes the squared L2 norm of the array."""
         if self.is_complex:
-            return float(_cupy_norm_kernel_complex(self.d))
+            return float(_cupy_norm_kernel_complex(self.d).real)
         else:
             return inner_product(self, self)  # type: ignore
 

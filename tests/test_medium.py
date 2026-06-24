@@ -50,8 +50,8 @@ def test_padding():
 
     # check shift/scale
     p0 = (permittivity.real.min() + permittivity.real.max()) / 2
-    assert isinstance(shift, complex)
-    assert isinstance(scale, complex)
+    assert isinstance(shift.item(), complex)
+    assert isinstance(scale.item(), complex)
     assert all_close(m.permittivity.gather()[m.roi_slices], shift - scale * permittivity)
 
     # outside the roi, the scaled permittivity should taper off to 0 (almost 0?)

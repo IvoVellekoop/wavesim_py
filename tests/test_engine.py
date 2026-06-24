@@ -242,6 +242,13 @@ def test_scale(input):
     assert all_close(2.0 * x + 3.0, az)
 
 
+@pytest.mark.parametrize("input", vectors(0, with_sparse=True), ids=ids)
+def test_norm_squared(input):
+    ((x, ax),) = unpack(input)
+    correct = np.linalg.vector_norm(x) ** 2
+    assert all_close(ax.norm_squared(), correct)
+
+
 @pytest.mark.parametrize("input", vectors(0, shape=(2, 3, 4), with_sparse=True), ids=ids)
 def test_roll(input):
     """Tests rolling an array along one axis"""

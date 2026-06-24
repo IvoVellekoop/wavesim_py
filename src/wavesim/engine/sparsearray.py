@@ -129,9 +129,12 @@ class SparseArray(Array):
             at.append(sub_pos)
 
         shape = tuple(int(s_stop - s_start) for s_start, s_stop, s_is_slice in indices if s_is_slice)
-        if not shape:
+        if not shape:  # selected a single element, return a scalar
             value: scalar = data[0] if data else 0.0
             return value
+
+        if len(at) == 1 and (at[0] == 0).all() and data[0].shape == shape:
+            return data[0]  # the array is no longer sparse, return the single array directly
         return SparseArray(data, at=at, shape=shape, dtype=self.dtype)
 
     def roll_axis(self, count: int = -1, ndim: int | None = None) -> Array:

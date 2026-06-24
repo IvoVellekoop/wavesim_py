@@ -127,9 +127,9 @@ def _cupy_maxwell_kernel(x, k_x, k_y, k_z, shift, out_x, out_y, out_z):
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift  # i(kᵀk)+shift
     g = 1.0 / k2s  # vector wave equation Green's function g=[i(kᵀk)+shift]⁻¹
     divergence = ii_shift * (k_x * x[0] + k_y * x[1] + k_z * x[2])  # [1.0j/ shift]kᵀ·E
-    out_x = g * (x[0] + k_x * divergence)
-    out_y = g * (x[1] + k_y * divergence)
-    out_z = g * (x[2] + k_z * divergence)
+    out_x[:] = g * (x[0] + k_x * divergence)
+    out_y[:] = g * (x[1] + k_y * divergence)
+    out_z[:] = g * (x[2] + k_z * divergence)
 
 
 @numba.njit(cache=True, fastmath=True)
@@ -161,6 +161,6 @@ def _numba_inverse_maxwell_kernel(
 def _cupy_inverse_maxwell_kernel(x, k_x, k_y, k_z, shift, out_x, out_y, out_z):
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
     divergence = -1.0j * (k_x * x[0] + k_y * x[1] + k_z * x[2])  # -ikᵀ
-    out_x = k2s * x[0] + k_x * divergence
-    out_y = k2s * x[1] + k_y * divergence
-    out_z = k2s * x[2] + k_z * divergence
+    out_x[:] = k2s * x[0] + k_x * divergence
+    out_y[:] = k2s * x[1] + k_y * divergence
+    out_z[:] = k2s * x[2] + k_z * divergence

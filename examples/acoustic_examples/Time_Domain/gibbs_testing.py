@@ -2,19 +2,17 @@
 Gibbs Ringing Test for acoustic_1D_TD.py
 
 Visualises how the choice of f_grid_max and spectral windowing affect the
-reconstructed time-domain pulse **before running any expensive solver**.
+reconstructed time-domain pulse before running any expensive simulation.
 
 For each f_grid_max in a user-defined sweep:
   - Left panel : brick-wall (hard) cutoff  →  shows Gibbs ringing artefacts
   - Right panel: Tukey cosine-taper window  →  shows smooth pulse restoration
 
 This lets you pick the right f_grid_max and alpha_taper values to feed into
-acoustic_1D_TD.py without wasting compute.
-
-Outputs:
-    - gibbs_test.png   (saved in the same folder as this script)
+time-domain simulations without wasting compute.
 
 Parameters are matched to acoustic_1D_TD.py defaults (Hz / seconds).
+Change medium and parameters according to what you need to simulate.
 """
 
 import os
@@ -25,10 +23,10 @@ import matplotlib.pyplot as plt
 # 1. USER SETTINGS — adjust these to explore your parameter space
 # =====================================================================
 
-# --- Pulse (must match acoustic_1D_TD.py) ---
+# --- Pulse  ---
 source_type = "Gaussian-modulated"   # Options: 'Gaussian-modulated', 'N-shape'
-f0  = 1000.0      # Center frequency (Hz)   — same as acoustic_1D_TD.py
-bw  = 1.0         # Fractional bandwidth     — same as acoustic_1D_TD.py
+f0  = 1000.0      # Center frequency (Hz)   
+bw  = 1.0         # Fractional bandwidth
 
 # --- f_grid_max sweep ---
 f_max_start = 2000.0     # Starting f_grid_max (Hz)
@@ -36,8 +34,8 @@ f_max_end   = 4000.0     # Ending   f_grid_max (Hz)
 f_step      = 1000.0     # Step size (Hz)
 
 # --- Spectral filtering ---
-freq_threshold = 0.05    # Same as acoustic_1D_TD.py
-alpha_taper    = 0.4     # Cosine taper fraction for the Tukey window
+freq_threshold = 0.05    
+alpha_taper    = 0.4     
 
 # --- Time grid ---
 # T_total must be long enough that the pulse fits; dt is set by the
@@ -53,7 +51,7 @@ zoom_time = min(0.006, T_total)         # seconds — x-axis limit for zoomed vi
 t = np.arange(0, T_total + dt, dt)
 N_time = len(t)
 
-# Frequency axis (one-sided, same convention as acoustic_1D_TD.py)
+# Frequency axis 
 freqs = np.arange(N_time) * (1.0 / dt) / N_time
 
 if source_type == "Gaussian-modulated":

@@ -2,7 +2,7 @@
 1D Acoustic Time-Domain Simulation via Fourier Synthesis
 
 Reconstructs a broadband time-domain pressure field from repeated
-frequency-domain solves using the wavesim acoustic solver.
+frequency-domain solves.
 
 Approach:
     1. Define a time-domain source pulse (Gaussian-modulated or N-shape).
@@ -14,8 +14,6 @@ Approach:
     5. Enforce conjugate symmetry so the IFFT output is real-valued.
     6. Reconstruct the full space–time pressure field via IFFT.
 
-Outputs:
-    - Propagation animation  →  propagation.gif  (same folder as this script)
 """
 
 import os
@@ -74,15 +72,16 @@ rho = np.empty(grid_shape, dtype=np.float32)
 c   = np.empty(grid_shape, dtype=np.float32)
 a   = np.empty(grid_shape,  dtype=np.float32)  
 half = Nx // 2  
+
 # First half 
 rho[:half, :, :] = rho_water
 c[:half, :, :]   = c_water
-a[:half, :, :] = a_water
+a[:half, :, :] = 0
 
 # Second half 
-rho[half:, :, :] = rho_water
-c[half:, :, :]   = c_water
-a[half:, :, :] = a_water 
+rho[half:, :, :] = rho_glass
+c[half:, :, :]   = c_glass
+a[half:, :, :] = 0
 
 
 # =====================================================================
@@ -92,13 +91,13 @@ t_vec  = np.arange(0, T_total + dt, dt)
 N_time = len(t_vec)
 
 if source_type == "Gaussian-modulated":
-    # Gaussian-modulated sinusoidal burst (mimics a real transducer pulse)
+    # Gaussian-modulated sinusoidal burst 
     t_center = 2.0 / (f0 * bw)
     decay    = (t_vec - t_center) ** 2 / (2.0 * (0.3 / (f0 * bw)) ** 2)
     pulse_signal = -np.exp(-decay) * np.sin(2.0 * np.pi * f0 * t_vec)
 
 elif source_type == "N-shape":
-    # First derivative of a Gaussian — photoacoustic N-shaped pulse
+    # Photoacoustic N-shaped pulse
     sigma    = 1.0 / (2.0 * np.pi * f0)
     t_center = 5.0 * sigma
     pulse_signal = -(t_vec - t_center) * np.exp(
@@ -183,7 +182,7 @@ for k, idx in enumerate(active_indices):
         use_gpu=use_gpu,
         boundary_width=boundary_width,
         threshold=threshold,
-        display = True,
+        display = False,
     )
 
     # Extract 1D pressure field (component 3 after squeeze)

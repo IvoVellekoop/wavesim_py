@@ -34,5 +34,9 @@ from .utilities import (
     plot_fields,
     relative_error_check,
     analytical_solution,
-    get_staggered_coordinates
+    get_staggered_coordinates,
+    acoustic_1d_homogeneous_pressure_analytical,
+    acoustic_1d_homogeneous_velocity_analytical,
+    acoustic_1d_heterogeneous_pressure_analytical,
+    acoustic_3d_sphere_analytical,
 )

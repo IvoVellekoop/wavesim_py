@@ -213,19 +213,6 @@ class Acoustic(Domain):
             self.k_grad = tuple(k_grad)
             self.k_div = tuple(k_div)
 
-        # --- Memory test (To be removed)---
-        mem_p = self.B_p.d.nbytes
-        mem_v = sum(b.d.nbytes for b in self.B_v_imag)
-        if not staggered:
-            mem_v = self.B_v_imag[0].d.nbytes
-
-        current_mb = (mem_p + mem_v) / 1024**2
-        old_mb = (4 * self.B_p.d.size * 16) / 1024**2
-        
-        print(f"Old Scattering Memory: {old_mb:.2f} MB")
-        print(f"New Scattering Memory: {current_mb:.2f} MB")
-        print(f"Memory Saved: {old_mb - current_mb:.2f} MB")
-
     # =====================================================================
     #  PROPAGATOR / INVERSE PROPAGATOR
     # =====================================================================

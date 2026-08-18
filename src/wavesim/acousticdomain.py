@@ -152,8 +152,8 @@ class Acoustic(Domain):
             self._kernel = lambda x, out: _cupy_acoustic_kernel(x.d, kx, ky, kz, alpha, beta, out.d)
             self._inverse_kernel = lambda x, out: _cupy_inverse_acoustic_kernel(x.d, kx, ky, kz, alpha_rel, beta, out.d)
 
-        # if staggered:
-        #     raise NotImplementedError("Staggered grid is not yet implemented in this version of the code.")
+        if staggered:
+            raise NotImplementedError("Staggered grid is not yet implemented in this version of the code.")
         #     rho_stag = []
         #     for d in range(self.ndim):
         #         # Our FFT convention evaluates at +1/2 pixel, so we average with the NEXT neighbor

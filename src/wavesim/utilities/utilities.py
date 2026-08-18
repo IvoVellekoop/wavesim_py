@@ -340,3 +340,270 @@ def get_staggered_coordinates(
     if len(shape) <= 3 and dim < 3:
         return x.reshape(_shapes[dim])
     return x
+
+
+def acoustic_1d_homogeneous_pressure_analytical(x, frequency, c, rho, pixel_size):
+    """Analytical 1D acoustic pressure for a unit point source in a homogeneous medium.
+
+    Leading-order continuous Green's function, adjusted for a discrete (pixel)
+    source of amplitude 1. 
+
+    Args:
+        x:          1D array of positions centred at the source (metres).
+                    x = 0 is the source location.
+        frequency:  temporal frequency (Hz)
+        c:          speed of sound (m/s)
+        rho:        mass density (kg/m³)
+        pixel_size: grid spacing h (metres)
+
+    Returns:
+        p_ref: complex ndarray, shape matching x
+    """
+    k = 2.0 * np.pi * frequency / c
+    # In Wavesim, the acoustic equations use the e^{+iωt} time convention
+    # (since ∂t -> +iω in V_kappa = iωκ). The outgoing Green's function is e^{-ik|x|}.
+    return (rho * c * pixel_size / 2.0) * np.exp(-1j * k * np.abs(x))
+
+
+def acoustic_1d_homogeneous_velocity_analytical(x, frequency, c, rho, pixel_size):
+    """Analytical 1D acoustic x-velocity for a unit point source in a homogeneous medium.
+
+    Derived from acoustic_1d_homogeneous_pressure_analytical via vx = -1/(iωρ) dp/dx.
+
+    Note: on a staggered grid, vx lives at positions x + pixel_size/2, not x.
+
+    Args:
+        x:          1D array of positions (metres), centred at source.
+        frequency:  temporal frequency (Hz)
+        c:          speed of sound (m/s)
+        rho:        mass density (kg/m³)
+        pixel_size: grid spacing h (metres)
+
+    Returns:
+        vx_ref: complex ndarray, shape matching x
+    """
+    k = 2.0 * np.pi * frequency / c
+    return (pixel_size / 2.0) * np.sign(x) * np.exp(-1j * k * np.abs(x))
+
+
+def acoustic_1d_heterogeneous_pressure_analytical(
+    x, frequency, c1, rho1, c2, rho2, x_interface, pixel_size
+):
+    """Analytical 1D acoustic pressure for a point source in a two-layer medium.
+
+    Source is at x=0 (beginning of region 1). The interface between the two
+    media is at x = x_interface.
+
+    Region 1 (0 <= x <= x_interface): density rho1, sound speed c1.
+    Region 2 (x > x_interface):       density rho2, sound speed c2.
+
+    Uses the e^{+iωt} time convention (outgoing waves as e^{-ikx}).
+
+    The pressure reflection and transmission coefficients are derived from
+    impedance mismatch at the interface:
+        r = (Z2 - Z1) / (Z2 + Z1)
+        t = 2*Z2 / (Z2 + Z1)
+
+    Args:
+        x:            1D array of positions (metres), starting from source at x=0.
+        frequency:    temporal frequency (Hz)
+        c1:           speed of sound in region 1 (m/s)
+        rho1:         mass density in region 1 (kg/m³)
+        c2:           speed of sound in region 2 (m/s)
+        rho2:         mass density in region 2 (kg/m³)
+        x_interface:  position of the interface (metres)
+        pixel_size:   grid spacing h (metres)
+
+    Returns:
+        p_ref:   complex ndarray, piecewise analytical pressure field
+        r_coeff: pressure reflection coefficient
+        t_coeff: pressure transmission coefficient
+    """
+    k1 = 2.0 * np.pi * frequency / c1
+    k2 = 2.0 * np.pi * frequency / c2
+    Z1 = rho1 * c1
+    Z2 = rho2 * c2
+
+    r_coeff = (Z2 - Z1) / (Z2 + Z1)
+    t_coeff = 2.0 * Z2 / (Z2 + Z1)
+
+    p0 = rho1 * c1 * pixel_size / 2.0  # Green's function amplitude
+
+    p_ref = np.zeros_like(x, dtype=np.complex128)
+
+    mask1 = x <= x_interface
+    mask2 = x > x_interface
+
+    # Region 1: incident + reflected wave
+    p_ref[mask1] = p0 * (
+        np.exp(-1j * k1 * x[mask1])
+        + r_coeff * np.exp(-1j * k1 * (2.0 * x_interface - x[mask1]))
+    )
+
+    # Region 2: transmitted wave only
+    p_ref[mask2] = (
+        t_coeff * p0
+        * np.exp(-1j * k1 * x_interface)
+        * np.exp(-1j * k2 * (x[mask2] - x_interface))
+    )
+
+    return p_ref, r_coeff, t_coeff
+
+
+def acoustic_3d_sphere_analytical(
+    X_grid,
+    Y_grid,
+    frequency,
+    c_background,
+    rho_background,
+    c_sphere,
+    rho_sphere,
+    R_sphere,
+    source_y,
+    n_terms=150,
+):
+    """Analytical Mie-series solution for acoustic scattering from a fluid sphere.
+
+    Computes the total pressure field (incident + scattered outside; refracted
+    inside) due to a point source, based on the Anderson (1950) series expansion.
+
+    The coordinate system is centred on the sphere. The point source is located
+    at (x=0, y=source_y, z=0) and emits a spherical wave at angular frequency
+    omega = 2*pi*frequency.
+
+    Uses the e^{-iωt} time convention (outgoing waves as e^{+ikr}).
+
+    Args:
+        X_grid:         2D array of x-coordinates, centred on sphere (metres).
+        Y_grid:         2D array of y-coordinates, centred on sphere (metres).
+        frequency:      temporal frequency (Hz).
+        c_background:   speed of sound outside the sphere (m/s).
+        rho_background: mass density outside the sphere (kg/m³).
+        c_sphere:       speed of sound inside the sphere (m/s).
+        rho_sphere:     mass density inside the sphere (kg/m³).
+        R_sphere:       radius of the sphere (metres).
+        source_y:       y-coordinate of the point source (metres).  Must be
+                        outside the sphere, i.e. |source_y| > R_sphere.
+        n_terms:        number of terms in the Mie series (default 150).
+                        Increase for higher ka (larger sphere or frequency).
+
+    Returns:
+        p_total:  complex 2D array, same shape as X_grid, with the total
+                  pressure field.  Inside the sphere: refracted wave only.
+                  Outside: incident + scattered wave.
+        p_inc:    complex 2D array, incident field from the point source alone
+                  (valid everywhere outside the sphere).
+        p_scat:   complex 2D array, scattered field (non-zero only outside sphere).
+        p_int:    complex 2D array, interior field (non-zero only inside sphere).
+    """
+    from scipy.special import spherical_jn, spherical_yn, lpmv
+
+    # ------------------------------------------------------------------ #
+    #  Spherical Bessel / Hankel helpers (local to this function)         #
+    # ------------------------------------------------------------------ #
+    def _jn(n, x):
+        x = np.asarray(x, dtype=np.float64)
+        out = np.zeros_like(x, dtype=np.complex128)
+        mask = x != 0
+        out[mask] = spherical_jn(n, x[mask]).astype(np.complex128)
+        if n == 0:
+            out[~mask] = 1.0
+        return out
+
+    def _yn(n, x):
+        x = np.asarray(x, dtype=np.float64)
+        out = np.full_like(x, np.nan, dtype=np.complex128)
+        mask = x != 0
+        out[mask] = spherical_yn(n, x[mask]).astype(np.complex128)
+        return out
+
+    def _hn(n, x):
+        return _jn(n, x) + 1j * _yn(n, x)
+
+    def _djn(n, x):
+        if n == 0:
+            return -_jn(1, x)
+        return _jn(n - 1, x) - (n + 1) / np.where(x == 0, 1, x) * _jn(n, x)
+
+    def _dhn(n, x):
+        if n == 0:
+            return -_hn(1, x)
+        return _hn(n - 1, x) - (n + 1) / np.where(x == 0, 1, x) * _hn(n, x)
+
+    # ------------------------------------------------------------------ #
+    #  Wave numbers and geometry                                           #
+    # ------------------------------------------------------------------ #
+    omega  = 2.0 * np.pi * frequency
+    k_out  = omega / c_background
+    k_in   = omega / c_sphere
+
+    # Impedance contrast factor that appears in the boundary conditions
+    alpha  = (k_in * rho_background) / (k_out * rho_sphere)
+
+    # Dimensionless size parameters evaluated at the sphere surface
+    ka  = k_out * R_sphere
+    kpa = k_in  * R_sphere
+    krs = k_out * np.abs(source_y)   # source distance from sphere centre
+
+    # Radial distance and polar angle cos(θ) from sphere centre
+    r_grid    = np.sqrt(X_grid**2 + Y_grid**2)
+    cos_theta = np.where(r_grid == 0, 0.0, Y_grid / r_grid)
+
+    mask_in  = r_grid <= R_sphere
+    mask_out = ~mask_in
+
+    # ------------------------------------------------------------------ #
+    #  Mie series summation                                               #
+    # ------------------------------------------------------------------ #
+    p_scat = np.zeros_like(X_grid, dtype=np.complex128)
+    p_int  = np.zeros_like(X_grid, dtype=np.complex128)
+
+    P0 = 1.0   # normalised source amplitude
+
+    for n in range(n_terms + 1):
+        # Bessel / Hankel values at the sphere surface
+        jn_ka   = _jn(n,  np.array([ka]))[0]
+        djn_ka  = _djn(n, np.array([ka]))[0]
+        jn_kpa  = _jn(n,  np.array([kpa]))[0]
+        djn_kpa = _djn(n, np.array([kpa]))[0]
+        hn_ka   = _hn(n,  np.array([ka]))[0]
+        dhn_ka  = _dhn(n, np.array([ka]))[0]
+        hn_krs  = _hn(n,  np.array([krs]))[0]
+
+        # Common denominator for An and Cn
+        den = dhn_ka * jn_kpa - alpha * djn_kpa * hn_ka
+
+        # Incident-wave coupling coefficient for this mode
+        inc_coeff = P0 * (1j * k_out / (4.0 * np.pi)) * (2 * n + 1) * hn_krs
+
+        # Anderson scattering coefficient A_n
+        num_A = alpha * djn_kpa * jn_ka - djn_ka * jn_kpa
+        An    = inc_coeff * (num_A / den)
+
+        # Anderson interior coefficient C_n
+        num_C = inc_coeff * (jn_ka * dhn_ka - djn_ka * hn_ka)
+        Cn    = num_C / den
+
+        # Legendre polynomial P_n(cos θ)
+        Pn = lpmv(0, n, cos_theta)
+
+        # Accumulate contributions on the two regions
+        p_scat[mask_out] += An * _hn(n, k_out * r_grid[mask_out]) * Pn[mask_out]
+        p_int[mask_in]   += Cn * _jn(n, k_in  * r_grid[mask_in])  * Pn[mask_in]
+
+    # ------------------------------------------------------------------ #
+    #  Incident field (3D point-source Green's function)                  #
+    # ------------------------------------------------------------------ #
+    dist_src = np.sqrt(X_grid**2 + (Y_grid - source_y)**2)
+    # Avoid division by zero exactly at the source
+    dist_src = np.where(dist_src == 0, np.finfo(float).tiny, dist_src)
+    p_inc = P0 * np.exp(1j * k_out * dist_src) / (4.0 * np.pi * dist_src)
+
+    # ------------------------------------------------------------------ #
+    #  Assemble total field                                               #
+    # ------------------------------------------------------------------ #
+    p_total = np.zeros_like(X_grid, dtype=np.complex128)
+    p_total[mask_out] = p_inc[mask_out] + p_scat[mask_out]
+    p_total[mask_in]  = p_int[mask_in]
+
+    return p_total, p_inc, p_scat, p_int

@@ -62,7 +62,7 @@ def test_no_propagation(backend):
     y = domain_operator(domain, "forward")(x)
     assert all_close(y, k2 * xg)
     M = domain_operator(domain, "richardson", alpha=alpha, source=y)
-    assert all_close(M(0), (-domain.post_scale * alpha / L1) * B * y.gather())
+    assert all_close(M(0), (-domain.pre_scale * alpha / L1) * B * y.gather())
 
     x.scale(-1.0, out=x)  # x = -x to compensate for negative source in the richardson iteration
 
@@ -70,6 +70,7 @@ def test_no_propagation(backend):
     x_wavesim = 0
     for _ in range(500):
         x_wavesim = M(x_wavesim)
+    x_wavesim = x_wavesim.gather() * domain.post_scale
     assert all_close(x_wavesim, x, rtol=1e-7)  # accuracy limited by iteration count
 
     # now use the run_algorithm function to do the same
@@ -137,14 +138,16 @@ def test_residual(backend, shape: tuple[int, ...], boundary_width: int):
     out = domain.allocate(None)
 
     # compute initial residual
-    source.add(x, out=x)
-    preconditioner(domain, x, out=x)  # [x] = B(L+1)⁻¹y
-    init_norm = x.norm_squared()  # inverse of initial norm, 1 / norm([x])
+    preconditioner(domain, source, out=x)  # [x] = B(L+1)⁻¹y
+    init_norm = x.norm_squared()
     copy(x, 0.0)  # Clear [x]
 
-    residual_norm = preconditioned_iteration(domain, x, out=out, tmp=out, alpha=0.75, compute_norm2=True, source=source)
+    # now do the same running one preconditioned iteration. The resulting residual should match
+    residual_norm2 = preconditioned_iteration(
+        domain, x, out=out, tmp=out, alpha=0.75, compute_norm2=True, source=source
+    )
 
-    assert np.allclose(residual_norm, init_norm)
+    assert np.allclose(residual_norm2, init_norm)
 
 
 @pytest.mark.parametrize(

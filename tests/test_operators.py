@@ -77,9 +77,12 @@ def test_operators(backend, params):
     assert all_close(x, x_orig)
     assert all_close(domain.post_scale * Ax.gather(), L1x.gather() - Bx.gather())
 
+    # 'preconditioned_operator' expects scaled units.
+    x_scaled = backend.allocate(None, shape=x.shape, is_complex=True)
+    x.divide(domain.post_scale, out=x_scaled)
     Γ = domain_operator(domain, "preconditioner")
     ΓA = domain_operator(domain, "preconditioned_operator")
-    ΓAx = ΓA(x)
+    ΓAx = ΓA(x_scaled)
     assert all_close(ΓAx, Γ(Ax))
 
     α = 0.1
@@ -90,11 +93,11 @@ def test_operators(backend, params):
 
     # compute Richardson iteration x + α(Γb - ΓAx)
     residual = domain.allocate(None)
-    Γb.scale(-1.0, out=residual)  # negative source term in the Helmholtz equation
+    Γb.scale(-1, out=residual)  # negative source term in the Helmholtz equation
     residual.subtract(ΓAx, out=residual)
     residual.scale(α, out=residual)
-    residual.add(x, out=residual)
-    assert all_close(M(x), residual)  # x.to(residual.device) + α * residual)
+    residual.add(x_scaled, out=residual)
+    assert all_close(M(x_scaled), residual)  # x.to(residual.device) + α * residual)
 
 
 @pytest.mark.parametrize("backend", backends)

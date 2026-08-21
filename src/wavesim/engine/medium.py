@@ -191,7 +191,7 @@ class Medium:
 
         # Compute center and radius of the intensity distribution. Also compute abs(permittivity).max() for checking pixel size.
         # and permittivity.imag.min() for checking accretivity.
-        center, radius, self._max_abs_permittivity, i_min = enclosing_circle(self.permittivity, self.element_shape)  # type: ignore # permittivity[] is an array
+        center, radius, self.max_abs_permittivity, i_min = enclosing_circle(self.permittivity, self.element_shape)  # type: ignore # permittivity[] is an array
         if center_radius_override is not None:
             center, radius = center_radius_override
 
@@ -203,6 +203,7 @@ class Medium:
 
     def _validate_data(self, i_min):
         """Validates the permittivity data for potential issues that may affect the simulation."""
+        # todo: find relative thresholds, not just 1e-8
         if any(w[0] == 0 or w[1] == 0 for w, p in zip(self.boundary_widths, self.periodic) if not p):
             raise ValueError("Non-periodic boundaries must have a non-zero boundary width.")
 
@@ -216,7 +217,7 @@ class Medium:
             raise ValueError(
                 f"Permittivity cannot contain gain (i.e. negative imaginary part), but the minimum value is {i_min}"
             )
-        if i_min < 1e-8 and self.boundary_strength < 1e-8:
+        if i_min < 1e-8 and np.all(self.boundary_strength < 1e-8):
             raise ValueError(
                 f"The simulation has (almost) no absorption and the boundaries are periodic. A solution may not exist."
             )
@@ -296,16 +297,18 @@ class Medium:
             )
         return media
 
-    def check_pixel_size(self, wavelength: float):
+    def check_pixel_size(self, shortest_wavelength: float):
         """Checks that the pixel size is sufficiently small for the given wavelength.
 
         Raises a value error if the pixel size is >= wavelength/2, and logs a warning if the pixel size is >= wavelength/3.
+
+        Args:
+            shortest_wavelength: shortest wavelength in the simulation (i.e. the wavelength in the material with the lowest wave velocity)
         """
-        shortest_wavelength = wavelength / np.sqrt(self._max_abs_permittivity)
         max_pixel_size = max(self.pixel_size)
         if max_pixel_size >= shortest_wavelength / 2:
             raise ValueError(
-                f"Pixel size must be smaller than half of the wavelength in the medium with the highest permittivity."
+                f"Nyquist criterion violated: the pixel size must be smaller than half of the wavelength in the medium with the highest permittivity."
                 f"The current pixel size is {max_pixel_size} and the smallest posisble pixel size is  {shortest_wavelength/2}."
             )
         if max_pixel_size >= shortest_wavelength / 3:
@@ -315,11 +318,17 @@ class Medium:
 
     def _scale(
         self, base_scale: complex, for_vector_field: bool = False
-    ) -> tuple[NDArray[np.complex128], NDArray[np.complex128]]:
+    ) -> tuple[Array | float, Array | complex, Array | complex]:
         """Applies scaling, shift and absorbing boundaries to the stored permittivity.
 
         This function modifies the permittivity in-place to apply the shift and scale, and returns the scale and shift that were applied.
         It should be called exactly once during the initialization of the domain, after the absorbing boundaries have been applied.
+        After scaling, the permittivity array holds the value 1-base_scale*(V-center)/radius.
+        The values of pre_scale=1, post_scale=base_scale/radius, and shift=1-post_scale * center * pre_scale are returned.
+
+        For matrix permittivities, center and radius are vectors with different values for each row/column of the permittivity matrix.
+        In this case, the permittivity is computed as 1-diag(post_scale) @ (V-diag(center)) @ diag(pre_scale) with
+        pre_scale=1/sqrt(radius), post_scale=base_scale/sqrt(radius), and shift=1-post_scale * center * pre_scale are returned.
 
         Args:
             base_scale: The desired bound for the norm of V after scaling.
@@ -332,8 +341,9 @@ class Medium:
             for_vector_field: If True, adds a leading singleton dimension to the permittivity to allow broadcasting over vector components.
                 This is used for Maxwell's equations, where the permittivity is applied to a vector field.
         Returns:
-            scale: The scale that was applied to the permittivity for each domain and each element. This is an array of size `self.element_shape`.
-            shift: The shift that was applied to the permittivity. This is an array of size `self.element_shape`.
+            pre_scale: Scale factor/diagonal matrix to apply to the source when adding (set to 1 for scalar permittivities to avoid needless multiplications).
+            post_scale: Scale factor/diagonal matrix to apply to the final result. Includes the base_scale factor.
+            shift: The shift that was applied to the permittivity after scaling (1+post_scale @ V0 @ pre_scale). This is an array of size `self.element_shape`.
         """
         if self.blocked:
             raise ValueError("Scaling is not implemented for blocked media. First split the medium into blocks.")
@@ -344,20 +354,26 @@ class Medium:
         self._scaling_applied = True
 
         # Apply shift and scale.  (1-V_scat)
-        # Also considers the situation where each element type of the permittivity is scaled differently,
-        # which is the case for diagonal permittivity tensors.
-        scale = np.asarray(base_scale / self.radius, dtype=np.complex128)
-        shift = np.asarray(scale * self.center + 1.0, dtype=np.complex128)
-
-        mscale = self.backend.allocate(-scale) if scale.size > 1 else -scale.item()
-        ashift = self.backend.allocate(shift) if shift.size > 1 else shift.item()
-        self.permittivity.scale(mscale, offset=ashift, out=self.permittivity)
+        # scalar case
+        if self.type == "scalar":
+            pre_scale = 1.0
+            post_scale = complex(base_scale / self.radius.item())
+            shift = complex(post_scale * self.center.item() + 1.0)
+            self.permittivity.scale(-post_scale, offset=shift, out=self.permittivity)
+        elif self.type == "diagonal":
+            scale = complex(base_scale / self.radius)
+            shift = complex(scale * self.center + 1.0)
+            sr = np.sqrt(1 / self.radius)
+            post_scale = self.backend.allocate(base_scale * sr)
+            pre_scale = self.backend.allocate(sr)
+        else:
+            raise RuntimeError(f"Unknown medium type {self.type}")
 
         # add leading singleton dimension for broadcasting over vector components
         if for_vector_field:
             self.permittivity = self.permittivity.roll_axis(0, ndim=self.permittivity.ndim + 1)
 
-        return scale, shift
+        return pre_scale, post_scale, shift
 
     def apply(self, x: Array, /, *, out: Array):
         """Applies the operator B=1-V."""
@@ -520,7 +536,7 @@ def expand_input(value, shape: int, *, dtype=None) -> tuple: ...
 
 
 def expand_input(value, shape: tuple[int, ...] | int, *, dtype=None) -> np.ndarray | tuple:
-    """Expands the input value to the given shape and dtype, using broadcasting rules.
+    """Helper function to expand an input argument to the given shape and dtype, using broadcasting rules.
 
     scalar input: all values the same
     1D input: distribute over first dimension, broadcast over second dimension
@@ -529,7 +545,7 @@ def expand_input(value, shape: tuple[int, ...] | int, *, dtype=None) -> np.ndarr
 
     Args:
         value: The input value to expand. Can be a scalar, 1D array, or 2D array.
-        shape: The desired shape of the output array. Can be a tuple of integers or a single integer.
+        shape: The desired shape of the output array. Can be a single integer or a tuple of 1 or two integers.
         dtype: The desired data type of the output array. If None, the data type of the input value is used.
 
     Returns:
@@ -538,22 +554,21 @@ def expand_input(value, shape: tuple[int, ...] | int, *, dtype=None) -> np.ndarr
     """
     value = np.asarray(value, dtype=dtype)
     if value.ndim == 0:
+        # the input is a scalar, just expand to the desired size
         retval = np.full(shape, value, dtype=dtype)
-    elif value.ndim == 1:
-        retval = np.empty(shape, dtype=dtype)
-        if isinstance(shape, tuple) and len(shape) == 2:
-            retval[:, :] = value[:, np.newaxis]
-        else:
-            retval[:] = value
-    elif value.ndim == 2:
-        if value.shape != shape:
-            raise ValueError(f"Input shape {value.shape} does not match the required shape {shape}")
-        return value
+    elif value.ndim == 1 and isinstance(shape, tuple) and len(shape) == 2:
+        # the input is an 1-d array, but we need 2d. Automatically add a _trailing_ dimension
+        retval = np.broadcast_to(value[:, np.newaxis], shape)
     else:
-        raise NotImplementedError(f"expand_input does not support input with ndim={value.ndim}")
+        if value.shape != shape and value.shape != (shape,):
+            raise ValueError(f"Input shape {value.shape} does not match the required shape {shape}")
+        retval = value
+
     if isinstance(shape, int):
+        # convert to tuple if needed
+        # also convert from numpy type to python type for better readability
         if dtype in (int, float, complex, bool):
-            return tuple(dtype(r) for r in retval)  # convert from numpy type to python type for better readability
+            return tuple(dtype(r) for r in retval)
         else:
             return tuple(retval)
     else:

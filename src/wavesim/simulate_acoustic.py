@@ -158,6 +158,7 @@ def simulate_acoustic(
     backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
     medium = Medium(
         compute_acoustic_potential(c, rho, a, frequency),
+        type="diagonal",
         boundary_widths=bw,
         periodic=periodic,
         pixel_size=pixel_size,

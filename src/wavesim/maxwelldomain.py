@@ -20,7 +20,8 @@ class Maxwell(Domain):
 
     _kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
     _inverse_kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
-    scale: complex
+    pre_scale: float
+    post_scale: complex
     shift: complex
 
     def __init__(
@@ -30,16 +31,20 @@ class Maxwell(Domain):
         wavelength: float,
     ):
         super().__init__(medium=permittivity, vector_shape=(3, *permittivity.full_shape))
-        self._medium.check_pixel_size(wavelength)
+        self._medium.check_pixel_size(wavelength / np.sqrt(permittivity.max_abs_permittivity))
 
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
-        scale, shift = self._medium._scale(base_scale=-0.95j, for_vector_field=True)  # type: ignore _scale is guarenteed to return scalars here
-        self.scale = scale.item() / self.k02  # (not included in the medium scaling, so we need to divide by it here)
-        self.shift = shift.item()
+        pre_scale, post_scale, shift = self._medium._scale(base_scale=-0.95j, for_vector_field=True)  # type: ignore _scale is guarenteed to return scalars here
+
+        # self.k02 is (not included in the medium scaling, so we need to divide by it here)
+        assert pre_scale == 1.0
+        self.pre_scale = 1.0
+        self.post_scale = complex(post_scale) / self.k02  # type: ignore _scale is guarenteed to return scalars here
+        self.shift: complex = complex(shift)  # type: ignore _scale is guarenteed to return scalars here
 
         # Construct the propagator kernels, which are just the scaled k-space coordinates
-        k_scale = np.sqrt((1.0j * self.scale).real)
+        k_scale = np.sqrt((1.0j * self.post_scale).real)
         self.kernels = tuple(self.backend.allocate(k_scale * self.coordinates_f(d)) for d in range(self.ndim))
 
         # select the proper kernels for this backend

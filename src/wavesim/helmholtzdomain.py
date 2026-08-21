@@ -28,8 +28,9 @@ class Helmholtz(Domain):
 
     _kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
     _inverse_kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
-    scale: complex | Array
-    shift: complex | Array
+    pre_scale: float
+    post_scale: complex
+    shift: complex
 
     def __init__(
         self,
@@ -41,17 +42,20 @@ class Helmholtz(Domain):
             raise ValueError("Blocked media are not supported. Please use HelmholtzSplit instead.")
 
         super().__init__(medium=permittivity, vector_shape=permittivity.full_shape)
-        self._medium.check_pixel_size(wavelength)
+        self._medium.check_pixel_size(wavelength / np.sqrt(permittivity.max_abs_permittivity))
 
         self.wavelength = wavelength
         self.k02 = (2.0 * np.pi / self.wavelength) ** 2
-        scale, shift = self._medium._scale(base_scale=-0.95j)  # type: ignore _scale is guarenteed to return scalars here
-        self.scale = scale.item() / self.k02  # (not included in the medium scaling, so we need to divide by it here)
-        self.shift = shift.item()
+        pre_scale, post_scale, shift = self._medium._scale(base_scale=-0.95j)
+        assert pre_scale == 1.0
+
+        # self.k02 is (not included in the medium scaling, so we need to divide by it here)
+        self.pre_scale = 1.0
+        self.post_scale = complex(post_scale) / self.k02  # type: ignore _scale is guarenteed to return scalars here
+        self.shift: complex = complex(shift)  # type: ignore _scale is guarenteed to return scalars here
 
         # Construct the propagator kernels, which are just the scaled k-space coordinates
-        # todo: cleaner to compute _laplace kernel using the coordinates_f?
-        k_scale = -(1.0j * self.scale).real
+        k_scale = -(1.0j * self.post_scale).real
         self.kernels = tuple(
             self.backend.allocate(
                 k_scale * _laplace_kernel(self.full_shape[d], self.periodic[d], self.pixel_size[d])

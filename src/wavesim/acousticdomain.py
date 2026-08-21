@@ -18,7 +18,6 @@ from wavesim.engine import (
 from wavesim.domain import Domain
 
 
-@numba.njit(fastmath=True, cache=True)
 def compute_acoustic_potential(
     c: NDArray[np.floating] | NumpyArray,
     rho: NDArray[np.floating] | NumpyArray,
@@ -36,7 +35,7 @@ def compute_acoustic_potential(
         frequency: Frequency (Hz).
 
     Returns:
-        numpy array with shape c.shape x 2, containing the complex speed of sound squared (including absorption) and rho
+        numpy array with shape [...c.shape, 2], containing columns [1/κ, ρ] with κ the Young's modulus and ρ the density
     """
     result = np.empty(c.shape + (2,), dtype=(np.complex128 if c.dtype == np.float64 else np.complex64))
     omega = 2.0 * np.pi * frequency
@@ -48,10 +47,12 @@ def compute_acoustic_potential(
 
 @numba.njit(fastmath=True, cache=True)
 def _compute_acoustic_potential(c, rho, a, omega, out):
-    delta = 2.0 / omega * a * c
+    # convert the sound speed squared to a complex number to incorporate absorption
+    delta = 2.0 * a * c / omega
     c2_complex = c**2 / (1.0 - 1j * delta)
-    kappa = 1.0 / (rho * c2_complex)
-    out[..., 0] = kappa
+    # use κ=ρc², this incorporates the absorption as imaginary component of κ
+    kappa = rho * c2_complex
+    out[..., 0] = 1.0 / kappa
     out[..., 1] = rho
     return out
 
@@ -91,6 +92,9 @@ class Acoustic(Domain):
 
     _kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
     _inverse_kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
+    pre_scale: Array
+    post_scale: Array
+    shift: Array
 
     def __init__(
         self,
@@ -106,51 +110,53 @@ class Acoustic(Domain):
         if medium.blocked:
             raise ValueError("Blocked media are not supported.")
 
+        # estimate wavelength. Use c²=κ/ρ
+        # todo: currently computes center wavelength
+        # we could also do a worst-case estimate sqrt((center[0] - radius[0])/(center[1]+radius[1]))
         super().__init__(medium=medium, vector_shape=(4, *medium.full_shape))
-        c_min = np.min(medium.center - medium.radius)
-        # self._medium.check_pixel_size(c_min wavelength)
-        if medium.pixel_size >= c_min / (2.0 * frequency):
-            raise ValueError(
-                f"Nyquist criterion violated: Pixel size ({medium.pixel_size}) must be < min(c)/(2*frequency) ({c_min / (2.0 * frequency)})"
-            )
+        c_center = np.sqrt(abs(medium.center[0] / medium.center[1]))
+        self._medium.check_pixel_size(c_center / frequency)
 
         self.omega = float(2.0 * np.pi * frequency)
         self.frequency = float(frequency)
         self.staggered = bool(staggered)
-        scale, shift = self._medium._scale(base_scale=-0.95j)
-        scale = np.array([scale[0], scale[0], scale[0], scale[1]]) / self.omega
+        self.pre_scale, self.post_scale, self.shift = self._medium._scale(base_scale=-0.95j)  # type: ignore
+
+        # todo: reverse so that 1st component is pressure?
         # omega is (not included in the medium scaling, so we need to divide by it here)
-        self.scale = medium.backend.allocate(scale)
-        self.shift = medium.backend.allocate(np.array([shift[0], shift[0], shift[0], shift[1]]))  # todo: reverse
+        self.post_scale.multiply(1.0 / self.omega, out=self.post_scale)
 
         # =====================================================================
         # K-SPACE COORDINATES
         # construct kernels for the velocity components and for the pressure component
-        # Use the scale for the pressure component ([1]), and keep track of the relative scale of the velocity component ([0])
+        # pre_scale and post_scale have two components, corresponding to the scale factor for
+        # the velocity components and for the pressure component.
+        # the scales modify the initial problem as A → -pre_scale @ A @ post_scale
+        # this means that the blocks with the k-space coordinates (the gradient operator) are scaled
+        # with -pre_scale[0] * post_scale[1], and -pre_scale[1] * posts_scale[0]
+        # Use the scale for the velocity component ([0]), and keep track of the relative scale of the pressure component ([-1])
         # =====================================================================
-        # todo: computations here are just drafts/placeholders, not expected to be correct
-        k_scale = -(1.0j * scale[-1]).real
+
+        k_scale: float = -(-1.0j * self.pre_scale[0] * self.post_scale[1]).real
+        assert np.allclose(k_scale, -(-1.0j * self.pre_scale[1] * self.post_scale[0]).real)
         self.kernels = tuple(
             self.backend.allocate(k_scale * medium.coordinates_f(d)).roll_axis(d + 1, ndim=self.ndim)
             for d in range(self.ndim)
         )
-        relative_scale_velocity = scale[0] / scale[1]
-        alpha: complex = shift[0]
-        beta: complex = shift[1]
-        v_scale = relative_scale_velocity / alpha  # relative scale for the velocity components
-        alpha_rel = alpha * relative_scale_velocity  # relative shift for the velocity components
+
+        alpha: complex = self.shift[1]  # density shift (applied to velocity components)
+        beta: complex = self.shift[0]  # compressibility shift (applied to pressure component)
+
         if isinstance(medium.backend, NumpyBackend):
             # todo: if staggered
             kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
-            self._kernel = lambda x, out: _numba_acoustic_kernel(x.d, kx, ky, kz, alpha, beta, v_scale, out.d)
-            self._inverse_kernel = lambda x, out: _numba_inverse_acoustic_kernel(
-                x.d, kx, ky, kz, alpha_rel, beta, out.d
-            )
+            self._kernel = lambda x, out: _numba_acoustic_kernel(x.d, kx, ky, kz, alpha, beta, out.d)
+            self._inverse_kernel = lambda x, out: _numba_inverse_acoustic_kernel(x.d, kx, ky, kz, alpha, beta, out.d)
         elif isinstance(self.backend, CupyBackend):
             kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
             # todo: if staggered
             self._kernel = lambda x, out: _cupy_acoustic_kernel(x.d, kx, ky, kz, alpha, beta, out.d)
-            self._inverse_kernel = lambda x, out: _cupy_inverse_acoustic_kernel(x.d, kx, ky, kz, alpha_rel, beta, out.d)
+            self._inverse_kernel = lambda x, out: _cupy_inverse_acoustic_kernel(x.d, kx, ky, kz, alpha, beta, out.d)
 
         if staggered:
             raise NotImplementedError("Staggered grid is not yet implemented in this version of the code.")
@@ -178,7 +184,6 @@ class Acoustic(Domain):
         #     self.k_div = tuple(k_div)
 
     def medium(self, x: Array, /, *, out: Array):
-        # todo: test if speed is still ok
         if not x.is_full:
             copy(out, x)
             x = out
@@ -192,61 +197,60 @@ class Acoustic(Domain):
 
 @numba.njit(cache=True, fastmath=True)
 def _numba_medium_kernel(x, b, out):
-    b_v_complex = 1.0 + 1j * b[..., 0]
-    out[0] = x[0] * b_v_complex
-    out[1] = x[1] * b_v_complex
-    out[2] = x[2] * b_v_complex
-    out[3] = x[3] * b[..., 1]
+    kappa = b[..., 0]
+    out[0] = x[0] * kappa
+    out[1] = x[1] * kappa
+    out[2] = x[2] * kappa
+    out[3] = x[3] * b[..., 1]  # rho
 
 
 @cupy.fuse()
 def _cupy_medium_kernel(x, b, out):
-    b_v_complex = 1.0 + 1j * b[..., 0]
-    out[0] = x[0] * b_v_complex
-    out[1] = x[1] * b_v_complex
-    out[2] = x[2] * b_v_complex
-    out[3] = x[3] * b[..., 1]
+    kappa = b[..., 0]
+    out[0] = x[0] * kappa
+    out[1] = x[1] * kappa
+    out[2] = x[2] * kappa
+    out[3] = x[3] * b[..., 1]  # rho
 
 
 # =========================================================================
 #  COLLOCATED NUMBA KERNELS  (staggered=False)
 # =========================================================================
+# Derivation using Sherman-Morrison
 # Schur complement form:
 #   K  = s_k * k                    (scaled wavevector)
 #   K2 = Kx**2 + Ky**2 + Kz**2
 #   mu_inv = 1 / (K2 + alpha*beta)  (Schur complement denominator)
 #
-#   p_out = mu_inv * (alpha*p - i*K.v)   (pressure from Schur complement)
+#   p_out = mu_inv * (alpha*p - i*K·v)   (pressure from Schur complement) [check sign of K·v term]
 #   v_out = (1/alpha) * (v - i*K*p_out)  (velocity from back-substitution)
 # =========================================================================
-
-
 @numba.njit(cache=True, fastmath=True)
-def _numba_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, v_scale, out):
-    # todo: optimization possible
+def _numba_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, out):
     # Divergence and |K|^2
-    K_dot_v = k_x * x[0] + k_y * x[1] + k_z * x[2]
-    K2 = k_x * k_x + k_y * k_y + k_z * k_z
+    K_dot_v = k_x * x[0] + k_y * x[1] + k_z * x[2]  # K·v
+    K2 = k_x * k_x + k_y * k_y + k_z * k_z  # K·k
 
-    # Schur complement
+    # Schur complement (scaled by α)
     inv_mu = 1.0 / (K2 + alpha * beta)
     p_out = inv_mu * (alpha * x[3] - 1j * K_dot_v)
 
     # Back-substitute velocity
-    out[0] = v_scale * (x[0] - 1j * k_x * p_out)
-    out[1] = v_scale * (x[1] - 1j * k_y * p_out)
-    out[2] = v_scale * (x[2] - 1j * k_z * p_out)
+    inv_alpha = 1.0 / alpha
     out[3] = p_out
+    out[0] = inv_alpha * (x[0] - 1j * k_x * p_out)
+    out[1] = inv_alpha * (x[1] - 1j * k_y * p_out)
+    out[2] = inv_alpha * (x[2] - 1j * k_z * p_out)
 
 
 @numba.njit(cache=True, fastmath=True)
-def _numba_inverse_acoustic_kernel(x, k_x, k_y, k_z, alpha_rel, beta, out):
+def _numba_inverse_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, out):
     """Forward operator (L+1)x for testing/residuals."""
     K_dot_v = k_x * x[0] + k_y * x[1] + k_z * x[2]
 
-    out[0] = alpha_rel * x[0] + 1j * k_x * x[3]
-    out[1] = alpha_rel * x[1] + 1j * k_y * x[3]
-    out[2] = alpha_rel * x[2] + 1j * k_z * x[3]
+    out[0] = alpha * x[0] + 1j * k_x * x[3]
+    out[1] = alpha * x[1] + 1j * k_y * x[3]
+    out[2] = alpha * x[2] + 1j * k_z * x[3]
     out[3] = 1j * K_dot_v + beta * x[3]
 
 

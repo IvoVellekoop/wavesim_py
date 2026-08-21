@@ -75,7 +75,7 @@ def test_operators(backend, params):
     Bx = B(x)
     # original should remain unchanged, except that the data type is changed from complex128 to complex64
     assert all_close(x, x_orig)
-    assert all_close(domain.scale * Ax.gather(), L1x.gather() - Bx.gather())
+    assert all_close(domain.post_scale * Ax.gather(), L1x.gather() - Bx.gather())
 
     Γ = domain_operator(domain, "preconditioner")
     ΓA = domain_operator(domain, "preconditioned_operator")
@@ -112,7 +112,7 @@ def test_accretivity_homogeneous(backend):
     source = domain.allocate(0)
     assert_accretive(domain_operator(domain, "propagator"), "(L + 1)^-1", real_min=0.0)
     assert_accretive(domain_operator(domain, "medium"), "B", norm_max=0.96, norm_offset=1.0)
-    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, pre_factor=domain.scale)
+    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, pre_factor=domain.post_scale)
     assert_accretive(domain_operator(domain, "inverse_propagator"), "L + 1", real_min=1.0 - 1e-6)
     assert_accretive(domain_operator(domain, "preconditioned_operator"), "ΓA", norm_max=1.0, norm_offset=1.0)
     assert_accretive(domain_operator(domain, "richardson", alpha=0.75, source=source), "1- α ΓA", norm_max=1.0)
@@ -138,7 +138,7 @@ def test_accretivity(backend, params):
     source = domain.allocate(0)
     assert_accretive(domain_operator(domain, "propagator"), "(L + 1)^-1", real_min=0.0)
     assert_accretive(domain_operator(domain, "medium"), "B", norm_max=0.96, norm_offset=1.0)
-    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, pre_factor=domain.scale)
+    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, pre_factor=domain.post_scale)
     assert_accretive(domain_operator(domain, "inverse_propagator"), "L + 1", real_min=1.0 - 1e-6)
     assert_accretive(domain_operator(domain, "preconditioned_operator"), "ΓA", norm_max=1.0, norm_offset=1.0)
     assert_accretive(domain_operator(domain, "richardson", alpha=0.75, source=source), "1- α ΓA", norm_max=1.0)

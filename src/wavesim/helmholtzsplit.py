@@ -74,7 +74,9 @@ class HelmholtzSplit(Domain):
             dom.allocate_buffers("wrapping_in", 0)  # holds references only
             self.domains[idx] = dom
             self.all_shifts[idx] = dom.shift
-            self.scale = dom.scale  # all the same
+            assert dom.pre_scale == 1.0
+            self.pre_scale = 1.0
+            self.post_scale = dom.post_scale  # all the same
 
         for idx, dom in np.ndenumerate(self.domains):
             for d in range(self.ndim):
@@ -93,7 +95,7 @@ class HelmholtzSplit(Domain):
         # convert the wrap matrices to the backend and scale them by the scale factor
         # also pre-compute the transposes (used for the right hand side corrections)
         # store both as a 3-tuple (0 empty, 1 right, 2=-1 left) for each dimension
-        v_wrap_allocated = tuple(self.backend.allocate(v * self.scale) if v is not None else None for v in v_wrap)
+        v_wrap_allocated = tuple(self.backend.allocate(v * self.post_scale) if v is not None else None for v in v_wrap)
         v_wrap_transposed = tuple(v.transpose((1, 0)) if v is not None else None for v in v_wrap_allocated)
         self.v_wrap = tuple((None, w, v) for v, w in zip(v_wrap_allocated, v_wrap_transposed))
 

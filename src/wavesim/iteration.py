@@ -91,6 +91,8 @@ def preconditioned_richardson(
     if callback:
         callback(domain, -1, x, residual_norm=residual_norm, **callback_kwargs)  # todo: not tested
 
+    x.scale(domain.post_scale, out=x)
+
     # return u and u_iter cropped to roi, residual arrays, and state object with information on run
     return x.gather(), i + 1, residuals if full_residuals else residual_norm
 
@@ -126,7 +128,7 @@ def preconditioned_iteration(
     medium, propagator = domain.medium, domain.propagator
 
     medium(x, out=tmp)  # [tmp] = B·x
-    source.scale(-domain.scale, offset=tmp, out=tmp)  # [tmp] = B·x + c·y
+    source.scale(-domain.pre_scale, offset=tmp, out=tmp)  # [tmp] = B·x + c·y
     propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
     x.subtract(tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)
     medium(tmp, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
@@ -139,20 +141,21 @@ def preconditioned_iteration(
 
 
 def forward(domain: Domain, x: Array, *, out: Array):
-    """Evaluates the forward operator A= c⁻¹ (L + V)
+    """Evaluates the forward operator A= pre⁻¹ (L + V) post⁻¹
 
     Args:
         domain: Domain object
-        x: Input.This array will be overwritten!
+        x: Input.This array will be overwritten and must not be sparse!
         out: output slot that will receive A x
     """
     if x is out:
         raise ValueError("input and output must be different")
 
+    x.divide(domain.post_scale, out=x)
     domain.medium(x, out=out)  # (1-V) x
     domain.inverse_propagator(x, out=x)  # (L+1) x
     x.subtract(out, out=out)  # (L+1) x - (1-V) x = -[L+V] x
-    out.divide(domain.scale, out=out)  # c⁻¹ (L+V) x
+    out.divide(domain.pre_scale, out=out)  # c⁻¹ (L+V) x
 
 
 def preconditioned_operator(domain: Domain, x: Array, *, out: Array):
@@ -187,13 +190,14 @@ def preconditioned_operator(domain: Domain, x: Array, *, out: Array):
 
 
 def preconditioner(domain: Domain, x: Array, *, out: Array):
-    """Evaluates Γ⁻¹ = c B(L+1)⁻¹
+    """Evaluates Γ⁻¹ = post B(L+1)⁻¹ pre
 
     Args:
         domain: Domain object
         x: Input.
         out: output array that will receive A x
     """
-    domain.propagator(x, out=out)  # (L+1)⁻¹ x
+    x.scale(domain.pre_scale, out=out)
+    domain.propagator(out, out=out)  # (L+1)⁻¹ x
     domain.medium(out, out=out)  # B (L+1)⁻¹ x
-    out.scale(domain.scale, out=out)  # c B (L+1)⁻¹ x
+    out.scale(domain.post_scale, out=out)  # c B (L+1)⁻¹ x

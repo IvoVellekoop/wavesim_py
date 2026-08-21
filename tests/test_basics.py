@@ -148,7 +148,7 @@ def test_propagator(backend, n_size, n_domains):
             laplace_kernel = (
                 -(k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size[0] ** 2
             )  # -∇² [negative of laplace kernel]
-            correct_result = (domain.scale * laplace_kernel + domain.shift) * plane_wave  # L+1 =  scale·(-∇²) + 1.
+            correct_result = (domain.post_scale * laplace_kernel + domain.shift) * plane_wave  # L+1 =  scale·(-∇²) + 1.
             # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
             # the Fourier-space kernel
             assert all_close(result, correct_result, rtol=0.01)
@@ -293,7 +293,7 @@ def test_wrapped_propagator(backend):
         domain.inverse_propagator(u, out=L1)  # (L+1) y
         domain.medium(u, out=B)  # (1-V) y
         L1.subtract(B, out=L1)  # (L+V) y
-        x.append(L1.gather() / domain.scale)
+        x.append(L1.gather() / domain.post_scale)
 
     boundaries = np.asarray(u.boundaries[0])  # type: ignore # checker does not know that the last u is a BlockArray
     # plt.plot(x[0].real.squeeze(), label="single")

@@ -13,9 +13,14 @@ class Domain(metaclass=ABCMeta):
 
     Domain provides an interface for algorithms to use, without knowing anything about the type of simulation
     (e.g. Helmholtz, Maxwell or Acoustic), the domain size, decomposition, floating point accuracy, etc.
+
+    Attributes:
+        scale: The scale to apply to the _source_. Also see post_scale
+        shift: The shift V0
     """
 
-    scale: Array | complex
+    pre_scale: Array | float
+    post_scale: Array | complex
     shift: Array | complex
 
     def __init__(

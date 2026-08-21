@@ -54,7 +54,7 @@ def test_no_propagation(backend):
     # When running the algorithm, we are now solving the system (2 π n / λ)² x = y
 
     # first check if all operators are correct
-    B = domain.shift - k2 * domain.scale
+    B = domain.shift - k2 * domain.post_scale
     alpha = 0.75
     assert all_close(domain_operator(domain, "inverse_propagator")(x), xg * L1)
     assert all_close(domain_operator(domain, "propagator")(x), xg / L1)
@@ -62,7 +62,7 @@ def test_no_propagation(backend):
     y = domain_operator(domain, "forward")(x)
     assert all_close(y, k2 * xg)
     M = domain_operator(domain, "richardson", alpha=alpha, source=y)
-    assert all_close(M(0), (-domain.scale * alpha / L1) * B * y.gather())
+    assert all_close(M(0), (-domain.post_scale * alpha / L1) * B * y.gather())
 
     x.scale(-1.0, out=x)  # x = -x to compensate for negative source in the richardson iteration
 
@@ -158,6 +158,13 @@ def test_residual(backend, shape: tuple[int, ...], boundary_width: int):
 @pytest.mark.parametrize("use_gpu", [False, True])  # False for CPU, True for GPU acceleration
 def test_1d_analytical(n_domains: tuple[int, int, int], use_gpu):
     """Test for 1D free-space propagation. Compare with analytic solution"""
+    if use_gpu:
+        cupy = pytest.importorskip("cupy")
+        try:
+            cupy.cuda.Device().compute_capability
+        except cupy.cuda.runtime.CUDARuntimeError as error:
+            pytest.skip(f"GPU backend unavailable: {error}")
+
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
     pixel_size = wavelength / 4  # pixel size in micrometer (μm)

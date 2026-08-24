@@ -62,7 +62,8 @@ class Medium:
         periodic: bool | Sequence[bool] | NDArray[np.bool_] | None = None,
         boundary_function: Callable | str | Sequence[Callable | str] | NDArray[np.object_] = linear_ramp_absorption,
         flexible_widths: bool = True,
-        boundary_strength: float | Sequence[float] | NDArray[np.floating] = 1.0,
+        boundary_strength: float | Sequence[float] | NDArray[np.floating] | None = None,
+        boundary_strength_relative: float = 0.5,
         center_radius_override: tuple[complex, float] | None = None,
         n_domains: tuple[int, ...] | None = None,
         domain_boundaries: tuple[tuple[int, ...], ...] | None = None,
@@ -78,11 +79,11 @@ class Medium:
                 or an ndim x 2 array specifying the width for each side of each dimension (left and right).
             pixel_size: The size of each pixel in the medium. This can be a single float if the pixel size is the same in all dimensions, or an iterable of floats specifying the pixel size for each dimension.
             type: The type of the medium. Currently supports "scalar" (scalar relative permittivity (Maxwell) or k^2/k0^2 (Helmholtz)),
-                or "diagonal" (one extra trailing dimension for the diagonal elements of a 'permittivity' tensor (densitiy and bulk modulus for sound)).
+                or "diagonal" (one extra trailing dimension for the diagonal elements of a 'permittivity' tensor (compressibility and densitiy sound)).
             center_radius_override: An optional override for the center and radius of the minimum enclosing circle used for scaling the medium.
                 If None (default), these values are computed from the permittivity distribution. This is used for testing purposes to create specific scenarios.
             n_domains: The number of domains to divide the medium into. The domains are approximately equally sized.
-                If None (default), the medium is treated as a single domain.
+                If None (default) or the empty tuple (), the medium is treated as a single domain.
             domain_boundaries: The exact position of the boundaries between domains. Can be used instead of n_domains for manual control,
                 but should be avoided in general.
             copy_data: Whether to copy the permittivity array into the medium. If False, the permittivity array is used directly and may be overwritten
@@ -98,7 +99,7 @@ class Medium:
             boundary_function: The function used to apply the absorbing boundaries.
             flexible_widths: Whether to allow flexible widths for the absorbing boundaries to optimize FFT performance.
             boundary_strength: The strength of the absorbing boundaries. May be a scalar or an array of the same shape as the extra element dimensions
-                (e.g. for different polarizations or for sound with density and bulk modulus), which allows for different absorption strengths for different components of the field.
+                (e.g. for different polarizations or for sound with compressibility and density), which allows for different absorption strengths for different components of the field.
             center_radius_override: An optional override for the center and radius of the minimum enclosing circle used for scaling the medium.
             n_domains: The number of domains to divide the medium into.
             domain_boundaries: The exact position of the boundaries between domains.
@@ -130,7 +131,6 @@ class Medium:
         periodic = periodic if periodic is not None else np.all(self.boundary_widths == 0, axis=-1)
         self.periodic = expand_input(periodic, self.ndim, dtype=bool)
         self.boundary_widths[self.periodic,] = 0  # ensure periodic boundaries have zero width
-        self.boundary_strength = expand_input(boundary_strength, self.element_shape, dtype=float)
         self.boundary_function = expand_input(boundary_function, self.ndim, dtype=object)
 
         # compute shape (including boundaries), block boundaries, and slices for the region of interest (the original array)
@@ -187,8 +187,15 @@ class Medium:
         self.roi_slices += (slice(None),) * len(self.element_shape)
         if copy_data:
             copy(self.permittivity[self.roi_slices], permittivity)
-            self._apply_absorbing_boundaries()
 
+        if boundary_strength is not None:
+            self.boundary_strength = expand_input(boundary_strength, self.element_shape, dtype=float)
+        else:  # use relative boundary strength
+            center, _, _, _ = enclosing_circle(self.permittivity[self.roi_slices], self.element_shape)  # type: ignore # permittivity[] is an array
+            self.boundary_strength = abs(center) * boundary_strength_relative
+
+        if copy_data:
+            self._apply_absorbing_boundaries()
         # Compute center and radius of the intensity distribution. Also compute abs(permittivity).max() for checking pixel size.
         # and permittivity.imag.min() for checking accretivity.
         center, radius, self.max_abs_permittivity, i_min = enclosing_circle(self.permittivity, self.element_shape)  # type: ignore # permittivity[] is an array
@@ -196,8 +203,10 @@ class Medium:
             center, radius = center_radius_override
 
         # ensure center and radius are arrays, even for scalar permittivity
-        self.center = np.asarray(center, np.complex128).reshape(self.n_domains + self.element_shape)
-        self.radius = np.asarray(radius, np.float64).reshape(self.n_domains + self.element_shape)
+        center_radius_shape = self.n_domains + self.element_shape if self.blocked else self.element_shape
+        self.center = np.asarray(center, np.complex128).reshape(center_radius_shape)
+        self.radius = np.asarray(radius, np.float64).reshape(center_radius_shape)
+
         if copy_data:
             self._validate_data(i_min)
 
@@ -209,6 +218,9 @@ class Medium:
 
         if any(s == 1 for s, p in zip(self.roi_shape, self.periodic) if not p):
             logger.warning("Simulation has a size of 1 in a non-periodic dimension. This is most likely an error.")
+
+        if not np.all(np.isfinite(self.center)) or not np.all(np.isfinite(self.radius)):
+            raise ValueError("Input data contains nan or infinity")
 
         if np.all(self.radius + self.center.imag < 1e-8):
             raise ValueError("""There is no absorption in the medium and there are no absorbing boundaries.
@@ -358,11 +370,11 @@ class Medium:
         if self.type == "scalar":
             pre_scale = 1.0
             post_scale = complex(base_scale / self.radius.item())
-            shift = complex(post_scale * self.center.item() + 1.0)
+            shift = complex(post_scale * self.center + 1.0)
             self.permittivity.scale(-post_scale, offset=shift, out=self.permittivity)
         elif self.type == "diagonal":
-            scale = complex(base_scale / self.radius)
-            shift = complex(scale * self.center + 1.0)
+            scale = base_scale / self.radius
+            shift = scale * self.center + 1.0
             sr = np.sqrt(1 / self.radius)
             post_scale = self.backend.allocate(base_scale * sr)
             pre_scale = self.backend.allocate(sr)
@@ -466,7 +478,7 @@ def _find_efficient_splitting(length: int, n_domains: int, flexible: bool) -> tu
 
 
 def enclosing_circle(
-    x: Array, n_elements: tuple[int, ...]
+    x: Array, element_shape: tuple[int, ...]
 ) -> tuple[NDArray[np.complex128], NDArray[np.float64], float, float]:
     """Computes a circle enclosing all complex values in the array
 
@@ -488,23 +500,23 @@ def enclosing_circle(
         float: the minimum imaginary part of all elements in the array
     """
     if isinstance(x, BlockArray):
-        c = np.empty(x.blocks.shape + n_elements, dtype=np.complex128)
-        r = np.empty(x.blocks.shape + n_elements, dtype=np.float64)
-        m = np.empty(x.blocks.shape + n_elements, dtype=np.float64)
-        i_min = np.empty(x.blocks.shape + n_elements, dtype=np.float64)
+        c = np.empty(x.blocks.shape + element_shape, dtype=np.complex128)
+        r = np.empty(x.blocks.shape + element_shape, dtype=np.float64)
+        m = np.empty(x.blocks.shape + element_shape, dtype=np.float64)
+        i_min = np.empty(x.blocks.shape + element_shape, dtype=np.float64)
         for idx, block in np.ndenumerate(x.blocks):
-            c[idx], r[idx], m[idx], i_min[idx] = enclosing_circle(block, n_elements)  # type: ignore
+            c[idx], r[idx], m[idx], i_min[idx] = enclosing_circle(block, element_shape)  # type: ignore
         return c, r, m.max(), i_min.min()
 
-    elif len(n_elements) == 1:
+    elif len(element_shape) == 1:
         # for diagonal permittivity matrices, we need to compute the enclosing circle for each element separately
-        c = np.empty(n_elements, dtype=np.complex128)
-        r = np.empty(n_elements, dtype=np.float64)
-        m = np.empty(n_elements, dtype=np.float64)
-        i_min = np.empty(n_elements, dtype=np.float64)
-        for idx in range(n_elements[0]):
-            select = (slice(None),) * (x.ndim - len(n_elements)) + (idx,)
-            c[idx], r[idx], m[idx], i_min[idx] = enclosing_circle(x[select], n_elements=())
+        c = np.empty(element_shape, dtype=np.complex128)
+        r = np.empty(element_shape, dtype=np.float64)
+        m = np.empty(element_shape, dtype=np.float64)
+        i_min = np.empty(element_shape, dtype=np.float64)
+        for idx in range(element_shape[0]):
+            select = (slice(None),) * (x.ndim - len(element_shape)) + (idx,)
+            c[idx], r[idx], m[idx], i_min[idx] = enclosing_circle(x[select], element_shape=())
         return c, r, m.max(), i_min.min()
 
     elif isinstance(x, NumpyArray) or isinstance(x, CupyArray):

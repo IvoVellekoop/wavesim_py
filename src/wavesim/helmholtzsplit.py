@@ -74,8 +74,9 @@ class HelmholtzSplit(Domain):
             dom.allocate_buffers("wrapping_in", 0)  # holds references only
             self.domains[idx] = dom
             self.all_shifts[idx] = dom.shift
-            assert dom.pre_scale == 1.0
+            assert dom.pre_scale == 1.0 and dom.source_scale == -1.0
             self.pre_scale = 1.0
+            self.source_scale = -1.0
             self.post_scale = dom.post_scale  # all the same
 
         for idx, dom in np.ndenumerate(self.domains):

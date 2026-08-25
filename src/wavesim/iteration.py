@@ -120,10 +120,11 @@ def preconditioned_iteration(
 
     Preconditioned Richardson iteration:
     (note that x is in scaled space and thus needs to be multiplied by scale_post before applying A)
-    (note: A = pre⁻¹ [L+V] post⁻¹)
+    (note: A = pre⁻¹ [L+V] post⁻¹ and Γ⁻¹=B(L+1)⁻¹ pre)
         x -> x + α Γ⁻¹ (y - A post x)
             = x + α [B (L+1)⁻¹ pre] (y - A post x)
             = x + α B (L+1)⁻¹ pre (y - pre⁻¹ [L+V] x)
+            = x + α B (L+1)⁻¹ (pre y - [L+V] x)
             = x + α B (L+1)⁻¹ (pre y +  [1-V] x - [L+1] x)
             = x + α B [(L+1)⁻¹ (pre y + B x) - x]
             = x - α B x + α B (L+1)⁻¹ (pre y + B x)
@@ -134,9 +135,9 @@ def preconditioned_iteration(
     medium, propagator = domain.medium, domain.propagator
 
     medium(x, out=tmp)  # [tmp] = B·x
-    source.scale(-domain.pre_scale, offset=tmp, out=tmp)  # [tmp] = B·x + pre·y #todo: sign???
+    source.scale(domain.source_scale, offset=tmp, out=tmp)  # [tmp] = B·x + pre·y #todo: sign???
     propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + pre·y)
-    x.subtract(tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + pre·y)
+    x.subtract(tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + pre·y) # todo: reverse subtract to get rid of sign in α?
     medium(tmp, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + pre·y))
 
     # optionally compute norm of residual of preconditioned system
@@ -207,6 +208,6 @@ def preconditioner(domain: Domain, y: Array, *, out: Array):
         y: Input in physical units
         out: output in scaled units
     """
-    y.scale(domain.pre_scale, out=out)
+    y.multiply(domain.pre_scale, out=out)
     domain.propagator(out, out=out)  # (L+1)⁻¹ pre y
     domain.medium(out, out=out)  # B (L+1)⁻¹ pre y

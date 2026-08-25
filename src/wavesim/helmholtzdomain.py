@@ -51,6 +51,7 @@ class Helmholtz(Domain):
 
         # self.k02 is (not included in the medium scaling, so we need to divide by it here)
         self.pre_scale = 1.0
+        self.source_scale = -1.0
         self.post_scale = complex(post_scale) / self.k02  # type: ignore _scale is guarenteed to return scalars here
         self.shift: complex = complex(shift)  # type: ignore _scale is guarenteed to return scalars here
 

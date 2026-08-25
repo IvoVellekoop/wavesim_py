@@ -15,7 +15,12 @@ class Domain(metaclass=ABCMeta):
     (e.g. Helmholtz, Maxwell or Acoustic), the domain size, decomposition, floating point accuracy, etc.
 
     Attributes:
-        scale: The scale to apply to the _source_. Also see post_scale
+        pre_scale: Operator A is given by post⁻¹ (L+V) pre⁻¹. This is the `pre` part of the scaling.
+            It is always real, and set to 1.0 for scalar problems.
+        post_scale: Operator A is given by post⁻¹ (L+V) pre⁻¹. This is the `post` part of the scaling
+            `post_scale` includes the phase term of the scale, so it is complex in general
+        source_scale: Identical to pre_scale, except when the souce in the equation is defined with a minus
+            sign (as in Helmholtz). Then it is equal to -pre_scale
         shift: The shift V0
         roi_slices Slices to select the region of interest from the simulation data. Note:
             - for the medium, the vector or tensor dimensions (if any) are added to the _end_

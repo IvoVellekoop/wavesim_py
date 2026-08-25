@@ -171,7 +171,9 @@ class Medium:
             # todo: allow different backends for different blocks
             self.permittivity = backend.allocate(np.nan, self.full_shape + self.element_shape, is_complex=True)
             if self.blocked:
-                self.permittivity = BlockArray(self.permittivity, boundaries=self.domain_boundaries)
+                self.permittivity = BlockArray(
+                    self.permittivity, boundaries=self.domain_boundaries + ((),) * len(self.element_shape)
+                )
         elif isinstance(permittivity, Array):
             # don't copy or pad the data, it is already in the correct shape including boundaries.
             if self.blocked:

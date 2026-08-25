@@ -161,8 +161,12 @@ class Acoustic(Domain):
         elif isinstance(self.backend, CupyBackend):
             kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
             # todo: if staggered
-            self._kernel = lambda x, out: _cupy_acoustic_kernel(x.d, kx, ky, kz, alpha, beta, out.d)
-            self._inverse_kernel = lambda x, out: _cupy_inverse_acoustic_kernel(x.d, kx, ky, kz, alpha, beta, out.d)
+            self._kernel = lambda x, out: _cupy_acoustic_kernel(
+                x.d[0], x.d[1], x.d[2], x.d[3], kx, ky, kz, alpha, beta, out.d
+            )
+            self._inverse_kernel = lambda x, out: _cupy_inverse_acoustic_kernel(
+                x.d[0], x.d[1], x.d[2], x.d[3], kx, ky, kz, alpha, beta, out.d
+            )
 
         if staggered:
             print(
@@ -212,7 +216,8 @@ def _numba_medium_kernel(x, b, out):
     out[3] = x[3] * b[..., 1]  # rho
 
 
-@cupy.fuse()
+# @cupy.fuse()
+# note: fuse does not work with indexing. it is also not really needed since operation is done per slice anyway
 def _cupy_medium_kernel(x, b, out):
     kappa = b[..., 0]
     out[0] = x[0] * kappa
@@ -318,7 +323,10 @@ def _numba_inverse_staggered_acoustic_kernel(
 # --- Collocated CuPy kernels ---
 @cupy.fuse
 def _cupy_acoustic_kernel(
-    x,
+    x_x,
+    x_y,
+    x_z,
+    x_p,
     k_x,
     k_y,
     k_z,
@@ -326,20 +334,23 @@ def _cupy_acoustic_kernel(
     beta,
     out,
 ):
-    K_dot_v = k_x * x[0] + k_y * x[1] + k_z * x[2]
+    K_dot_v = k_x * x_x + k_y * x_y + k_z * x_z
     K2 = k_x * k_x + k_y * k_y + k_z * k_z
     inv_mu = 1.0 / (K2 + alpha * beta)
-    p_out = inv_mu * (alpha * x[3] - 1j * K_dot_v)
+    p_out = inv_mu * (alpha * x_p - 1j * K_dot_v)
     inv_alpha = 1.0 / alpha
-    out[0] = inv_alpha * (x[0] - 1j * k_x * p_out)
-    out[1] = inv_alpha * (x[1] - 1j * k_y * p_out)
-    out[2] = inv_alpha * (x[2] - 1j * k_z * p_out)
+    out[0] = inv_alpha * (x_x - 1j * k_x * p_out)
+    out[1] = inv_alpha * (x_y - 1j * k_y * p_out)
+    out[2] = inv_alpha * (x_z - 1j * k_z * p_out)
     out[3] = p_out
 
 
 @cupy.fuse
 def _cupy_inverse_acoustic_kernel(
-    x,
+    x_x,
+    x_y,
+    x_z,
+    x_p,
     k_x,
     k_y,
     k_z,
@@ -347,11 +358,11 @@ def _cupy_inverse_acoustic_kernel(
     beta,
     out,
 ):
-    K_dot_v = k_x * x[0] + k_y * x[1] + k_z * x[2]
-    out[0] = alpha * x[0] + 1j * k_x * x[3]
-    out[1] = alpha * x[1] + 1j * k_y * x[3]
-    out[2] = alpha * x[2] + 1j * k_z * x[3]
-    out[3] = 1j * K_dot_v + beta * x[3]
+    K_dot_v = k_x * x_x + k_y * x_y + k_z * x_z
+    out[0] = alpha * x_x + 1j * k_x * x_p
+    out[1] = alpha * x_y + 1j * k_y * x_p
+    out[2] = alpha * x_z + 1j * k_z * x_p
+    out[3] = 1j * K_dot_v + beta * x_p
 
 
 # --- Staggered CuPy kernels ---

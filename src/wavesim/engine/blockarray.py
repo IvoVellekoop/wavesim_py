@@ -44,6 +44,8 @@ class BlockArray(Array):
             dtype = x.dtype
             if boundaries is None:
                 raise ValueError("Boundaries must be specified when constructing a BlockArray from an Array")
+            if len(boundaries) != len(shape):
+                raise ValueError("The number of boundaries must match dimensionality of the array")
 
             # Partition the data into blocks according to the boundaries.
             boundaries_ex = tuple(((0,) + tuple(b) + (size,)) for b, size in zip(boundaries, x.shape))

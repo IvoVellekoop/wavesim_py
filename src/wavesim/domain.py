@@ -17,6 +17,9 @@ class Domain(metaclass=ABCMeta):
     Attributes:
         scale: The scale to apply to the _source_. Also see post_scale
         shift: The shift V0
+        roi_slices Slices to select the region of interest from the simulation data. Note:
+            - for the medium, the vector or tensor dimensions (if any) are added to the _end_
+            - for the solution (the field), the extra dimensions are added to the _start_
     """
 
     pre_scale: Array | float
@@ -31,17 +34,17 @@ class Domain(metaclass=ABCMeta):
     ):
         self._medium = medium
         self.vector_shape = tuple(vector_shape)
+        self.ndim = medium.ndim
 
         # copy some properties from the medium for easy access
+        self.element_ndim = len(self.vector_shape) - self.ndim
         self.backend = medium.backend
-        self.roi_shape = medium.roi_shape
+        self.roi_slices = medium.roi_slices[self.ndim :] + medium.roi_slices[: self.ndim]
         self.full_shape = medium.full_shape
-        self.ndim = len(self.roi_shape)
         self.pixel_size = medium.pixel_size
         self.periodic = medium.periodic
         self.buffers = {}
-        vector_dim = len(self.vector_shape) - self.ndim
-        self.fft_axes = tuple(range(vector_dim, vector_dim + self.ndim))
+        self.fft_axes = tuple(range(self.element_ndim, self.element_ndim + self.ndim))
         # scale and shift are set by the subclasses, since they depend on the type of simulation (Helmholtz, Maxwell, Acoustic, etc.)
 
     def allocate(self, data: np.ndarray | scalar | None, is_complex=True, **kwargs) -> Array:

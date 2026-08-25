@@ -330,7 +330,7 @@ class Medium:
 
     def _scale(
         self, base_scale: complex, for_vector_field: bool = False
-    ) -> tuple[Array | float, Array | complex, Array | complex]:
+    ) -> tuple[NDArray[np.float64] | float, NDArray[np.complex128] | complex, NDArray[np.complex128] | complex]:
         """Applies scaling, shift and absorbing boundaries to the stored permittivity.
 
         This function modifies the permittivity in-place to apply the shift and scale, and returns the scale and shift that were applied.
@@ -375,9 +375,8 @@ class Medium:
         elif self.type == "diagonal":
             scale = base_scale / self.radius
             shift = scale * self.center + 1.0
-            sr = np.sqrt(1 / self.radius)
-            post_scale = self.backend.allocate(base_scale * sr)
-            pre_scale = self.backend.allocate(sr)
+            pre_scale = np.sqrt(1 / self.radius)
+            post_scale = base_scale * pre_scale
         else:
             raise RuntimeError(f"Unknown medium type {self.type}")
 

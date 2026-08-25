@@ -51,7 +51,7 @@ def test_basics(backend: Backend, shape: tuple[int, int, int], n_domains: tuple[
     # construct the (multi-) domain operator
     permittivity = random_permittivity(shape, backend)
     domain = construct_domain(permittivity, n_domains, periodic=True, backend=backend)
-    assert domain.roi_shape == shape
+    assert domain.vector_shape == shape
     assert domain.pixel_size == (0.25, 0.25, 0.25)
     assert domain.wavelength == 1.0
     assert domain.periodic == (True, True, True)

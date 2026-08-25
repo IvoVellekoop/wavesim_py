@@ -8,6 +8,7 @@ from wavesim.engine.cupyarray import CupyBackend
 from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities.callbacks import DisplayCallback
+from wavesim.simulate import source_list_to_sparse_array
 
 
 def simulate_acoustic(
@@ -171,13 +172,7 @@ def simulate_acoustic(
     )
 
     # Create a SparseArray for the sources
-    roi = (slice(None),) + medium.roi_slices
-    # component offset is 0. todo: this is inconsistent with rest, source is now in 0th component (=v_x) by default!
-    top_left = [0] + [s.start for s in roi]
-    shape = (4,) + medium.full_shape
-    data = [backend.allocate(s[0]) for s in sources]
-    positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
-    source = SparseArray(data, at=positions, shape=shape)
+    source = source_list_to_sparse_array(sources, domain)
 
     # todo: check scaling (should happen automattically!)
     # if comp in (0, 1, 2):
@@ -226,8 +221,7 @@ def simulate_acoustic(
     # 8. Crop boundaries and squeeze singleton dimensions
     # ------------------------------------------------------------------
     if crop_boundaries:
-        full_roi = (slice(None),) + roi
-        u = u[*full_roi]
+        u = u[*domain.roi_slices]
 
     # Always remove singleton spatial dimensions (e.g. Ny=1, Nz=1 in 1D sims)
     u = u.squeeze()

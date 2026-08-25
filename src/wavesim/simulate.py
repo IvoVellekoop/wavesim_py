@@ -1,8 +1,8 @@
 import numpy as np
 from typing import Callable, Optional, Sequence
 
-from wavesim.engine import CupyBackend, NumpyBackend, Medium, Array, SparseArray, Medium, float_shape_like
-from wavesim.helmholtzdomain import Helmholtz
+from wavesim.engine import CupyBackend, NumpyBackend, Medium, Array, SparseArray, Medium, SparseArray, float_shape_like
+from wavesim.helmholtzdomain import Helmholtz, Domain
 from wavesim.helmholtzsplit import HelmholtzSplit
 from wavesim.maxwelldomain import Maxwell
 from wavesim.iteration import preconditioned_richardson
@@ -87,16 +87,6 @@ def simulate(
     )
 
     # Create a SparseArray for the sources
-    roi = medium.roi_slices
-    top_left = [s.start for s in roi]
-    shape = medium.full_shape
-    if vectorial:
-        top_left = [0] + top_left
-        shape = (3,) + shape
-        roi = (slice(None),) + roi
-    data = [backend.allocate(s[0]) for s in sources]
-    positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
-    source = SparseArray(data, at=positions, shape=shape)
 
     if vectorial:
         domain = Maxwell(permittivity=medium, wavelength=wavelength)
@@ -104,9 +94,11 @@ def simulate(
         domain = HelmholtzSplit(permittivity=medium, wavelength=wavelength)
     else:
         domain = Helmholtz(permittivity=medium, wavelength=wavelength)
+    source = source_list_to_sparse_array(sources, domain)
 
     if display and callback is None:
         from .utilities.callbacks import DisplayCallback
+
         callback = DisplayCallback(
             component=display_component,
             cross_section=display_cross_section,
@@ -127,6 +119,26 @@ def simulate(
     )
 
     if crop_boundaries:
-        u = u[*roi].squeeze()
+        u = u[*domain.roi_slices].squeeze()
 
     return u, iterations, residual_norm
+
+
+def source_list_to_sparse_array(sources: Sequence[tuple[np.ndarray, float_shape_like]], domain: Domain) -> SparseArray:
+    """Converts a list of sources as returned by gaussian_beam, etc to a SparseArray
+
+    This function is used to support the convertion in `simulate`.
+    todo: rewrite all source functions to return SparseArrays, so that this function is no longer needed
+    """
+
+    def _expand_pos(pos: tuple[int, ...]) -> np.ndarray:
+        """Prepend zeros to the position vector (so that default position of source is in element 0)"""
+        expanded_pos = np.zeros(len(domain.vector_shape), dtype=int)
+        expanded_pos[-len(pos) :] = pos
+        return expanded_pos
+
+    top_left = [s.start if s.start is not None else 0 for s in domain.roi_slices]
+    top_left = np.asarray([0] * domain.element_ndim + top_left)
+    data = [domain.backend.allocate(s[0]) for s in sources]
+    positions = [_expand_pos(s[1]) for s in sources]
+    return SparseArray(data, at=positions, shape=domain.vector_shape)

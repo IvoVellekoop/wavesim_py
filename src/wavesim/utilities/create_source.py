@@ -223,13 +223,13 @@ def check_source_parameters(position, shape: shape_like | None = None, source_pl
         )
 
     if shape is not None and source_plane is not None:
-        if source_plane in ['x', 'y', 'z']:
+        if source_plane in ["x", "y", "z"]:
             try:
                 length = len(shape)  # a sequence shape, e.g. [n] or (n,)
             except TypeError:
                 length = 1  # a scalar shape represents a single 1D length
             assert length == 1, f"Source shape {shape} invalid, should be 1D for source_plane='{source_plane}'"
-        elif source_plane in ['xy', 'yz', 'xz']:
+        elif source_plane in ["xy", "yz", "xz"]:
             assert len(shape) == 2, f"Source shape {shape} invalid, should be 2D for source_plane='{source_plane}'"
         else:
             raise ValueError("source_plane should be in ['x', 'y', 'z', 'xy', 'yz', 'xz']")

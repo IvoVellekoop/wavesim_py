@@ -298,7 +298,7 @@ class Backend(ABC):
     @abstractmethod
     def allocate(
         self,
-        data: np.ndarray | scalar | None,
+        data: np.ndarray | scalar | Array | None,
         shape: shape_like | None = None,
         is_complex: bool | None = None,
         copy: bool = True,

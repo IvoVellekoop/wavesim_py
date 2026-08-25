@@ -20,11 +20,13 @@ class NumpyBackend(Backend):
 
     def allocate(
         self,
-        data: np.ndarray | scalar | None,
+        data: np.ndarray | scalar | Array | None,
         shape: shape_like | None = None,
         is_complex: bool | None = None,
         copy: bool = True,
     ) -> Array:
+        if isinstance(data, Array):
+            data = data.gather()
         if is_complex is None:
             is_complex = False if data is None else bool(np.iscomplexobj(data))
         return NumpyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)

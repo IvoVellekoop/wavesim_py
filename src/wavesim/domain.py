@@ -21,6 +21,8 @@ class Domain(metaclass=ABCMeta):
             `post_scale` includes the phase term of the scale, so it is complex in general
         source_scale: Identical to pre_scale, except when the souce in the equation is defined with a minus
             sign (as in Helmholtz). Then it is equal to -pre_scale
+        roi_slices: Slices to crop the result to the region if interest. For vector-fields, the first entry is slice(None),
+            to select all elements of the vector field.
         shift: The shift V0
         roi_slices Slices to select the region of interest from the simulation data. Note:
             - for the medium, the vector or tensor dimensions (if any) are added to the _end_
@@ -42,9 +44,12 @@ class Domain(metaclass=ABCMeta):
         self.ndim = medium.ndim
 
         # copy some properties from the medium for easy access
+        # note that the roi_slices are different in 'medium', because there the last dimension(s) indicate the dimension of the permittivity
+        # data of each voxel (scalar refractive index, diagonal density/compressibility, etc.).
+        # and in domain.roi_slices, the first dimension(s) indicate the dimension of the vector field.
         self.element_ndim = len(self.vector_shape) - self.ndim
         self.backend = medium.backend
-        self.roi_slices = medium.roi_slices[self.ndim :] + medium.roi_slices[: self.ndim]
+        self.roi_slices = (slice(None),) * self.element_ndim + medium.roi_slices[: self.ndim]
         self.full_shape = medium.full_shape
         self.pixel_size = medium.pixel_size
         self.periodic = medium.periodic

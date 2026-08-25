@@ -186,7 +186,7 @@ class SparseArray(Array):
 
         return inner.real if self is other else inner  # remove small imaginary part if present
 
-    def mix(self, alpha: scalar, beta: Array | scalar, b: Array | scalar, /, *, out: Array):
+    def mix(self, alpha: Array | scalar, beta: Array | scalar, b: Array | scalar, /, *, out: Array):
         """Computes out->α·a + β·b."""
 
         # first handle the non-sparse part β·b, then add the sparse parts
@@ -199,8 +199,8 @@ class SparseArray(Array):
             b.multiply(beta, out=out)
 
         # then add the sparse parts
-        for a_, out_ in blocked(self, out):
-            a_.scale(alpha, offset=out_, out=out_)
+        for a_, alpha_, out_ in blocked(self, alpha, out):
+            a_.scale(alpha_, offset=out_, out=out_)
 
     def multiply(self, b: "Array | scalar", /, *, out: Array):
         """Computes out = a*b

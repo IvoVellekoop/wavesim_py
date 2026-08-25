@@ -190,8 +190,8 @@ class Medium:
 
         if boundary_strength is not None:
             self.boundary_strength = expand_input(boundary_strength, self.element_shape, dtype=float)
-        else:  # use relative boundary strength
-            center, _, _, _ = enclosing_circle(self.permittivity[self.roi_slices], self.element_shape)  # type: ignore # permittivity[] is an array
+        else:  # compute boundary_strenth using relative value. todo: remove gather and implement on device!
+            center = np.mean(self.permittivity[self.roi_slices].gather(), axis=tuple(range(self.ndim)))
             self.boundary_strength = abs(center) * boundary_strength_relative
 
         if copy_data:

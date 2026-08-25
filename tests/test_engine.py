@@ -414,6 +414,21 @@ def test_sparse(backend):
 
 
 @pytest.mark.parametrize("backend", backends)
+def test_sparse_broadcast(backend):
+    """Test broadcasting 'a' or 'b' when computing 'a+b'"""
+    # construct three sparse arrays, array b will be broadcast
+    a = backend.allocate(np.arange(6).reshape(2, 3))
+    b = backend.allocate(np.arange(2).reshape(2, 1))
+    out = backend.allocate(None, shape=(2, 3))
+    a.add(b, out=out)
+    assert all_close(out, np.array([[0, 1, 2], [4, 5, 6]]))
+
+    out2 = backend.allocate(None, shape=(2, 3))
+    b.add(a, out=out2)
+    assert all_close(out2, np.array([[0, 1, 2], [4, 5, 6]]))
+
+
+@pytest.mark.parametrize("backend", backends)
 def test_block_array(backend):
     """Regressions tests for BlockArray, which is used for multi-domain simulations. We test the following cases:
     - constructing a BlockArray without splitting.

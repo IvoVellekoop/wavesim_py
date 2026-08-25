@@ -281,6 +281,18 @@ def blocked(*args):
     Args:
         args: Arrays to iterate over. The first array should be a sparsearray
     """
+
+    # loop over all subarrays of the sparse array
     for a, pos in zip(args[0].data, args[0].positions):
+        # construct slices that correspond to the subarray. Todo: store these along with the array since they don't change after creation
         slices = tuple(slice(p, p + s) if sa != 1 else slice(None) for p, s, sa in zip(pos, a.shape, args[0].shape))
-        yield a, *tuple(b[slices] if isinstance(b, Array) else b for b in args[1:])
+
+        # slice each of the other arrays. If the array has length=1 along some dimension, treat that as broadcast axis.
+        def _slice(b_data):
+            if not isinstance(b_data, Array):
+                return b_data  # b is a scalar, don't slice
+            b_slices = tuple(s if sb != 1 else slice(None) for s, sb in zip(slices, b_data.shape))
+            return b_data[b_slices]
+
+        # enable broadcasting
+        yield a, *tuple(_slice(b) for b in args[1:])

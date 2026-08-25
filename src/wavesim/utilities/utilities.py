@@ -78,9 +78,11 @@ def _ulp(a: np.ndarray) -> float:
 
 def plot_difference(a: NDArray[np.number], b: NDArray[np.number], tolerance: float | np.ndarray):
     """Plot the difference between two arrays and the tolerance"""
+    # take a cross section along the longest axis
     section = list(s // 2 for s in a.shape)
     if len(section) > 0:
-        section[0] = slice(None)
+        longest = np.argmax(a.shape)
+        section[longest] = slice(None)
     a = a[*section]
     b = b[*section]
     if isinstance(tolerance, np.ndarray):
@@ -346,7 +348,7 @@ def acoustic_1d_homogeneous_pressure_analytical(x, frequency, c, rho, pixel_size
     """Analytical 1D acoustic pressure for a unit point source in a homogeneous medium.
 
     Leading-order continuous Green's function, adjusted for a discrete (pixel)
-    source of amplitude 1. 
+    source of amplitude 1.
 
     Args:
         x:          1D array of positions centred at the source (metres).
@@ -386,9 +388,7 @@ def acoustic_1d_homogeneous_velocity_analytical(x, frequency, c, rho, pixel_size
     return (pixel_size / 2.0) * np.sign(x) * np.exp(-1j * k * np.abs(x))
 
 
-def acoustic_1d_heterogeneous_pressure_analytical(
-    x, frequency, c1, rho1, c2, rho2, x_interface, pixel_size
-):
+def acoustic_1d_heterogeneous_pressure_analytical(x, frequency, c1, rho1, c2, rho2, x_interface, pixel_size):
     """Analytical 1D acoustic pressure for a point source in a two-layer medium.
 
     Source is at x=0 (beginning of region 1). The interface between the two
@@ -435,17 +435,10 @@ def acoustic_1d_heterogeneous_pressure_analytical(
     mask2 = x > x_interface
 
     # Region 1: incident + reflected wave
-    p_ref[mask1] = p0 * (
-        np.exp(-1j * k1 * x[mask1])
-        + r_coeff * np.exp(-1j * k1 * (2.0 * x_interface - x[mask1]))
-    )
+    p_ref[mask1] = p0 * (np.exp(-1j * k1 * x[mask1]) + r_coeff * np.exp(-1j * k1 * (2.0 * x_interface - x[mask1])))
 
     # Region 2: transmitted wave only
-    p_ref[mask2] = (
-        t_coeff * p0
-        * np.exp(-1j * k1 * x_interface)
-        * np.exp(-1j * k2 * (x[mask2] - x_interface))
-    )
+    p_ref[mask2] = t_coeff * p0 * np.exp(-1j * k1 * x_interface) * np.exp(-1j * k2 * (x[mask2] - x_interface))
 
     return p_ref, r_coeff, t_coeff
 
@@ -533,42 +526,42 @@ def acoustic_3d_sphere_analytical(
     # ------------------------------------------------------------------ #
     #  Wave numbers and geometry                                           #
     # ------------------------------------------------------------------ #
-    omega  = 2.0 * np.pi * frequency
-    k_out  = omega / c_background
-    k_in   = omega / c_sphere
+    omega = 2.0 * np.pi * frequency
+    k_out = omega / c_background
+    k_in = omega / c_sphere
 
     # Impedance contrast factor that appears in the boundary conditions
-    alpha  = (k_in * rho_background) / (k_out * rho_sphere)
+    alpha = (k_in * rho_background) / (k_out * rho_sphere)
 
     # Dimensionless size parameters evaluated at the sphere surface
-    ka  = k_out * R_sphere
-    kpa = k_in  * R_sphere
-    krs = k_out * np.abs(source_y)   # source distance from sphere centre
+    ka = k_out * R_sphere
+    kpa = k_in * R_sphere
+    krs = k_out * np.abs(source_y)  # source distance from sphere centre
 
     # Radial distance and polar angle cos(θ) from sphere centre
-    r_grid    = np.sqrt(X_grid**2 + Y_grid**2)
+    r_grid = np.sqrt(X_grid**2 + Y_grid**2)
     cos_theta = np.where(r_grid == 0, 0.0, Y_grid / r_grid)
 
-    mask_in  = r_grid <= R_sphere
+    mask_in = r_grid <= R_sphere
     mask_out = ~mask_in
 
     # ------------------------------------------------------------------ #
     #  Mie series summation                                               #
     # ------------------------------------------------------------------ #
     p_scat = np.zeros_like(X_grid, dtype=np.complex128)
-    p_int  = np.zeros_like(X_grid, dtype=np.complex128)
+    p_int = np.zeros_like(X_grid, dtype=np.complex128)
 
-    P0 = 1.0   # normalised source amplitude
+    P0 = 1.0  # normalised source amplitude
 
     for n in range(n_terms + 1):
         # Bessel / Hankel values at the sphere surface
-        jn_ka   = _jn(n,  np.array([ka]))[0]
-        djn_ka  = _djn(n, np.array([ka]))[0]
-        jn_kpa  = _jn(n,  np.array([kpa]))[0]
+        jn_ka = _jn(n, np.array([ka]))[0]
+        djn_ka = _djn(n, np.array([ka]))[0]
+        jn_kpa = _jn(n, np.array([kpa]))[0]
         djn_kpa = _djn(n, np.array([kpa]))[0]
-        hn_ka   = _hn(n,  np.array([ka]))[0]
-        dhn_ka  = _dhn(n, np.array([ka]))[0]
-        hn_krs  = _hn(n,  np.array([krs]))[0]
+        hn_ka = _hn(n, np.array([ka]))[0]
+        dhn_ka = _dhn(n, np.array([ka]))[0]
+        hn_krs = _hn(n, np.array([krs]))[0]
 
         # Common denominator for An and Cn
         den = dhn_ka * jn_kpa - alpha * djn_kpa * hn_ka
@@ -578,23 +571,23 @@ def acoustic_3d_sphere_analytical(
 
         # Anderson scattering coefficient A_n
         num_A = alpha * djn_kpa * jn_ka - djn_ka * jn_kpa
-        An    = inc_coeff * (num_A / den)
+        An = inc_coeff * (num_A / den)
 
         # Anderson interior coefficient C_n
         num_C = inc_coeff * (jn_ka * dhn_ka - djn_ka * hn_ka)
-        Cn    = num_C / den
+        Cn = num_C / den
 
         # Legendre polynomial P_n(cos θ)
         Pn = lpmv(0, n, cos_theta)
 
         # Accumulate contributions on the two regions
         p_scat[mask_out] += An * _hn(n, k_out * r_grid[mask_out]) * Pn[mask_out]
-        p_int[mask_in]   += Cn * _jn(n, k_in  * r_grid[mask_in])  * Pn[mask_in]
+        p_int[mask_in] += Cn * _jn(n, k_in * r_grid[mask_in]) * Pn[mask_in]
 
     # ------------------------------------------------------------------ #
     #  Incident field (3D point-source Green's function)                  #
     # ------------------------------------------------------------------ #
-    dist_src = np.sqrt(X_grid**2 + (Y_grid - source_y)**2)
+    dist_src = np.sqrt(X_grid**2 + (Y_grid - source_y) ** 2)
     # Avoid division by zero exactly at the source
     dist_src = np.where(dist_src == 0, np.finfo(float).tiny, dist_src)
     p_inc = P0 * np.exp(1j * k_out * dist_src) / (4.0 * np.pi * dist_src)
@@ -604,6 +597,6 @@ def acoustic_3d_sphere_analytical(
     # ------------------------------------------------------------------ #
     p_total = np.zeros_like(X_grid, dtype=np.complex128)
     p_total[mask_out] = p_inc[mask_out] + p_scat[mask_out]
-    p_total[mask_in]  = p_int[mask_in]
+    p_total[mask_in] = p_int[mask_in]
 
     return p_total, p_inc, p_scat, p_int

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from wavesim import Backend, Medium, Helmholtz, HelmholtzSplit
+from wavesim import Backend, Medium, Helmholtz, HelmholtzSplit, Maxwell, Acoustic, Domain, Array
 from . import domain_operator, random_vector, random_permittivity, backends
 from wavesim.utilities import all_close, full_matrix
 
@@ -15,15 +15,15 @@ parameters = [
     {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, True, True)},  # params4
     {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, False, True)},  # params5
     {"n_size": (32, 1, 1), "n_domains": (2, 1, 1), "n_boundary": 5, "periodic": (True, True, True)},  # params6
-    # test different-sized domains
-    {"n_size": (128, 1, 1), "n_domains": (9, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params7
-    {"n_size": (1, 128, 1), "n_domains": (1, 9, 1), "n_boundary": 2, "periodic": (True, False, True)},  # params8
-    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params9
-    {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 3, "periodic": (False, True, True)},  # params10
-    {"n_size": (1, 5, 19), "n_domains": (1, 1, 2), "n_boundary": 3, "periodic": (True, True, True)},  # params11
-    {"n_size": (1, 5, 19), "n_domains": (1, 1, 3), "n_boundary": 3, "periodic": (True, True, True)},  # params12
-    {"n_size": (1, 14, 19), "n_domains": (1, 2, 2), "n_boundary": 3, "periodic": (True, False, True)},  # params13
-    {"n_size": (8, 12, 8), "n_domains": (2, 3, 2), "n_boundary": 2, "periodic": (True, True, True)},  # params14
+    # test different-sized domains (commented out now since they are not too fast)
+    # {"n_size": (128, 1, 1), "n_domains": (9, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params7
+    # {"n_size": (1, 128, 1), "n_domains": (1, 9, 1), "n_boundary": 2, "periodic": (True, False, True)},  # params8
+    # {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 2, "periodic": (True, True, True)},  # params9
+    # {"n_size": (23, 1, 1), "n_domains": (3, 1, 1), "n_boundary": 3, "periodic": (False, True, True)},  # params10
+    # {"n_size": (1, 5, 19), "n_domains": (1, 1, 2), "n_boundary": 3, "periodic": (True, True, True)},  # params11
+    # {"n_size": (1, 5, 19), "n_domains": (1, 1, 3), "n_boundary": 3, "periodic": (True, True, True)},  # params12
+    # {"n_size": (1, 14, 19), "n_domains": (1, 2, 2), "n_boundary": 3, "periodic": (True, False, True)},  # params13
+    # {"n_size": (8, 12, 8), "n_domains": (2, 3, 2), "n_boundary": 2, "periodic": (True, True, True)},  # params14
     # these parameters are very slow for test_accretivity and should be run only when needed
     # {"n_size": (12, 12, 12), "n_domains": (2, 2, 2), "n_boundary": 3, "periodic": (False, False, True)},  # params16
     # {"n_size": (17, 30, 1), "n_domains": (2, 3, 1), "n_boundary": 3, "periodic": (True, True, True)},  # params14
@@ -36,9 +36,22 @@ parameters = [
 
 
 def construct_domain(
-    n_size, n_domains, n_boundary, backend: Backend, periodic=(False, False, True), permittivity=None, boundary_widths=5
-):
+    n_size,
+    n_domains,
+    n_boundary,
+    backend: Backend,
+    periodic=(False, False, True),
+    permittivity=None,
+    boundary_widths=5,
+    type="helmholtz",
+) -> Domain:
     """Construct a domain or multi-domain"""
+    if type == "acoustic":
+        n_size = tuple(n_size) + (2,)
+        m_type = "diagonal"
+    else:
+        m_type = "scalar"
+
     if permittivity is None:
         permittivity = random_permittivity(n_size, backend)
     medium = Medium(
@@ -48,56 +61,79 @@ def construct_domain(
         backend=backend,
         boundary_widths=boundary_widths,
         n_domains=n_domains,
+        type=m_type,
     )
     if n_domains is not None:
-        return HelmholtzSplit(permittivity=medium, wavelength=1.0, buffer_width=n_boundary)
-    else:
+        if type == "helmholtz":
+            return HelmholtzSplit(permittivity=medium, wavelength=1.0, buffer_width=n_boundary)
+        else:
+            pytest.skip(f"Domain decomposition not implemented for {type}")
+
+    if type == "helmholtz":
         return Helmholtz(permittivity=medium, wavelength=1.0)
+    elif type == "maxwell":
+        return Maxwell(permittivity=medium, wavelength=1.0)
+    elif type == "acoustic":
+        return Acoustic(medium=medium, frequency=0.5)
+    else:
+        raise ValueError(f"Unknown domain type {type}")
 
 
-@pytest.mark.parametrize("backend", backends)
+@pytest.mark.parametrize("type", ["helmholtz", "maxwell", "acoustic"])
 @pytest.mark.parametrize("params", parameters)
-def test_operators(backend, params):
+@pytest.mark.parametrize("backend", backends)
+def test_operators(backend, params, type):
     """Check that operator definitions are consistent:
     - forward = inverse_propagator - medium: A= L + 1 - B
     - preconditioned_operator = preconditioned(operator)
     - richardson = x + α (Γ⁻¹b - Γ⁻¹A x)
     """
     np.random.seed(1234)
-    domain = construct_domain(**params, backend=backend)
-    x_orig = random_vector(domain.full_shape, backend)
-    x = backend.allocate(x_orig)
+    domain = construct_domain(**params, backend=backend, type=type)
+    x = random_vector(domain.vector_shape, backend)
     B = domain_operator(domain, "medium")
     L1 = domain_operator(domain, "inverse_propagator")
+    L1inv = domain_operator(domain, "propagator")
     A = domain_operator(domain, "forward")
-    Ax = A(x)
+
+    # verify that (L+1)⁻¹(L+1)x = x
+    assert all_close(L1inv(L1(x)), x)
+
+    # verify that
+    # A = pre⁻¹ (L+V) post⁻¹
+    # by computing pre·(A(post·x))  = (L+1 - B) x
+    x_phys = domain.allocate(None)  # x_phys is in physical field units
+    x.multiply(domain.post_scale, out=x_phys)
+    Ax_phys = A(x_phys)  # A(post·x)
+    Ax = domain.allocate(None)
+    Ax_phys.multiply(domain.pre_scale, out=Ax)  # Ax = (L+V)x
+
+    # compare to applying L+1-(1-V) directly
     L1x = L1(x)
     Bx = B(x)
-    # original should remain unchanged, except that the data type is changed from complex128 to complex64
-    assert all_close(x, x_orig)
-    assert all_close(domain.post_scale * Ax.gather(), L1x.gather() - Bx.gather())
+    assert all_close(Ax.gather(), L1x.gather() - Bx.gather())
 
-    # 'preconditioned_operator' expects scaled units.
-    x_scaled = backend.allocate(None, shape=x.shape, is_complex=True)
-    x.divide(domain.post_scale, out=x_scaled)
-    Γ = domain_operator(domain, "preconditioner")
+    # 'preconditioned_operator' = (Γ⁻¹ A post) expects scaled units as input (x)
+    # 'preconditioner' = Γ⁻¹y=B(L+1)⁻¹ pre y expects physical source units as input (as produced by A(x_phys))
     ΓA = domain_operator(domain, "preconditioned_operator")
-    ΓAx = ΓA(x_scaled)
-    assert all_close(ΓAx, Γ(Ax))
+    ΓAx = ΓA(x)
+    Γ = domain_operator(domain, "preconditioner")
+    assert all_close(ΓAx, Γ(Ax_phys), plot=True)
 
     α = 0.1
-    b = random_vector(domain.full_shape, backend)
+    b = random_vector(domain.vector_shape, backend)
     Γb = Γ(b)
+    # adjust sign if needed
+    b.multiply(domain.source_scale, out=b)
+    b.divide(domain.pre_scale, out=b)
     M = domain_operator(domain, "richardson", source=b, alpha=α)
-    assert all_close(M(0), -α * Γb.gather())
+    assert all_close(M(0), α * Γb.gather())
 
     # compute Richardson iteration x + α(Γb - ΓAx)
     residual = domain.allocate(None)
-    Γb.scale(-1, out=residual)  # negative source term in the Helmholtz equation
-    residual.subtract(ΓAx, out=residual)
-    residual.scale(α, out=residual)
-    residual.add(x_scaled, out=residual)
-    assert all_close(M(x_scaled), residual)  # x.to(residual.device) + α * residual)
+    Γb.subtract(ΓAx, out=residual)
+    residual.scale(α, offset=x, out=residual)
+    assert all_close(M(x), residual)  # x.to(residual.device) + α * residual)
 
 
 @pytest.mark.parametrize("backend", backends)

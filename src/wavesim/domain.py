@@ -31,6 +31,7 @@ class Domain(metaclass=ABCMeta):
 
     pre_scale: Array | float
     post_scale: Array | complex
+    source_scale: Array | float
     shift: Array | complex
 
     def __init__(

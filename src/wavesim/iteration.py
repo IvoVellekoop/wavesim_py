@@ -4,6 +4,17 @@ from wavesim.engine import Array
 from wavesim.domain import Domain
 import numpy as np
 
+"""Various functions to evaluate (preconditioned) operators
+
+Note: three types of units are used!
+- physical source units: the unit of Ax=y in the original equation.
+- physical field units: the unit of x in the original equation
+- scaled units: dimensionless, used during the iteration.
+
+Conversion from physical source units to scaled units: s = pre·y
+Conversion from scaled units to physical field units: x = post·s
+"""
+
 
 def preconditioned_richardson(
     domain: Domain,
@@ -102,9 +113,9 @@ def preconditioned_iteration(
 ) -> float:
     """Run one preconditioned iteration.
 
-    Vectors `x` and `out` are in scaled units, meaning that they need to be multiplied by post_scale
-    to convert to the final solution in physical units.
-    Source term y is specified in _physical_ units.
+    Vectors `x` and `out` are in **scaled units**, meaning that they need to be multiplied by post_scale
+    to convert to the final solution in physical output units.
+    Source term `y` is specified in **physical input units**, which need to be multiplied by pre_scale to convert to scaled units..
 
     Args:
         domain: Domain object
@@ -137,25 +148,25 @@ def preconditioned_iteration(
     medium(x, out=tmp)  # [tmp] = B·x
     source.scale(domain.source_scale, offset=tmp, out=tmp)  # [tmp] = B·x + pre·y #todo: sign???
     propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + pre·y)
-    x.subtract(tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + pre·y) # todo: reverse subtract to get rid of sign in α?
-    medium(tmp, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + pre·y))
+    tmp.subtract(x, out=tmp)  # [tmp] = -x + (L+1)⁻¹ (B·x + pre·y)
+    medium(tmp, out=tmp)  # [tmp] = -Bx + B(L+1)⁻¹ (B·x + pre·y))
 
     # optionally compute norm of residual of preconditioned system
     retval = tmp.norm_squared() if compute_norm2 else 0.0
 
-    tmp.scale(-alpha, offset=x, out=out)  # [out] = x - α B x + α B (L+1)⁻¹ (B·x + c·y)
+    tmp.scale(alpha, offset=x, out=out)  # [out] = x - α B x + α B (L+1)⁻¹ (B·x + c·y)
     return retval
 
 
 def forward(domain: Domain, x: Array, *, out: Array):
     """Evaluates the forward operator A= pre⁻¹ (L + V) post⁻¹
 
-    `x` and `out` are both in physical units
+    `x` and `out` are in physical field and source units, respectively
 
     Args:
         domain: Domain object
-        x: Input.This array *will be overwritten* and must not be sparse!
-        out: output slot that will receive A x
+        x: Input in field units.This array *will be overwritten* and must not be sparse!
+        out: output in source units.
     """
     if x is out:
         raise ValueError("input and output must be different")
@@ -170,9 +181,9 @@ def forward(domain: Domain, x: Array, *, out: Array):
 def preconditioned_operator(domain: Domain, x: Array, *, out: Array):
     """Evaluates the preconditioned operator (Γ⁻¹ A post) x
 
-    Here, Γ⁻¹ = B (L+1)⁻¹ pre is the left preconditioner,
-    A = pre⁻¹ (L+V) post⁻¹
-    and post is a right preconditioner.
+    Here, A = pre⁻¹ (L+V) post⁻¹
+    Γ⁻¹ = B (L+1)⁻¹ pre is the left preconditioner,
+    and post is the right preconditioner.
 
     Input `x` and output `out` are both in scaled units (needs to be multiplied by `domain.post_scale` to get the physical units).
 
@@ -186,8 +197,8 @@ def preconditioned_operator(domain: Domain, x: Array, *, out: Array):
 
     Args:
         domain: Domain object
-        x: slot holding input x. *This slot will be overwritten!*
-        out: output slot that will receive A x
+        x: input in scaled units. *This slot will be overwritten!*
+        out: output in scaled units.
     """
     if x is out:
         raise ValueError("x and slot_out must be different")
@@ -201,11 +212,13 @@ def preconditioned_operator(domain: Domain, x: Array, *, out: Array):
 def preconditioner(domain: Domain, y: Array, *, out: Array):
     """Evaluates Γ⁻¹ = B(L+1)⁻¹ pre y
 
-    Note that this is only the left preconditioner and y is in physical units. Also see `preconditioned_operator`, which includes the right preconditioner too.
+    Note that this is only the left preconditioner and y is in physical input units.
+    Also see `preconditioned_operator`, which includes the right preconditioner too.
+    It also does not take into account a minus sign in the source if present.
 
     Args:
         domain: Domain object
-        y: Input in physical units
+        y: Input in source units
         out: output in scaled units
     """
     y.multiply(domain.pre_scale, out=out)

@@ -130,15 +130,20 @@ def source_list_to_sparse_array(sources: Sequence[tuple[np.ndarray, float_shape_
     This function is used to support the convertion in `simulate`.
     todo: rewrite all source functions to return SparseArrays, so that this function is no longer needed
     """
+    total_ndim = len(domain.vector_shape)
 
     def _expand_pos(pos: tuple[int, ...]) -> np.ndarray:
         """Prepend zeros to the position vector (so that default position of source is in element 0)"""
-        expanded_pos = np.zeros(len(domain.vector_shape), dtype=int)
+        expanded_pos = np.zeros(total_ndim, dtype=int)
         expanded_pos[-len(pos) :] = pos
         return expanded_pos
 
+    def _allocate_data(d: np.ndarray) -> Array:
+        """Prepend singleton dimensions to the source data"""
+        full_shape = (1,) * (total_ndim - d.ndim) + d.shape
+        return domain.backend.allocate(d.reshape(full_shape))
+
     top_left = [s.start if s.start is not None else 0 for s in domain.roi_slices]
-    top_left = np.asarray([0] * domain.element_ndim + top_left)
-    data = [domain.backend.allocate(s[0]) for s in sources]
-    positions = [_expand_pos(s[1]) for s in sources]
+    data = [_allocate_data(s[0]) for s in sources]
+    positions = [_expand_pos(s[1]) + top_left for s in sources]
     return SparseArray(data, at=positions, shape=domain.vector_shape)

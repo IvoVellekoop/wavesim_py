@@ -35,7 +35,7 @@ def compute_acoustic_potential(
         frequency: Frequency (Hz).
 
     Returns:
-        numpy array with shape [...c.shape, 2], containing columns [1/κ, ρ] with κ the Young's modulus and ρ the density
+        numpy array with shape [...c.shape, 2], containing columns [κ, ρ] with κ the compressibility (complex, incorporating absorption) and ρ the density (real)
     """
     result = np.empty(c.shape + (2,), dtype=(np.complex128 if c.dtype == np.float64 else np.complex64))
     omega = 2.0 * np.pi * frequency
@@ -48,11 +48,12 @@ def compute_acoustic_potential(
 @numba.njit(fastmath=True, cache=True)
 def _compute_acoustic_potential(c, rho, a, omega, out):
     # convert the sound speed squared to a complex number to incorporate absorption
+    # this function is implemented with numba.njit to prevent allocation of intermediate arrays
     delta = 2.0 * a * c / omega
     c2_complex = c**2 / (1.0 - 1j * delta)
-    # use κ=ρc², this incorporates the absorption as imaginary component of κ
-    kappa = rho * c2_complex
-    out[..., 0] = 1.0 / kappa
+    # use c²=1/(ρκ), this incorporates the absorption as imaginary component of κ
+    kappa = 1 / (rho * c2_complex)
+    out[..., 0] = kappa
     out[..., 1] = rho
     return out
 
@@ -67,12 +68,9 @@ class Acoustic(Domain):
 
     Args:
         medium: Medium object of 'acoustic' type. The medium has two components:
-            - κ·ρ (complex) where κ is the modulus and ρ is the mass density.
-            Equivalent to a complex sound speed squared (including absorption).
-            This component is equivalent to the `permittivity` in the Helmholtz and Maxwell equations.
-            To compute the complex sound speed from a real sound speed and absorption coefficient,
-            use the `compute_acoustic_potential` helper function.
-            - A density ρ (real).
+            - κ (complex) compressibility
+            - ρ (real) mass density.
+            (also see `compute_acoustic_potential`)
         frequency: The temporal frequency of the wave equation.
         pixel_size: The physical size of a single grid cell (pixel/voxel).
         periodic: A tuple of booleans indicating whether the domain is periodic
@@ -94,7 +92,7 @@ class Acoustic(Domain):
     _inverse_kernel: Callable[[NumpyArray | CupyArray, NumpyArray | CupyArray], None]
     pre_scale: Array
     post_scale: Array
-    shift: Array
+    shift: Array  # todo: remove shift parameter?
 
     def __init__(
         self,
@@ -110,21 +108,27 @@ class Acoustic(Domain):
         if medium.blocked:
             raise ValueError("Blocked media are not supported.")
 
-        # estimate wavelength. Use c²=κ/ρ
+        # estimate wavelength. Use c²=1/(κρ)
         # todo: currently computes center wavelength
         # we could also do a worst-case estimate sqrt((center[0] - radius[0])/(center[1]+radius[1]))
         super().__init__(medium=medium, vector_shape=(4, *medium.full_shape))
-        c_center = np.sqrt(abs(medium.center[0] / medium.center[1]))
+        c_center = np.sqrt(1 / abs(medium.center[0] * medium.center[1]))  # c=sqrt(1/(κρ))
         self._medium.check_pixel_size(c_center / frequency)
 
         self.omega = float(2.0 * np.pi * frequency)
         self.frequency = float(frequency)
         self.staggered = bool(staggered)
-        self.pre_scale, self.post_scale, self.shift = self._medium._scale(base_scale=-0.95j)  # type: ignore
-
-        # todo: reverse so that 1st component is pressure?
+        pre_scale, post_scale, shift = self._medium._scale(base_scale=-0.95j)  # type: ignore
+        # pre- and post- scale are only 2-elements (compressibility + density). Repeat the last term
+        # so that we have a 4-element vector in pre_scale / post_scale
         # omega is (not included in the medium scaling, so we need to divide by it here)
-        self.post_scale.multiply(1.0 / self.omega, out=self.post_scale)
+        # todo: put pressure coefficient first!
+        vdim = len(self.vector_shape)
+
+        self.pre_scale = self.backend.allocate(pre_scale[[1, 1, 1, 0]], is_complex=False).roll_axis(1, ndim=vdim)
+        self.source_scale = self.pre_scale
+        self.post_scale = self.backend.allocate(post_scale[[1, 1, 1, 0]] / self.omega).roll_axis(1, vdim)
+        self.shift = self.backend.allocate(shift)
 
         # =====================================================================
         # K-SPACE COORDINATES
@@ -135,17 +139,19 @@ class Acoustic(Domain):
         # this means that the blocks with the k-space coordinates (the gradient operator) are scaled
         # with -pre_scale[0] * post_scale[1], and -pre_scale[1] * posts_scale[0]
         # Use the scale for the velocity component ([0]), and keep track of the relative scale of the pressure component ([-1])
+        # the kernels are already rotated to the respective axes (in medim.coordinates_f), but we need to add
+        # a single leading dimension to index the vector elements (pressure and velocity)
         # =====================================================================
 
-        k_scale: float = -(-1.0j * self.pre_scale[0] * self.post_scale[1]).real
-        assert np.allclose(k_scale, -(-1.0j * self.pre_scale[1] * self.post_scale[0]).real)
+        k_scale: float = -(-1.0j * pre_scale[0] * post_scale[1] / self.omega).real
+        assert np.allclose(k_scale, -(-1.0j * pre_scale[1] * post_scale[0] / self.omega).real)
         self.kernels = tuple(
-            self.backend.allocate(k_scale * medium.coordinates_f(d)).roll_axis(d + 1, ndim=self.ndim)
+            self.backend.allocate(k_scale * medium.coordinates_f(d)).roll_axis(0, ndim=self.ndim + 1)
             for d in range(self.ndim)
         )
 
-        alpha: complex = self.shift[1]  # density shift (applied to velocity components)
-        beta: complex = self.shift[0]  # compressibility shift (applied to pressure component)
+        beta: complex = shift[0]  # compressibility shift (applied to pressure component)
+        alpha: complex = shift[1]  # density shift (applied to velocity components)
 
         if isinstance(medium.backend, NumpyBackend):
             # todo: if staggered
@@ -159,7 +165,9 @@ class Acoustic(Domain):
             self._inverse_kernel = lambda x, out: _cupy_inverse_acoustic_kernel(x.d, kx, ky, kz, alpha, beta, out.d)
 
         if staggered:
-            raise NotImplementedError("Staggered grid is not yet implemented in this version of the code.")
+            print(
+                "Warning: staggered grid is not yet implemented in this version of the code. Using non-staggered version"
+            )
         #     rho_stag = []
         #     for d in range(self.ndim):
         #         # Our FFT convention evaluates at +1/2 pixel, so we average with the NEXT neighbor

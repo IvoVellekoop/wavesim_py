@@ -12,7 +12,7 @@ from wavesim.utilities import (
     acoustic_1d_homogeneous_velocity_analytical,
     acoustic_1d_heterogeneous_pressure_analytical,
     acoustic_3d_sphere_analytical,
-    get_staggered_coordinates,
+    get_staggered_coordinates, DisplayCallback,
 )
 
 PLOT_RESULTS = False
@@ -259,6 +259,7 @@ def test_1d_heterogeneous_acoustic(use_gpu):
         staggered=True,
         threshold=1e-6,
         boundary_width=boundary_width,
+        display=True,
     )
     p_sim = u[3, :]
 

@@ -27,7 +27,6 @@ def simulate_acoustic(
     full_residuals: bool = False,
     crop_boundaries: bool = True,
     callback: Optional[Callable] = None,
-    sponge: bool = True,
     staggered: bool = True,
     display: bool = False,
     display_component: int = 3,
@@ -77,8 +76,6 @@ def simulate_acoustic(
             returned field. Default is True.
         callback: Optional[Callable], called after each iteration. If provided,
             overrides the built-in display callback.
-        sponge: bool, if True, applies a physical absorption sponge layer to the
-            boundaries. Default is True.
         display: bool, if True, show a live matplotlib display of the field and
             convergence during the simulation. Ignored if callback is provided.
             Default is False.
@@ -105,9 +102,6 @@ def simulate_acoustic(
         if not isinstance(arr, (np.ndarray, Array)):
             raise TypeError(f"{name} must be a numpy array or WaveSim Array")
 
-    factory = CupyArray if use_gpu else NumpyArray
-    ndim = 3  # always 3-D grids
-
     # ------------------------------------------------------------------
     # 1. Compute boundary widths in pixels (per-dimension, per-side)
     # ------------------------------------------------------------------
@@ -119,42 +113,6 @@ def simulate_acoustic(
         bw = np.asarray(5.0 * lambda_max / pixel_size).astype(int)
     else:
         bw = np.asarray(boundary_width).astype(int)
-
-    # # ------------------------------------------------------------------
-    # # 2.5 Add a Physical Absorption Sponge Layer to the boundaries
-    # # ------------------------------------------------------------------
-    # if sponge:
-    #     a_cpu = a_padded.gather()  # Extract numpy array (Nx, Ny, Nz) for scalar field
-    #     for d in range(ndim):
-    #         left_w = int(bw[d, 0])
-    #         right_w = int(bw[d, 1])
-    #         if left_w == 0 and right_w == 0:
-    #             continue
-
-    #         spatial_size = a_cpu.shape[d]
-    #         full_filter = np.zeros(spatial_size, dtype=a_cpu.dtype)
-
-    #         if left_w > 0:
-    #             L_m = left_w * pixel_size
-    #             max_alpha = 50.0 / L_m if L_m > 0 else 0.0
-    #             x_l = np.linspace(1, 0, left_w)
-    #             full_filter[:left_w] = max_alpha * (x_l**3)
-
-    #         if right_w > 0:
-    #             L_m = right_w * pixel_size
-    #             max_alpha = 50.0 / L_m if L_m > 0 else 0.0
-    #             x_r = np.linspace(0, 1, right_w)
-    #             full_filter[-right_w:] = max_alpha * (x_r**3)
-
-    #         shape = [1] * ndim
-    #         shape[d] = spatial_size
-    #         a_cpu += full_filter.reshape(shape)
-    #    copy(a_cpu, out=a_padded)
-
-    #     # ROI slices for later cropping
-    #     roi = tuple(slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None) for d in range(ndim))
-    # else:
-    #     roi = tuple(slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None) for d in range(ndim))
 
     backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
     medium = Medium(

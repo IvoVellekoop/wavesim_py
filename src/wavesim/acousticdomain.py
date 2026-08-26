@@ -202,7 +202,7 @@ class Acoustic(Domain):
         if isinstance(x, NumpyArray):
             _numba_medium_kernel(x.d, self._medium.permittivity.d, out.d)  # type: ignore
         elif isinstance(x, CupyArray):
-            _cupy_medium_kernel(x.d, *self._medium.permittivity.d, out.d)  # type: ignore
+            _cupy_medium_kernel(x.d, self._medium.permittivity.d, out.d)  # type: ignore
         else:
             raise ValueError(f"Unsupported array type {type(x)}")
 

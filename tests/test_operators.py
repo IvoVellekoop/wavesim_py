@@ -80,8 +80,8 @@ def construct_domain(
 
 
 @pytest.mark.parametrize("type", ["helmholtz", "maxwell", "acoustic"])
-@pytest.mark.parametrize("params", parameters)
 @pytest.mark.parametrize("backend", backends)
+@pytest.mark.parametrize("params", parameters)
 def test_operators(backend, params, type):
     """Check that operator definitions are consistent:
     - forward = inverse_propagator - medium: A= L + 1 - B
@@ -97,7 +97,7 @@ def test_operators(backend, params, type):
     A = domain_operator(domain, "forward")
 
     # verify that (L+1)⁻¹(L+1)x = x
-    assert all_close(L1inv(L1(x)), x)
+    assert all_close(L1inv(L1(x)), x, plot=True)
 
     # verify that
     # A = pre⁻¹ (L+V) post⁻¹
@@ -151,15 +151,16 @@ def test_accretivity_homogeneous(backend):
     source = domain.allocate(0)
     assert_accretive(domain_operator(domain, "propagator"), "(L + 1)^-1", real_min=0.0)
     assert_accretive(domain_operator(domain, "medium"), "B", norm_max=0.96, norm_offset=1.0)
-    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, pre_factor=domain.post_scale)
+    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, post_scale=domain.post_scale)
     assert_accretive(domain_operator(domain, "inverse_propagator"), "L + 1", real_min=1.0 - 1e-6)
     assert_accretive(domain_operator(domain, "preconditioned_operator"), "ΓA", norm_max=1.0, norm_offset=1.0)
     assert_accretive(domain_operator(domain, "richardson", alpha=0.75, source=source), "1- α ΓA", norm_max=1.0)
 
 
-@pytest.mark.parametrize("params", parameters)
+@pytest.mark.parametrize("type", ["helmholtz", "maxwell", "acoustic"])
 @pytest.mark.parametrize("backend", backends)
-def test_accretivity(backend, params):
+@pytest.mark.parametrize("params", parameters)
+def test_accretivity(backend, params, type):
     """Checks norm and lower bound of real part for various operators
 
     B (medium) should have real part between -0.05 and 1.0 (if we don't put the absorption in V0. If we do, the upper
@@ -173,23 +174,28 @@ def test_accretivity(backend, params):
 
     We include a small tolerance of 1e-6 to account for numerical errors.
     """
-    domain = construct_domain(backend=backend, **params)
+    domain = construct_domain(backend=backend, type=type, **params)
     source = domain.allocate(0)
     assert_accretive(domain_operator(domain, "propagator"), "(L + 1)^-1", real_min=0.0)
     assert_accretive(domain_operator(domain, "medium"), "B", norm_max=0.96, norm_offset=1.0)
-    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, pre_factor=domain.post_scale)
+    assert_accretive(domain_operator(domain, "forward"), "A", real_min=-1e-6, post_scale=domain.post_scale)
     assert_accretive(domain_operator(domain, "inverse_propagator"), "L + 1", real_min=1.0 - 1e-6)
     assert_accretive(domain_operator(domain, "preconditioned_operator"), "ΓA", norm_max=1.0, norm_offset=1.0)
     assert_accretive(domain_operator(domain, "richardson", alpha=0.75, source=source), "1- α ΓA", norm_max=1.0)
 
 
-def assert_accretive(operator, name, *, real_min=None, real_max=None, norm_max=None, norm_offset=None, pre_factor=None):
+def assert_accretive(operator, name, *, real_min=None, real_max=None, norm_max=None, norm_offset=None, post_scale=None):
     """Helper function to check if an operator is accretive, and to compute the norm around a given offset.
     This function constructs a full matrix from the operator, so it only works if the domain is not too large.
     """
     M = full_matrix(operator)
-    if pre_factor is not None:
-        M *= pre_factor
+    if post_scale is not None:
+        if isinstance(post_scale, Array):  # post_scale is a diagonal matrix
+            post_scale = post_scale.gather().reshape(-1, 1)
+            M_scaled = post_scale * M.reshape(len(post_scale), -1)
+            M = M_scaled.reshape(M.shape)
+        else:
+            M *= post_scale
 
     # import matplotlib.pyplot as plt
     # eigs = np.linalg.eigvals(M)

@@ -377,6 +377,9 @@ class Medium:
         elif self.type == "diagonal":
             scale = base_scale / self.radius
             shift = scale * self.center + 1.0
+            self.permittivity.scale(
+                self.backend.allocate(-scale), offset=self.backend.allocate(shift), out=self.permittivity
+            )
             pre_scale = np.sqrt(1 / self.radius)
             post_scale = base_scale * pre_scale
         else:

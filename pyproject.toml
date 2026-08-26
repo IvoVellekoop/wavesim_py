@@ -52,5 +52,5 @@ testpaths = ["tests"]
 # run tests in parallel using 8 workers
 # more may exhaust cuda memory on low-end GPUs.
 # note: turn this option off if you encounter memory corruption issues in CuPy
-# addopts = "-n8"
+addopts = "-n8"
 

@@ -146,7 +146,7 @@ class Acoustic(Domain):
         k_scale: float = -(-1.0j * pre_scale[0] * post_scale[1] / self.omega).real
         assert np.allclose(k_scale, -(-1.0j * pre_scale[1] * post_scale[0] / self.omega).real)
         self.kernels = tuple(
-            self.backend.allocate(k_scale * medium.coordinates_f(d)).roll_axis(0, ndim=self.ndim + 1)
+            self.backend.allocate(k_scale * medium.coordinates_f(d)).roll_axis(0, ndim=self.ndim)
             for d in range(self.ndim)
         )
 
@@ -162,10 +162,10 @@ class Acoustic(Domain):
             kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
             # todo: if staggered
             self._kernel = lambda x, out: _cupy_acoustic_kernel(
-                x.d[0], x.d[1], x.d[2], x.d[3], kx, ky, kz, alpha, beta, out.d
+                x.d[0], x.d[1], x.d[2], x.d[3], kx, ky, kz, alpha, beta, out.d[0], out.d[1], out.d[2], out.d[3]
             )
             self._inverse_kernel = lambda x, out: _cupy_inverse_acoustic_kernel(
-                x.d[0], x.d[1], x.d[2], x.d[3], kx, ky, kz, alpha, beta, out.d
+                x.d[0], x.d[1], x.d[2], x.d[3], kx, ky, kz, alpha, beta, out.d[0], out.d[1], out.d[2], out.d[3]
             )
 
         if staggered:
@@ -202,7 +202,7 @@ class Acoustic(Domain):
         if isinstance(x, NumpyArray):
             _numba_medium_kernel(x.d, self._medium.permittivity.d, out.d)  # type: ignore
         elif isinstance(x, CupyArray):
-            _cupy_medium_kernel(*x.d, *self._medium.permittivity.d, *out.d)  # type: ignore
+            _cupy_medium_kernel(x.d, *self._medium.permittivity.d, out.d)  # type: ignore
         else:
             raise ValueError(f"Unsupported array type {type(x)}")
 
@@ -250,10 +250,10 @@ def _numba_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, out):
 
     # Back-substitute velocity
     inv_alpha = 1.0 / alpha
-    out[3] = p_out
     out[0] = inv_alpha * (x[0] - 1j * k_x * p_out)
     out[1] = inv_alpha * (x[1] - 1j * k_y * p_out)
     out[2] = inv_alpha * (x[2] - 1j * k_z * p_out)
+    out[3] = p_out
 
 
 @numba.njit(cache=True, fastmath=True)
@@ -322,47 +322,25 @@ def _numba_inverse_staggered_acoustic_kernel(
 
 # --- Collocated CuPy kernels ---
 @cupy.fuse
-def _cupy_acoustic_kernel(
-    x_x,
-    x_y,
-    x_z,
-    x_p,
-    k_x,
-    k_y,
-    k_z,
-    alpha,
-    beta,
-    out,
-):
+def _cupy_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta, out_x, out_y, out_z, out_p):
     K_dot_v = k_x * x_x + k_y * x_y + k_z * x_z
     K2 = k_x * k_x + k_y * k_y + k_z * k_z
     inv_mu = 1.0 / (K2 + alpha * beta)
     p_out = inv_mu * (alpha * x_p - 1j * K_dot_v)
     inv_alpha = 1.0 / alpha
-    out[0] = inv_alpha * (x_x - 1j * k_x * p_out)
-    out[1] = inv_alpha * (x_y - 1j * k_y * p_out)
-    out[2] = inv_alpha * (x_z - 1j * k_z * p_out)
-    out[3] = p_out
+    out_x[:] = inv_alpha * (x_x - 1j * k_x * p_out)
+    out_y[:] = inv_alpha * (x_y - 1j * k_y * p_out)
+    out_z[:] = inv_alpha * (x_z - 1j * k_z * p_out)
+    out_p[:] = p_out
 
 
 @cupy.fuse
-def _cupy_inverse_acoustic_kernel(
-    x_x,
-    x_y,
-    x_z,
-    x_p,
-    k_x,
-    k_y,
-    k_z,
-    alpha,
-    beta,
-    out,
-):
+def _cupy_inverse_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta, out_x, out_y, out_z, out_p):
     K_dot_v = k_x * x_x + k_y * x_y + k_z * x_z
-    out[0] = alpha * x_x + 1j * k_x * x_p
-    out[1] = alpha * x_y + 1j * k_y * x_p
-    out[2] = alpha * x_z + 1j * k_z * x_p
-    out[3] = 1j * K_dot_v + beta * x_p
+    out_x[:] = alpha * x_x + 1j * k_x * x_p
+    out_y[:] = alpha * x_y + 1j * k_y * x_p
+    out_z[:] = alpha * x_z + 1j * k_z * x_p
+    out_p[:] = 1j * K_dot_v + beta * x_p
 
 
 # --- Staggered CuPy kernels ---

@@ -174,6 +174,7 @@ def test_accretivity(backend, params, type):
 
     We include a small tolerance of 1e-6 to account for numerical errors.
     """
+    np.random.seed(1234)
     domain = construct_domain(backend=backend, type=type, **params)
     source = domain.allocate(0)
     assert_accretive(domain_operator(domain, "propagator"), "(L + 1)^-1", real_min=0.0)

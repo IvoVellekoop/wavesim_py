@@ -209,21 +209,23 @@ class Acoustic(Domain):
 
 @numba.njit(cache=True, fastmath=True)
 def _numba_medium_kernel(x, b, out):
+    rho = b[..., 1]
     kappa = b[..., 0]
-    out[0] = x[0] * kappa
-    out[1] = x[1] * kappa
-    out[2] = x[2] * kappa
-    out[3] = x[3] * b[..., 1]  # rho
+    out[0] = x[0] * rho
+    out[1] = x[1] * rho
+    out[2] = x[2] * rho
+    out[3] = x[3] * kappa
 
 
 # @cupy.fuse()
 # note: fuse does not work with indexing. it is also not really needed since operation is done per slice anyway
 def _cupy_medium_kernel(x, b, out):
+    rho = b[..., 1]
     kappa = b[..., 0]
-    out[0] = x[0] * kappa
-    out[1] = x[1] * kappa
-    out[2] = x[2] * kappa
-    out[3] = x[3] * b[..., 1]  # rho
+    out[0] = x[0] * rho
+    out[1] = x[1] * rho
+    out[2] = x[2] * rho
+    out[3] = x[3] * kappa
 
 
 # =========================================================================

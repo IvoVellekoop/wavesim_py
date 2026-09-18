@@ -2,6 +2,7 @@ from types import NotImplementedType
 from typing import Any, Sequence, Generator, overload
 from numba import njit
 
+import os
 import numpy as np
 from numpy.typing import NDArray
 import scipy
@@ -9,6 +10,17 @@ import scipy
 from wavesim.engine import blockarray
 from wavesim.engine.array import Backend, scalar, Array
 from wavesim.engine.index_utils import shape_like, array_index, array_slices
+
+
+def _fft_workers() -> int:
+    """Determine the number of workers to use for FFT computations."""
+    override = os.environ.get("VMC_FFT_WORKERS")
+    if override:
+        return max(1, int(override))
+    try:
+        return max(1, len(os.sched_getaffinity(0)))  # respects taskset/cgroup pinning
+    except AttributeError:  # not Linux
+        return max(1, os.cpu_count() or 1)
 
 
 class NumpyBackend(Backend):
@@ -158,16 +170,16 @@ class NumpyArray(Array):
             raise TypeError("Output must be a NumpyArray")
         if out.d.shape != self.d.shape:
             raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
-        out.d = scipy.fft.fftn(self.d, axes=axes, overwrite_x=(self is out))
+        out.d = scipy.fft.fftn(self.d, axes=axes, overwrite_x=(self is out), workers=_fft_workers())
 
-    def ifft(self, /, *, axes: tuple[int, ...], out: "NumpyArray"):
-        """Perform an inverse FFT along the specified axis"""
+    def ifft(self, norm: str = None, /, *, axes: tuple[int, ...], out: "NumpyArray"):
+        """Perform an in-place inverse FFT along the specified axis"""
         # todo: prevent new memory allocation
         if not isinstance(out, NumpyArray):
             raise TypeError("Output must be a NumpyArray")
         if out.d.shape != self.d.shape:
             raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
-        out.d = scipy.fft.ifftn(self.d, axes=axes, overwrite_x=(self is out))
+        out.d = scipy.fft.ifftn(self.d, axes=axes, norm=norm, overwrite_x=(self is out), workers=_fft_workers())
 
     @property
     def is_full(self):

@@ -51,15 +51,37 @@ class Maxwell(Domain):
         # select the proper kernels for this backend
         if isinstance(self.backend, NumpyBackend):
             kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
-            self._kernel = lambda x, out: _numba_maxwell_kernel(x.d, kx, ky, kz, self.shift, out.d)
-            self._inverse_kernel = lambda x, out: _numba_inverse_maxwell_kernel(x.d, kx, ky, kz, self.shift, out.d)
+            self._kernel = lambda x, out: _numba_maxwell_kernel(x.d, kx, ky, kz, self.shift, x.d[0].size, out.d)
+            self._inverse_kernel = lambda x, out: _numba_inverse_maxwell_kernel(
+                x.d, kx, ky, kz, self.shift, x.d[0].size, out.d
+            )
         elif isinstance(self.backend, CupyBackend):
             kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
             self._kernel = lambda x, out: _cupy_maxwell_kernel(
-                x.d[0], x.d[1], x.d[2], kx, ky, kz, self.shift, out.d[0], out.d[1], out.d[2]
+                x.d[0],
+                x.d[1],
+                x.d[2],
+                kx,
+                ky,
+                kz,
+                self.shift,
+                x.d[0].size,
+                out.d[0],
+                out.d[1],
+                out.d[2],
             )
             self._inverse_kernel = lambda x, out: _cupy_inverse_maxwell_kernel(
-                x.d[0], x.d[1], x.d[2], kx, ky, kz, self.shift, out.d[0], out.d[1], out.d[2]
+                x.d[0],
+                x.d[1],
+                x.d[2],
+                kx,
+                ky,
+                kz,
+                self.shift,
+                x.d[0].size,
+                out.d[0],
+                out.d[1],
+                out.d[2],
             )
         else:
             raise ValueError(f"Unsupported backend {type(self.backend)}")
@@ -81,6 +103,7 @@ def _numba_maxwell_kernel(
     k_y: np.ndarray,
     k_z: np.ndarray,
     shift: complex,
+    numel: int,
     out: np.ndarray,
 ):
     """Applies the operator (L+1)⁻¹ E, which is the dyadic Green's function for vector field propagation
@@ -92,13 +115,25 @@ def _numba_maxwell_kernel(
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
     g = 1.0 / k2s
     divergence = ii_shift * (k_x * x[0] + k_y * x[1] + k_z * x[2])  # ikᵀ/shift
-    out[0] = g * (x[0] + k_x * divergence)
-    out[1] = g * (x[1] + k_y * divergence)
-    out[2] = g * (x[2] + k_z * divergence)
+    out[0] = g * (x[0] + k_x * divergence) / numel
+    out[1] = g * (x[1] + k_y * divergence) / numel
+    out[2] = g * (x[2] + k_z * divergence) / numel
 
 
 @cupy.fuse
-def _cupy_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, out_x, out_y, out_z):
+def _cupy_maxwell_kernel(
+    x_x,
+    x_y,
+    x_z,
+    k_x,
+    k_y,
+    k_z,
+    shift,
+    numel,
+    out_x,
+    out_y,
+    out_z,
+):
     """Applies the operator (L+1)⁻¹ E, which is the dyadic Green's function for vector field propagation
     with the damping term included.
 
@@ -133,9 +168,9 @@ def _cupy_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, out_x, out_y, out_
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift  # i(kᵀk)+shift
     g = 1.0 / k2s  # vector wave equation Green's function g=[i(kᵀk)+shift]⁻¹
     divergence = ii_shift * (k_x * x_x + k_y * x_y + k_z * x_z)  # [1.0j/ shift]kᵀ·E
-    out_x[:] = g * (x_x + k_x * divergence)
-    out_y[:] = g * (x_y + k_y * divergence)
-    out_z[:] = g * (x_z + k_z * divergence)
+    out_x[:] = g * (x_x + k_x * divergence) / numel
+    out_y[:] = g * (x_y + k_y * divergence) / numel
+    out_z[:] = g * (x_z + k_z * divergence) / numel
 
 
 @numba.njit(cache=True, fastmath=True)
@@ -145,6 +180,7 @@ def _numba_inverse_maxwell_kernel(
     k_y: np.ndarray,
     k_z: np.ndarray,
     shift: complex,
+    numel: int,
     out: np.ndarray,
 ):
     """Applies the operator (L+1) x, which is the dyadic Green's function for vector field propagation
@@ -158,15 +194,27 @@ def _numba_inverse_maxwell_kernel(
     """
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
     divergence = -1.0j * (k_x * x[0] + k_y * x[1] + k_z * x[2])  # -ikᵀ
-    out[0] = k2s * x[0] + k_x * divergence
-    out[1] = k2s * x[1] + k_y * divergence
-    out[2] = k2s * x[2] + k_z * divergence
+    out[0] = (k2s * x[0] + k_x * divergence) / numel
+    out[1] = (k2s * x[1] + k_y * divergence) / numel
+    out[2] = (k2s * x[2] + k_z * divergence) / numel
 
 
 @cupy.fuse
-def _cupy_inverse_maxwell_kernel(x_x, x_y, x_z, k_x, k_y, k_z, shift, out_x, out_y, out_z):
+def _cupy_inverse_maxwell_kernel(
+    x_x,
+    x_y,
+    x_z,
+    k_x,
+    k_y,
+    k_z,
+    shift,
+    numel,
+    out_x,
+    out_y,
+    out_z,
+):
     k2s = 1.0j * (k_x * k_x + k_y * k_y + k_z * k_z) + shift
-    divergence = -1.0j * (k_x * x_x + k_y * x_y + k_z * x_z)  # -ikᵀ
-    out_x[:] = k2s * x_x + k_x * divergence
-    out_y[:] = k2s * x_y + k_y * divergence
-    out_z[:] = k2s * x_z + k_z * divergence
+    divergence = -1.0j * (k_x * x_x + k_y * x_y + k_z * x_z)
+    out_x[:] = (k2s * x_x + k_x * divergence) / numel
+    out_y[:] = (k2s * x_y + k_y * divergence) / numel
+    out_z[:] = (k2s * x_z + k_z * divergence) / numel

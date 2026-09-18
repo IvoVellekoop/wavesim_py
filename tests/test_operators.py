@@ -2,15 +2,16 @@ import numpy as np
 import pytest
 
 from wavesim import Backend, Medium, Helmholtz, HelmholtzSplit, Maxwell, Acoustic, Domain, Array
+from wavesim.engine import expand_input
 from . import domain_operator, random_vector, random_permittivity, backends
-from wavesim.utilities import all_close, full_matrix
+from wavesim.utilities import all_close, full_matrix, expand_source_shape
 
 """ Performs checks on the operators represented as matrices (accretivity, norm)."""
 
 parameters = [
     {"n_size": (1, 1, 12), "n_domains": None, "n_boundary": 0, "periodic": (True, True, True)},  # params0
-    {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 0, "periodic": (True, True, True)},  # params1
-    {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 5, "periodic": (True, True, False)},  # params2
+    {"n_size": (1, 1, 12), "n_domains": None, "n_boundary": 0, "periodic": (True, True, False)},  # params0
+    {"n_size": (1, 1, 12), "n_domains": (1, 1, 1), "n_boundary": 0, "periodic": (True, True, True)},  # params2
     {"n_size": (1, 1, 32), "n_domains": (1, 1, 2), "n_boundary": 5, "periodic": (True, True, True)},  # params3
     {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, True, True)},  # params4
     {"n_size": (1, 32, 1), "n_domains": (1, 2, 1), "n_boundary": 5, "periodic": (True, False, True)},  # params5
@@ -49,8 +50,10 @@ def construct_domain(
     if type == "acoustic":
         n_size = tuple(n_size) + (2,)
         m_type = "diagonal"
+        #boundary_strength_relative = (0.5, 0.0)
     else:
         m_type = "scalar"
+        #boundary_strength_relative = 0.5
 
     if permittivity is None:
         permittivity = random_permittivity(n_size, backend)
@@ -62,6 +65,7 @@ def construct_domain(
         boundary_widths=boundary_widths,
         n_domains=n_domains,
         type=m_type,
+        #boundary_strength_relative=boundary_strength_relative,
     )
     if n_domains is not None:
         if type == "helmholtz":

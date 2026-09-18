@@ -279,8 +279,8 @@ class Array(ABC):
         """Perform an FFT along the specified axis"""
         raise NotImplementedError(f"fft not implemented for {type(self)}->{type(out)}")
 
-    def ifft(self, /, *, axes: tuple[int, ...], out: "Array"):
-        """Perform an inverse FFT along the specified axis"""
+    def ifft(self, norm: str = None, /, *, axes: tuple[int, ...], out: "Array"):
+        """Perform an in-place inverse FFT along the specified axis"""
         raise NotImplementedError(f"ifft not implemented for {type(self)}->{type(out)}")
 
 

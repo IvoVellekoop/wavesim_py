@@ -121,7 +121,7 @@ class Domain(metaclass=ABCMeta):
 
         x.fft(axes=self.fft_axes, out=out)
         self._kernel(out, out=out)
-        out.ifft(axes=self.fft_axes, out=out)
+        out.ifft("forward", axes=self.fft_axes, out=out)
 
     def inverse_propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1) x .
@@ -135,7 +135,7 @@ class Domain(metaclass=ABCMeta):
 
         x.fft(axes=self.fft_axes, out=out)
         self._inverse_kernel(out, out=out)
-        out.ifft(axes=self.fft_axes, out=out)
+        out.ifft("forward", axes=self.fft_axes, out=out)
 
     def coordinates_f(self, dim):
         """Returns the Fourier-space coordinates along the specified dimension"""

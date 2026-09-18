@@ -67,12 +67,16 @@ class Helmholtz(Domain):
         # select the proper kernels for this backend
         if isinstance(self.backend, NumpyBackend):
             kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
-            self._kernel = lambda x, out: _numba_helmholtz_kernel(x.d, kx, ky, kz, self.shift, out.d)
-            self._inverse_kernel = lambda x, out: _numba_inverse_helmholtz_kernel(x.d, kx, ky, kz, self.shift, out.d)
+            self._kernel = lambda x, out: _numba_helmholtz_kernel(x.d, kx, ky, kz, self.shift, x.d.size, out.d)
+            self._inverse_kernel = lambda x, out: _numba_inverse_helmholtz_kernel(
+                x.d, kx, ky, kz, self.shift, x.d.size, out.d
+            )
         elif isinstance(self.backend, CupyBackend):
             kx, ky, kz = tuple(k.d for k in self.kernels)  # type: ignore
-            self._kernel = lambda x, out: _cupy_helmholtz_kernel(x.d, kx, ky, kz, self.shift, out.d)
-            self._inverse_kernel = lambda x, out: _cupy_inverse_helmholtz_kernel(x.d, kx, ky, kz, self.shift, out.d)
+            self._kernel = lambda x, out: _cupy_helmholtz_kernel(x.d, kx, ky, kz, self.shift, x.d.size, out.d)
+            self._inverse_kernel = lambda x, out: _cupy_inverse_helmholtz_kernel(
+                x.d, kx, ky, kz, self.shift, x.d.size, out.d
+            )
         else:
             raise ValueError(f"Unsupported backend {type(self.backend)}")
 
@@ -97,30 +101,42 @@ def _laplace_kernel(length: int, periodic: bool, pixel_size: float) -> NDArray[n
 
 @numba.njit(cache=True, fastmath=True)
 def _numba_helmholtz_kernel(
-    x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, shift: complex, out: np.ndarray
+    x: np.ndarray,
+    kernel_x: np.ndarray,
+    kernel_y: np.ndarray,
+    kernel_z: np.ndarray,
+    shift: complex,
+    numel: int,
+    out: np.ndarray,
 ):
     """Applies the operator (L+1)^-1 x."""
-    out[:] = x / (1j * (kernel_x + kernel_y + kernel_z) + shift)
+    out[:] = x / (1j * (kernel_x + kernel_y + kernel_z) + shift) / numel
 
 
 @numba.njit(cache=True, fastmath=True)
 def _numba_inverse_helmholtz_kernel(
-    x: np.ndarray, kernel_x: np.ndarray, kernel_y: np.ndarray, kernel_z: np.ndarray, shift: complex, out: np.ndarray
+    x: np.ndarray,
+    kernel_x: np.ndarray,
+    kernel_y: np.ndarray,
+    kernel_z: np.ndarray,
+    shift: complex,
+    numel: int,
+    out: np.ndarray,
 ):
     """Applies the operator (L+1) x."""
-    out[:] = x * (1j * (kernel_x + kernel_y + kernel_z) + shift)
+    out[:] = x * (1j * (kernel_x + kernel_y + kernel_z) + shift) / numel
 
 
 _cupy_helmholtz_kernel = cupy.ElementwiseKernel(
-    "C x, R kernel_x, R kernel_y, R kernel_z, C shift",
+    "C x, R kernel_x, R kernel_y, R kernel_z, C shift, int32 numel",
     "C out",
-    "out = x / (thrust::complex<R>(0, kernel_x + kernel_y + kernel_z) + shift)",
+    "out = x / (thrust::complex<R>(0, kernel_x + kernel_y + kernel_z) + shift) / (C)numel",
     "helmholtz_kernel",
 )
 
 _cupy_inverse_helmholtz_kernel = cupy.ElementwiseKernel(
-    "C x, R kernel_x, R kernel_y, R kernel_z, C shift",
+    "C x, R kernel_x, R kernel_y, R kernel_z, C shift, int32 numel",
     "C out",
-    "out = x * (thrust::complex<R>(0, kernel_x + kernel_y + kernel_z) + shift)",
+    "out = x * (thrust::complex<R>(0, kernel_x + kernel_y + kernel_z) + shift) / (C)numel",
     "inverse_helmholtz_kernel",
 )

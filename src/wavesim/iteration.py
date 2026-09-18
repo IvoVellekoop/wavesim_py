@@ -21,7 +21,7 @@ def preconditioned_richardson(
     source: Array,
     /,
     *,
-    alpha: float = 0.75,
+    alpha: float = 0.9,
     max_iterations: int = 1000,
     threshold: float = 1.0e-6,
     full_residuals: bool = False,

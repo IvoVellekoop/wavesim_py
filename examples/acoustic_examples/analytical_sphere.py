@@ -8,56 +8,10 @@ solution for scattering from a fluid sphere (Anderson, 1950).
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
-from scipy.special import spherical_jn, spherical_yn, lpmv
 from time import time
 
 from wavesim import simulate_acoustic
-
-# =========================================================================
-#  HELPER FUNCTIONS (Spherical Bessel / Hankel)
-# =========================================================================
-
-def sph_besselj(n, x):
-    """Spherical Bessel function of the first kind, j_n(x)."""
-    x = np.asarray(x, dtype=np.float64)
-    result = np.zeros_like(x, dtype=np.complex128)
-    mask = x != 0
-    result[mask] = spherical_jn(n, x[mask]).astype(np.complex128)
-    if n == 0:
-        result[~mask] = 1.0
-    return result
-
-
-def sph_bessely(n, x):
-    """Spherical Bessel function of the second kind, y_n(x)."""
-    x = np.asarray(x, dtype=np.float64)
-    result = np.full_like(x, np.nan, dtype=np.complex128)
-    mask = x != 0
-    result[mask] = spherical_yn(n, x[mask]).astype(np.complex128)
-    return result
-
-
-def sph_hankel1(n, x):
-    """Spherical Hankel function of the first kind, h_n^(1)(x) = j_n + i*y_n."""
-    return sph_besselj(n, x) + 1j * sph_bessely(n, x)
-
-
-def sph_besselj_deriv(n, x):
-    """Derivative of spherical Bessel j_n w.r.t. argument."""
-    if n == 0:
-        return -sph_besselj(1, x)
-    else:
-        return sph_besselj(n - 1, x) - (n + 1) / np.where(x == 0, 1, x) * sph_besselj(n, x)
-
-
-def sph_hankel1_deriv(n, x):
-    """Derivative of spherical Hankel h_n^(1) w.r.t. argument."""
-    if n == 0:
-        return -sph_hankel1(1, x)
-    else:
-        return sph_hankel1(n - 1, x) - (n + 1) / np.where(x == 0, 1, x) * sph_hankel1(n, x)
-
-
+from wavesim.utilities import acoustic_3d_sphere_analytical
 
 # =========================================================================
 #  PART 1: NUMERICAL SIMULATION
@@ -85,9 +39,9 @@ c   = c_back   * np.ones(grid_shape, dtype=np.float32)
 a   = np.zeros(grid_shape, dtype=np.float32)
 
 sphere_radius_idx = PPW * 2
-sphere_center_idx = np.array([Nx//2, Ny//2, Nz//2])   
+sphere_center_idx = np.array([Nx//2, Ny//2, Nz//2])
 
-X, Y, Z = np.mgrid[0:Nx, 0:Ny, 0:Nz]   
+X, Y, Z = np.mgrid[0:Nx, 0:Ny, 0:Nz]
 sphere_mask = ((X - sphere_center_idx[0])**2 +
                (Y - sphere_center_idx[1])**2 +
                (Z - sphere_center_idx[2])**2) <= sphere_radius_idx**2
@@ -96,16 +50,16 @@ rho[sphere_mask] = rho_sph
 c[sphere_mask]   = c_sph
 
 # -------------------- Source definition --------------------
-src_offset_idx = PPW * 5       
+src_offset_idx = PPW * 5
 
 source_data = np.zeros((1, 1, 1, 1), dtype=np.complex64)
 source_data[0, 0, 0, 0] = 1.0
 
 # Position
 source_position = (3,
-                   Nx//2,                        
-                   Ny//2 + src_offset_idx,        
-                   Nz//2)                        
+                   Nx//2,
+                   Ny//2 + src_offset_idx,
+                   Nz//2)
 
 sources = [(source_data, source_position)]
 
@@ -130,9 +84,9 @@ elapsed = time() - start
 print(f'Numerical Simulation finished in {elapsed:.2f} s  '
       f'({iterations} iterations, residual {residual_norm:.2e})')
 
-# Extract Central Slice 
-p_num_raw = u[3, :, :, :]          
-mid_z = Nz // 2                     
+# Extract Central Slice
+p_num_raw = u[3, :, :, :]
+mid_z = Nz // 2
 p_num_slice = p_num_raw[:, :, mid_z]
 
 # =========================================================================
@@ -140,78 +94,26 @@ p_num_slice = p_num_raw[:, :, mid_z]
 # =========================================================================
 print('--- Step 2: Computing Analytical Solution ---')
 
-# 1. Extract Physical Coordinates 
+# Physical coordinates centred on sphere
 x_vec = (np.arange(Nx) - Nx//2) * pixel_size
 y_vec = (np.arange(Ny) - Ny//2) * pixel_size
-Y_grid, X_grid = np.meshgrid(y_vec, x_vec)   
+Y_grid, X_grid = np.meshgrid(y_vec, x_vec)
 
-# 2. Physics Parameters
-freq_Hz = frequency
-omega = 2.0 * np.pi * freq_Hz
-R_sphere_m  = sphere_radius_idx * pixel_size
-R_source_m  = src_offset_idx * pixel_size
+R_sphere_m = sphere_radius_idx * pixel_size
+R_source_m = src_offset_idx * pixel_size   # source is at y = +R_source_m
 
-k_out = omega / c_back
-k_in  = omega / c_sph
-alpha_contrast = (k_in * rho_back) / (k_out * rho_sph)
-
-# 3. Coordinate Setup
-r_grid = np.sqrt(X_grid**2 + Y_grid**2)
-cos_theta = np.where(r_grid == 0, 0.0, Y_grid / r_grid)
-
-mask_in  = r_grid <= R_sphere_m
-mask_out = ~mask_in
-
-# 4. Compute Series
-p_anal = np.zeros_like(X_grid, dtype=np.complex128)
-p_scat = np.zeros_like(X_grid, dtype=np.complex128)
-p_int  = np.zeros_like(X_grid, dtype=np.complex128)
-N_max = 150
-
-ka  = k_out * R_sphere_m
-kpa = k_in  * R_sphere_m
-krs = k_out * R_source_m
-
-P0 = 1.0
-
-for n in range(N_max + 1):
-    # Bessel / Hankel values at sphere boundary
-    jn_ka  = sph_besselj(n, np.array([ka]))[0]
-    djn_ka = sph_besselj_deriv(n, np.array([ka]))[0]
-    jn_kpa = sph_besselj(n, np.array([kpa]))[0]
-    djn_kpa = sph_besselj_deriv(n, np.array([kpa]))[0]
-    hn_ka  = sph_hankel1(n, np.array([ka]))[0]
-    dhn_ka = sph_hankel1_deriv(n, np.array([ka]))[0]
-    hn_krs = sph_hankel1(n, np.array([krs]))[0]
-
-    # Scattering coefficient An
-    num = alpha_contrast * djn_kpa * jn_ka - djn_ka * jn_kpa
-    den = dhn_ka * jn_kpa - alpha_contrast * djn_kpa * hn_ka
-
-    inc_coeff = P0 * (1j * k_out / (4.0 * np.pi)) * (2 * n + 1) * hn_krs
-    An = inc_coeff * (num / den)
-
-    # Interior coefficient Cn
-    num_C = inc_coeff * (jn_ka * dhn_ka - djn_ka * hn_ka)
-    Cn = num_C / den
-
-    # Legendre polynomials P_n(cos_theta)  (m=0)
-    Pn_vals = lpmv(0, n, cos_theta)
-
-    # Radial functions evaluated on outer / inner grid points
-    hn_kr = sph_hankel1(n, k_out * r_grid[mask_out])
-    jn_kr = sph_besselj(n, k_in  * r_grid[mask_in])
-
-    p_scat[mask_out] += An * hn_kr * Pn_vals[mask_out]
-    p_int[mask_in]   += Cn * jn_kr * Pn_vals[mask_in]
-
-# Incident field (point source Green's function)
-dist_src = np.sqrt(X_grid**2 + (Y_grid - R_source_m)**2)
-p_inc = P0 * np.exp(1j * k_out * dist_src) / (4.0 * np.pi * dist_src)
-
-# Total analytical field
-p_anal[mask_out] = p_inc[mask_out] + p_scat[mask_out]
-p_anal[mask_in]  = p_int[mask_in]
+p_anal, p_inc, p_scat, p_int = acoustic_3d_sphere_analytical(
+    X_grid=X_grid,
+    Y_grid=Y_grid,
+    frequency=frequency,
+    c_background=c_back,
+    rho_background=rho_back,
+    c_sphere=c_sph,
+    rho_sphere=rho_sph,
+    R_sphere=R_sphere_m,
+    source_y=R_source_m,
+    n_terms=150,
+)
 
 print('  Analytical solution computed.')
 
@@ -235,7 +137,7 @@ print(f'  Scale factor = {scale_factor:.6f}')
 # =========================================================================
 
 # --- Source Exclusion Setup ---
-lam = c_back / freq_Hz
+lam = c_back / frequency
 exclusion_radius = 1.0 * lam
 dist_from_src = np.sqrt(X_grid**2 + (Y_grid - R_source_m)**2)
 exclusion_mask = dist_from_src < exclusion_radius

@@ -9,6 +9,7 @@ from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities.callbacks import DisplayCallback
 from wavesim.simulate import source_list_to_sparse_array
+from wavesim.utilities.utilities import add_acoustic_absorbing_boundaries
 
 
 def simulate_acoustic(
@@ -110,24 +111,53 @@ def simulate_acoustic(
         c_max = float(np.max(c.gather() if hasattr(c, "gather") else c))
         lambda_max = c_max / frequency
         # Convert physical width to pixels
-        bw = np.asarray(5.0 * lambda_max / pixel_size).astype(int)
+        bw = int(np.round(5.0 * lambda_max / pixel_size))
     else:
-        bw = np.asarray(boundary_width).astype(int)
+        bw = int(np.asarray(boundary_width))
 
-    backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
-    medium = Medium(
-        compute_acoustic_potential(c, rho, a, frequency),
-        type="diagonal",
+    # ------------------------------------------------------------------
+    # 2. Pad rho, c, a and add cubic absorption sponge to boundaries
+    #    rho and c are edge-replicated (purely real, no impedance mismatch)
+    #    Only a is ramped using a cubic profile: zero entrance slope
+    #    eliminates reflections at the boundary interface.
+    # ------------------------------------------------------------------
+    (rho_p, c_p, a_p), roi = add_acoustic_absorbing_boundaries(
+        rho,
+        c,
+        a,
         boundary_widths=bw,
         periodic=periodic,
         pixel_size=pixel_size,
+    )
+
+    # ------------------------------------------------------------------
+    # 3. Compute acoustic potential on padded, absorption-corrected arrays
+    # ------------------------------------------------------------------
+    potential = compute_acoustic_potential(c_p, rho_p, a_p, frequency)
+
+    # ------------------------------------------------------------------
+    # 4. Build Medium from pre-processed potential.
+    #    copy_data=False: Medium skips its own padding and boundary absorption
+    #    (they were already applied above). Medium still computes geometry
+    #    (roi_slices, enclosing_circle, center, radius, scaling).
+    # ------------------------------------------------------------------
+    backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
+    medium = Medium(
+        backend.allocate(potential),   # already an Array — triggers copy_data=False path
+        type="diagonal",
+        boundary_widths=bw,            # tells Medium where the ROI is
+        periodic=periodic,
+        pixel_size=pixel_size,
         backend=backend,
+        copy_data=False,               # skip re-padding and re-absorption
+        flexible_widths=False,         # keep exact padded dimensions
     )
     domain = Acoustic(
         medium=medium,
         frequency=frequency,
         staggered=staggered,
     )
+
 
     # Create a SparseArray for the sources
     source = source_list_to_sparse_array(sources, domain)

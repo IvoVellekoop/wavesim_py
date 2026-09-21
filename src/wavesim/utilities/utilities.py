@@ -1,8 +1,117 @@
 import numpy as np
 from numpy.typing import NDArray
+from typing import Sequence
 from scipy.special import exp1
 
 from wavesim.engine import Array, scalar, NumpyArray
+
+
+def add_acoustic_absorbing_boundaries(
+    rho: np.ndarray | Array,
+    c: np.ndarray | Array,
+    a: np.ndarray | Array,
+    boundary_widths: int | np.ndarray,
+    periodic: Sequence[bool] | None = None,
+    pixel_size: float | None = None,
+) -> tuple[tuple[np.ndarray, np.ndarray, np.ndarray], tuple[slice, ...]]:
+    """Pad acoustic material arrays with an absorbing sponge layer.
+
+    All arrays (rho, c, a) are edge-replicated to maintain perfectly matched
+    impedance. Then, an artificial absorption ramp is added on top of the
+    existing attenuation values `a` to create a sponge layer. The sponge
+    uses a cubic profile ``(x/L)^3`` for optimal performance (zero entrance
+    slope to minimize reflections).
+
+    Args:
+        rho: Mass density array (must be 3D).
+        c: Sound speed array (must be 3D).
+        a: Attenuation coefficient array (must be 3D).
+        boundary_widths: Width of the absorbing boundaries as a scalar,
+            (ndim,) array, or (ndim, 2) array of (left, right) per dimension.
+        periodic: Boolean per axis. If ``True``, no boundary is added on
+            that axis.
+        pixel_size: Grid spacing in physical units. Required to auto-compute
+            the optimal peak absorption as ``50 / (width_pixels * pixel_size)``.
+
+    Returns:
+        ``((rho_padded, c_padded, a_padded), roi)`` where ``roi`` is a tuple
+        of :class:`slice` objects selecting the original interior region.
+    """
+    rho_np = rho.gather() if isinstance(rho, Array) else np.asarray(rho)
+    c_np = c.gather() if isinstance(c, Array) else np.asarray(c)
+    a_np = a.gather() if isinstance(a, Array) else np.asarray(a)
+
+    ndim = rho_np.ndim
+    if ndim != 3 or c_np.ndim != 3 or a_np.ndim != 3:
+        raise ValueError("Arrays must be 3-dimensional")
+    if rho_np.shape != c_np.shape or rho_np.shape != a_np.shape:
+        raise ValueError("rho, c, and a must have the same shape")
+
+    # --- 1. Normalise boundary_widths to (ndim, 2) int array ---
+    bw = np.asarray(boundary_widths)
+    if bw.ndim == 0:
+        bw = np.full((ndim, 2), int(bw), dtype=int)
+    elif bw.shape == (ndim,):
+        bw = np.repeat(bw[:, None], 2, axis=1).astype(int)
+    elif bw.shape == (ndim, 2):
+        bw = bw.astype(int)
+    else:
+        raise ValueError(
+            f"boundary_widths shape {bw.shape} is not valid; expected scalar, ({ndim},) or ({ndim}, 2)."
+        )
+    if periodic is not None:
+        bw[np.asarray(periodic), :] = 0
+
+    # --- 2. Edge-pad rho, c, and a ---
+    pad_width = [(int(bw[d, 0]), int(bw[d, 1])) for d in range(ndim)]
+    rho_p = np.pad(rho_np, pad_width, mode="edge")
+    c_p = np.pad(c_np, pad_width, mode="edge")
+    a_p = np.pad(a_np, pad_width, mode="edge").astype(np.float64)
+
+    # --- 3. Add absorption sponge to 'a' ---
+    for d in range(ndim):
+        for side in range(2):
+            w = bw[d, side]
+            if w == 0:
+                continue
+            
+            # Calibrate peak absorption
+            if pixel_size is not None:
+                L_m = w * pixel_size
+                peak = 50.0 / L_m if L_m > 0 else 0.0
+            else:
+                peak = 1.0  # Fallback if pixel_size is omitted
+            
+            # Generate 1D cubic profile: (x/w)^3
+            x = np.linspace(0.5, w - 0.5, w)
+            ramp = ((x / w) ** 3) * peak
+            if side == 0:
+                # Left edge: ramp goes from strong at index 0 to weak at inner edge
+                ramp = ramp[::-1]
+
+            # Build slices selecting the boundary edge along dimension d
+            slices = [slice(None)] * ndim
+            if side == 0:
+                slices[d] = slice(0, w)
+            else:
+                slices[d] = slice(a_p.shape[d] - w, None)
+            slices = tuple(slices)
+
+            # Reshape ramp for broadcasting along dimension d
+            shape = [1] * ndim
+            shape[d] = w
+            ramp = ramp.reshape(shape)
+
+            a_p[slices] = a_p[slices] + ramp
+
+    # --- 4. Compute ROI slices (interior region in padded array) ---
+    roi = tuple(
+        slice(int(bw[d, 0]), rho_p.shape[d] - int(bw[d, 1]) if int(bw[d, 1]) > 0 else None)
+        for d in range(ndim)
+    )
+
+    return (rho_p, c_p, a_p), roi
+
 
 
 def normalize(

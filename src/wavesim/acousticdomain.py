@@ -200,15 +200,17 @@ class Acoustic(Domain):
                 kx_d, ky_d, kz_d = k_d_list[0], k_d_list[1], k_d_list[2]
 
                 self._kernel = lambda x, out: _numba_staggered_acoustic_kernel(
-                    x.d, kx, ky, kz, kx_g, ky_g, kz_g, kx_d, ky_d, kz_d, alpha, beta, out.d
+                    x.d, kx, ky, kz, kx_g, ky_g, kz_g, kx_d, ky_d, kz_d, alpha, beta, x.d[0].size, out.d
                 )
                 self._inverse_kernel = lambda x, out: _numba_inverse_staggered_acoustic_kernel(
-                    x.d, kx, ky, kz, kx_g, ky_g, kz_g, kx_d, ky_d, kz_d, alpha, beta, out.d
+                    x.d, kx, ky, kz, kx_g, ky_g, kz_g, kx_d, ky_d, kz_d, alpha, beta, x.d[0].size, out.d
                 )
             else:
-                self._kernel = lambda x, out: _numba_acoustic_kernel(x.d, kx, ky, kz, alpha, beta, out.d)
+                self._kernel = lambda x, out: _numba_acoustic_kernel(
+                    x.d, kx, ky, kz, alpha, beta, x.d[0].size, out.d
+                )
                 self._inverse_kernel = lambda x, out: _numba_inverse_acoustic_kernel(
-                    x.d, kx, ky, kz, alpha, beta, out.d
+                    x.d, kx, ky, kz, alpha, beta, x.d[0].size, out.d
                 )
         elif isinstance(self.backend, CupyBackend):
             k_list = [k.d for k in self.kernels]
@@ -231,6 +233,7 @@ class Acoustic(Domain):
                     kx_g, ky_g, kz_g,
                     kx_d, ky_d, kz_d,
                     alpha, beta,
+                    x.d[0].size,
                     out.d[0], out.d[1], out.d[2], out.d[3],
                 )
                 self._inverse_kernel = lambda x, out: _cupy_inverse_staggered_acoustic_kernel(
@@ -239,14 +242,23 @@ class Acoustic(Domain):
                     kx_g, ky_g, kz_g,
                     kx_d, ky_d, kz_d,
                     alpha, beta,
+                    x.d[0].size,
                     out.d[0], out.d[1], out.d[2], out.d[3],
                 )
             else:
                 self._kernel = lambda x, out: _cupy_acoustic_kernel(
-                    x.d[0], x.d[1], x.d[2], x.d[3], kx, ky, kz, alpha, beta, out.d[0], out.d[1], out.d[2], out.d[3]
+                    x.d[0], x.d[1], x.d[2], x.d[3],
+                    kx, ky, kz,
+                    alpha, beta,
+                    x.d[0].size,
+                    out.d[0], out.d[1], out.d[2], out.d[3]
                 )
                 self._inverse_kernel = lambda x, out: _cupy_inverse_acoustic_kernel(
-                    x.d[0], x.d[1], x.d[2], x.d[3], kx, ky, kz, alpha, beta, out.d[0], out.d[1], out.d[2], out.d[3]
+                    x.d[0], x.d[1], x.d[2], x.d[3],
+                    kx, ky, kz,
+                    alpha, beta,
+                    x.d[0].size,
+                    out.d[0], out.d[1], out.d[2], out.d[3]
                 )
 
     def medium(self, x: Array, /, *, out: Array):
@@ -277,6 +289,13 @@ def _cupy_medium_kernel(x, b_vx, b_vy, b_vz, b_p, out):
 
 
 # =========================================================================
+#  FOURIER SPACE KERNELS
+# =========================================================================
+# Note on numel: Domain.propagator uses out.ifft("forward"), which skips the
+# 1/N normalization in the inverse FFT. Dividing by `numel` (spatial grid size)
+# inside these kernels applies that normalization.
+
+# =========================================================================
 #  COLLOCATED NUMBA KERNELS  (staggered=False)
 # =========================================================================
 # Derivation using Sherman-Morrison
@@ -289,7 +308,7 @@ def _cupy_medium_kernel(x, b_vx, b_vy, b_vz, b_p, out):
 #   v_out = (1/alpha) * (v - i*K*p_out)  (velocity from back-substitution)
 # =========================================================================
 @numba.njit(cache=True, fastmath=True)
-def _numba_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, out):
+def _numba_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, numel, out):
     # Divergence and |K|^2
     K_dot_v = k_x * x[0] + k_y * x[1] + k_z * x[2]  # K·v
     K2 = k_x * k_x + k_y * k_y + k_z * k_z  # K·k
@@ -299,21 +318,23 @@ def _numba_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, out):
 
     # Back-substitute velocity
     inv_alpha = 1.0 / alpha
-    out[0] = inv_alpha * (x[0] - 1j * k_x * p_out)
-    out[1] = inv_alpha * (x[1] - 1j * k_y * p_out)
-    out[2] = inv_alpha * (x[2] - 1j * k_z * p_out)
-    out[3] = p_out
+    inv_numel = 1.0 / numel
+    out[0] = inv_alpha * (x[0] - 1j * k_x * p_out) * inv_numel
+    out[1] = inv_alpha * (x[1] - 1j * k_y * p_out) * inv_numel
+    out[2] = inv_alpha * (x[2] - 1j * k_z * p_out) * inv_numel
+    out[3] = p_out * inv_numel
 
 
 @numba.njit(cache=True, fastmath=True)
-def _numba_inverse_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, out):
+def _numba_inverse_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, numel, out):
     """Forward operator (L+1)x for testing/residuals."""
     K_dot_v = k_x * x[0] + k_y * x[1] + k_z * x[2]
 
-    out[0] = alpha * x[0] + 1j * k_x * x[3]
-    out[1] = alpha * x[1] + 1j * k_y * x[3]
-    out[2] = alpha * x[2] + 1j * k_z * x[3]
-    out[3] = 1j * K_dot_v + beta * x[3]
+    inv_numel = 1.0 / numel
+    out[0] = (alpha * x[0] + 1j * k_x * x[3]) * inv_numel
+    out[1] = (alpha * x[1] + 1j * k_y * x[3]) * inv_numel
+    out[2] = (alpha * x[2] + 1j * k_z * x[3]) * inv_numel
+    out[3] = (1j * K_dot_v + beta * x[3]) * inv_numel
 
 
 # =========================================================================
@@ -331,7 +352,7 @@ def _numba_inverse_acoustic_kernel(x, k_x, k_y, k_z, alpha, beta, out):
 
 @numba.njit(cache=True, fastmath=True)
 def _numba_staggered_acoustic_kernel(
-    x, k_x, k_y, k_z, kx_grad, ky_grad, kz_grad, kx_div, ky_div, kz_div, alpha, beta, out
+    x, k_x, k_y, k_z, kx_grad, ky_grad, kz_grad, kx_div, ky_div, kz_div, alpha, beta, numel, out
 ):
     # Divergence: K_dot_v uses backward-shifted wavenumbers
     K_dot_v = kx_div * x[0] + ky_div * x[1] + kz_div * x[2]
@@ -345,23 +366,25 @@ def _numba_staggered_acoustic_kernel(
 
     # Back-substitute velocity using forward-shifted wavenumbers
     inv_alpha = 1.0 / alpha
-    out[0] = inv_alpha * (x[0] - 1j * kx_grad * p_out)
-    out[1] = inv_alpha * (x[1] - 1j * ky_grad * p_out)
-    out[2] = inv_alpha * (x[2] - 1j * kz_grad * p_out)
-    out[3] = p_out
+    inv_numel = 1.0 / numel
+    out[0] = inv_alpha * (x[0] - 1j * kx_grad * p_out) * inv_numel
+    out[1] = inv_alpha * (x[1] - 1j * ky_grad * p_out) * inv_numel
+    out[2] = inv_alpha * (x[2] - 1j * kz_grad * p_out) * inv_numel
+    out[3] = p_out * inv_numel
 
 
 @numba.njit(cache=True, fastmath=True)
 def _numba_inverse_staggered_acoustic_kernel(
-    x, k_x, k_y, k_z, kx_grad, ky_grad, kz_grad, kx_div, ky_div, kz_div, alpha, beta, out
+    x, k_x, k_y, k_z, kx_grad, ky_grad, kz_grad, kx_div, ky_div, kz_div, alpha, beta, numel, out
 ):
     """Forward staggered operator (L+1)x for testing/residuals."""
     K_dot_v = kx_div * x[0] + ky_div * x[1] + kz_div * x[2]
 
-    out[0] = alpha * x[0] + 1j * kx_grad * x[3]
-    out[1] = alpha * x[1] + 1j * ky_grad * x[3]
-    out[2] = alpha * x[2] + 1j * kz_grad * x[3]
-    out[3] = 1j * K_dot_v + beta * x[3]
+    inv_numel = 1.0 / numel
+    out[0] = (alpha * x[0] + 1j * kx_grad * x[3]) * inv_numel
+    out[1] = (alpha * x[1] + 1j * ky_grad * x[3]) * inv_numel
+    out[2] = (alpha * x[2] + 1j * kz_grad * x[3]) * inv_numel
+    out[3] = (1j * K_dot_v + beta * x[3]) * inv_numel
 
 
 # =========================================================================
@@ -372,7 +395,7 @@ def _numba_inverse_staggered_acoustic_kernel(
 # --- Collocated CuPy kernels ---
 # todo: convert to real kernel, because fuse does not work with in place modification (x=out)
 @cupy.fuse
-def _cupy_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta, out_x, out_y, out_z, out_p):
+def _cupy_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta, numel, out_x, out_y, out_z, out_p):
     # reference implementation: non-accretivity = -0.02807660400867462
     # K_dot_v = k_x * x_x + k_y * x_y + k_z * x_z
     # K2 = k_x * k_x + k_y * k_y + k_z * k_z
@@ -390,10 +413,10 @@ def _cupy_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta, out_x,
     K2 = k_x * k_x + k_y * k_y + k_z * k_z
     p_out = (alpha * x_p - 1j * K_dot_v) / (K2 + alpha * beta)
     inv_alpha = 1.0 / alpha
-    out_x[:] = inv_alpha * (x_x - 1j * k_x * p_out)
-    out_y[:] = inv_alpha * (x_y - 1j * k_y * p_out)
-    out_z[:] = inv_alpha * (x_z - 1j * k_z * p_out)
-    out_p[:] = p_out
+    out_x[:] = inv_alpha * (x_x - 1j * k_x * p_out) / numel
+    out_y[:] = inv_alpha * (x_y - 1j * k_y * p_out) / numel
+    out_z[:] = inv_alpha * (x_z - 1j * k_z * p_out) / numel
+    out_p[:] = p_out / numel
 
     # non-accretivity: -0.1237570196390152 (worse)
     # K_dot_v = k_x * x_x + k_y * x_y + k_z * x_z
@@ -419,12 +442,12 @@ def _cupy_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta, out_x,
 
 
 @cupy.fuse
-def _cupy_inverse_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta, out_x, out_y, out_z, out_p):
+def _cupy_inverse_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta, numel, out_x, out_y, out_z, out_p):
     K_dot_v = k_x * x_x + k_y * x_y + k_z * x_z
-    out_x[:] = alpha * x_x + 1j * k_x * x_p
-    out_y[:] = alpha * x_y + 1j * k_y * x_p
-    out_z[:] = alpha * x_z + 1j * k_z * x_p
-    out_p[:] = 1j * K_dot_v + beta * x_p
+    out_x[:] = (alpha * x_x + 1j * k_x * x_p) / numel
+    out_y[:] = (alpha * x_y + 1j * k_y * x_p) / numel
+    out_z[:] = (alpha * x_z + 1j * k_z * x_p) / numel
+    out_p[:] = (1j * K_dot_v + beta * x_p) / numel
 
 
 # --- Staggered CuPy kernels ---
@@ -445,6 +468,7 @@ def _cupy_staggered_acoustic_kernel(
     kz_div,
     alpha,
     beta,
+    numel,
     out_x,
     out_y,
     out_z,
@@ -458,10 +482,10 @@ def _cupy_staggered_acoustic_kernel(
     p_out = (alpha * x_p - 1j * K_dot_v) / (K2 + alpha * beta)
     # Back-substitute with gradient shift
     inv_alpha = 1.0 / alpha
-    out_x[:] = inv_alpha * (x_x - 1j * kx_grad * p_out)
-    out_y[:] = inv_alpha * (x_y - 1j * ky_grad * p_out)
-    out_z[:] = inv_alpha * (x_z - 1j * kz_grad * p_out)
-    out_p[:] = p_out
+    out_x[:] = inv_alpha * (x_x - 1j * kx_grad * p_out) / numel
+    out_y[:] = inv_alpha * (x_y - 1j * ky_grad * p_out) / numel
+    out_z[:] = inv_alpha * (x_z - 1j * kz_grad * p_out) / numel
+    out_p[:] = p_out / numel
 
 
 @cupy.fuse
@@ -481,13 +505,14 @@ def _cupy_inverse_staggered_acoustic_kernel(
     kz_div,
     alpha,
     beta,
+    numel,
     out_x,
     out_y,
     out_z,
     out_p,
 ):
     K_dot_v = kx_div * x_x + ky_div * x_y + kz_div * x_z
-    out_x[:] = alpha * x_x + 1j * kx_grad * x_p
-    out_y[:] = alpha * x_y + 1j * ky_grad * x_p
-    out_z[:] = alpha * x_z + 1j * kz_grad * x_p
-    out_p[:] = 1j * K_dot_v + beta * x_p
+    out_x[:] = (alpha * x_x + 1j * kx_grad * x_p) / numel
+    out_y[:] = (alpha * x_y + 1j * ky_grad * x_p) / numel
+    out_z[:] = (alpha * x_z + 1j * kz_grad * x_p) / numel
+    out_p[:] = (1j * K_dot_v + beta * x_p) / numel

@@ -63,7 +63,7 @@ class Medium:
         boundary_function: Callable | str | Sequence[Callable | str] | NDArray[np.object_] = linear_ramp_absorption,
         flexible_widths: bool = True,
         boundary_strength: float | Sequence[float] | NDArray[np.floating] | None = None,
-        boundary_strength_relative: float = 0.5,
+        boundary_strength_relative: float | Sequence[float] | NDArray[np.floating] = 0.5,
         center_radius_override: tuple[complex, float] | None = None,
         n_domains: tuple[int, ...] | None = None,
         domain_boundaries: tuple[tuple[int, ...], ...] | None = None,
@@ -194,7 +194,7 @@ class Medium:
             self.boundary_strength = expand_input(boundary_strength, self.element_shape, dtype=float)
         else:  # compute boundary_strenth using relative value. todo: remove gather and implement on device!
             center = np.mean(self.permittivity[self.roi_slices].gather(), axis=tuple(range(self.ndim)))
-            self.boundary_strength = abs(center) * boundary_strength_relative
+            self.boundary_strength = abs(center) * expand_input(boundary_strength_relative, self.element_shape, dtype=float)
 
         if copy_data:
             self._apply_absorbing_boundaries()

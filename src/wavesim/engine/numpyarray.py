@@ -12,17 +12,6 @@ from wavesim.engine.array import Backend, scalar, Array
 from wavesim.engine.index_utils import shape_like, array_index, array_slices
 
 
-def _fft_workers() -> int:
-    """Determine the number of workers to use for FFT computations."""
-    override = os.environ.get("VMC_FFT_WORKERS")
-    if override:
-        return max(1, int(override))
-    try:
-        return max(1, len(os.sched_getaffinity(0)))  # respects taskset/cgroup pinning
-    except AttributeError:  # not Linux
-        return max(1, os.cpu_count() or 1)
-
-
 class NumpyBackend(Backend):
     """The numpy backend for allocating new arrays"""
 
@@ -84,6 +73,16 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
         if shape is not None and self.d.shape != tuple(shape):
             raise ValueError(f"Shape of data {self.d.shape} does not match specified shape {shape}")
+
+        # Determine the number of workers to use for FFT computations.
+        # Right now, this is the same for all array sizes
+        self._fft_workers = os.environ.get("VMC_FFT_WORKERS")
+        if not self._fft_workers:
+            try:
+                self._fft_workers = max(1, len(os.sched_getaffinity(0)))  # respects taskset/cgroup pinning
+            except AttributeError:  # not Linux
+                self._fft_workers = max(1, os.cpu_count() or 1)
+
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
     @overload
@@ -170,7 +169,7 @@ class NumpyArray(Array):
             raise TypeError("Output must be a NumpyArray")
         if out.d.shape != self.d.shape:
             raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
-        out.d = scipy.fft.fftn(self.d, axes=axes, overwrite_x=(self is out), workers=_fft_workers())
+        out.d = scipy.fft.fftn(self.d, axes=axes, overwrite_x=(self is out), workers=self._fft_workers)
 
     def ifft(self, norm: str = None, /, *, axes: tuple[int, ...], out: "NumpyArray"):
         """Perform an in-place inverse FFT along the specified axis"""
@@ -179,7 +178,7 @@ class NumpyArray(Array):
             raise TypeError("Output must be a NumpyArray")
         if out.d.shape != self.d.shape:
             raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
-        out.d = scipy.fft.ifftn(self.d, axes=axes, norm=norm, overwrite_x=(self is out), workers=_fft_workers())
+        out.d = scipy.fft.ifftn(self.d, axes=axes, norm=norm, overwrite_x=(self is out), workers=self._fft_workers)
 
     @property
     def is_full(self):

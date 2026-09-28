@@ -208,6 +208,9 @@ class Medium:
         center_radius_shape = self.n_domains + self.element_shape if self.blocked else self.element_shape
         self.center = np.asarray(center, np.complex128).reshape(center_radius_shape)
         self.radius = np.asarray(radius, np.float64).reshape(center_radius_shape)
+        
+        # Avoid division by zero for constant medium components
+        self.radius[self.radius == 0] = 1.0
 
         if copy_data:
             self._validate_data(i_min)

@@ -161,6 +161,7 @@ print(f"  Residual norm: {residual_norm:.2e}")
 # =====================================================================
 # 6. EXTRACT FIELDS
 # =====================================================================
+# The solver returns physical fields directly (no manual scaling needed).
 p_sim  = u[3, :]    # pressure, shape (Nx,)
 vx_sim = u[0, :]    # x-velocity (staggered)
 
@@ -298,4 +299,5 @@ for i, (th, nu, err) in enumerate(zip(theory, numerical, errs)):
     ax3.text(i + width/2, nu + 0.02, f'{nu:.3f}\n(err: {err*100:.2f}%)', ha='center', va='bottom', fontsize=9, color='tomato')
 plt.tight_layout()
 
-plt.show()
+plt.savefig("final_fixed_plot.png")
+print("Validation plot saved to final_fixed_plot.png")

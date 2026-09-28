@@ -506,7 +506,8 @@ def acoustic_1d_heterogeneous_pressure_analytical(x, frequency, c1, rho1, c2, rh
     Region 1 (0 <= x <= x_interface): density rho1, sound speed c1.
     Region 2 (x > x_interface):       density rho2, sound speed c2.
 
-    Uses the e^{+iωt} time convention (outgoing waves as e^{-ikx}).
+    Uses the e^{-iωt} time convention (outgoing waves as e^{+ikx}).
+    This matches the WaveSim acoustic solver convention.
 
     The pressure reflection and transmission coefficients are derived from
     impedance mismatch at the interface:
@@ -543,11 +544,14 @@ def acoustic_1d_heterogeneous_pressure_analytical(x, frequency, c1, rho1, c2, rh
     mask1 = x <= x_interface
     mask2 = x > x_interface
 
+    # e^{-iωt} convention: outgoing waves go as exp(+ikx).
+    # Incident wave (going right): exp(+ik1*x)
+    # Reflected wave (going left): r * exp(-ik1*(x - 2*x_interface)) = r * exp(+ik1*(2*x_interface - x))
     # Region 1: incident + reflected wave
-    p_ref[mask1] = p0 * (np.exp(-1j * k1 * x[mask1]) + r_coeff * np.exp(-1j * k1 * (2.0 * x_interface - x[mask1])))
+    p_ref[mask1] = p0 * (np.exp(1j * k1 * x[mask1]) + r_coeff * np.exp(1j * k1 * (2.0 * x_interface - x[mask1])))
 
-    # Region 2: transmitted wave only
-    p_ref[mask2] = t_coeff * p0 * np.exp(-1j * k1 * x_interface) * np.exp(-1j * k2 * (x[mask2] - x_interface))
+    # Region 2: transmitted wave (going right), with phase accumulated to interface in region 1
+    p_ref[mask2] = t_coeff * p0 * np.exp(1j * k1 * x_interface) * np.exp(1j * k2 * (x[mask2] - x_interface))
 
     return p_ref, r_coeff, t_coeff
 

@@ -26,7 +26,6 @@ def compute_acoustic_potential(
 ) -> NDArray[np.complex64 | np.complex128]:
     """
     Computes the complex acoustic scattering potential from the sound speed, density, and absorption coefficient.
-    todo: check if this conversion is correct
 
     Args:
         c: Sound speed (m/s) array.
@@ -119,18 +118,34 @@ class Acoustic(Domain):
         self.frequency = float(frequency)
         self.staggered = bool(staggered)
         pre_scale, post_scale, shift = self._medium._scale(base_scale=-0.95j)  # type: ignore
-        # pre- and post- scale are only 2-elements (compressibility + density). Repeat the last term
-        # so that we have a 4-element vector in pre_scale / post_scale
-        # omega is (not included in the medium scaling, so we need to divide by it here)
-        # todo: put pressure coefficient first!
+        # `pre_scale` and `post_scale` from Medium._scale are purely internal: they set up the
+        # enclosing-circle spectral conditioning of the scattering potential B.  They are used
+        # below only to derive k_scale (the gradient/divergence coupling constant).
+        #
+        # For the iteration framework (iteration.py) we need T_l and T_r — the LEFT and RIGHT
+        # physical preconditioning matrices that convert between physical fields and the scaled
+        # internal variable.  Because T_l = T_r = diag(t_v, t_v, t_v, t_p) by symmetry:
+        #
+        #   t_v = sqrt(V_max / omega) * pre_scale[density]      [for vx, vy, vz]
+        #   t_p = sqrt(V_max / omega) * pre_scale[kappa]        [for pressure]
+        #
+        # These are purely real (no imaginary component), so the solver returns physical fields
+        # directly after applying post_scale — no manual phase correction is needed in user code.
+        # See Source_Scaling.md Section 9.2 for the full derivation.
+        V_max = abs(-0.95j)  # = 0.95, target spectral radius
+        t_phys = float(np.sqrt(V_max / self.omega)) * pre_scale  # [t_kappa, t_rho], real-valued
         vdim = len(self.vector_shape)
 
-        self.pre_scale = self.backend.allocate(pre_scale[[1, 1, 1, 0]], is_complex=False).roll_axis(1, ndim=vdim)
+        # pre_scale / source_scale: left preconditioner T_l applied to source in iteration.py
+        # post_scale: right preconditioner T_r applied to convert output to physical units
+        # Ordering: pre_scale[[1,1,1,0]] → [t_rho, t_rho, t_rho, t_kappa] = [t_v, t_v, t_v, t_p]
+        self.pre_scale = self.backend.allocate(t_phys[[1, 1, 1, 0]], is_complex=False).roll_axis(1, ndim=vdim)
         self.source_scale = self.pre_scale
-        self.post_scale = self.backend.allocate(post_scale[[1, 1, 1, 0]] / self.omega).roll_axis(1, vdim)
+        self.post_scale = self.backend.allocate(t_phys[[1, 1, 1, 0]]).roll_axis(1, vdim)
         self.shift = self.backend.allocate(shift)
-        self.tr_v = complex(1.0 / pre_scale[1])
-        self.tr_p = complex(1.0 / pre_scale[0])
+        # Physical transformation amplitudes (for documentation / future use)
+        self.tr_v = complex(t_phys[1])   # velocity physical scale factor
+        self.tr_p = complex(t_phys[0])   # pressure physical scale factor
 
         # Extract scaled medium coefficients (B = 1 - V)
         # self._medium.permittivity[..., 0] is B_kappa (compressibility)

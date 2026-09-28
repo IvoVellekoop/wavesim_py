@@ -128,10 +128,6 @@ class Acoustic(Domain):
         #
         #   t_v = sqrt(V_max / omega) * pre_scale[density]      [for vx, vy, vz]
         #   t_p = sqrt(V_max / omega) * pre_scale[kappa]        [for pressure]
-        #
-        # These are purely real (no imaginary component), so the solver returns physical fields
-        # directly after applying post_scale — no manual phase correction is needed in user code.
-        # See Source_Scaling.md Section 9.2 for the full derivation.
         V_max = abs(-0.95j)  # = 0.95, target spectral radius
         t_phys = float(np.sqrt(V_max / self.omega)) * pre_scale  # [t_kappa, t_rho], real-valued
         vdim = len(self.vector_shape)
@@ -407,18 +403,7 @@ def _numba_inverse_staggered_acoustic_kernel(x, kx_grad, ky_grad, kz_grad, alpha
 # todo: convert to real kernel, because fuse does not work with in place modification (x=out)
 @cupy.fuse
 def _cupy_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta, numel, out_x, out_y, out_z, out_p):
-    # reference implementation: non-accretivity = -0.02807660400867462
-    # K_dot_v = k_x * x_x + k_y * x_y + k_z * x_z
-    # K2 = k_x * k_x + k_y * k_y + k_z * k_z
-    # inv_mu = 1.0 / (K2 + alpha * beta)
-    # p_out = inv_mu * (alpha * x_p - 1j * K_dot_v)
-    # inv_alpha = 1.0 / alpha
-    # out_x[:] = inv_alpha * (x_x - 1j * k_x * p_out)
-    # out_y[:] = inv_alpha * (x_y - 1j * k_y * p_out)
-    # out_z[:] = inv_alpha * (x_z - 1j * k_z * p_out)
-    # out_p[:] = p_out
 
-    # works! non-accretivity < 1e-6
     # does cupy use fast approximate reciprocal??
     K_dot_v = k_x * x_x + k_y * x_y + k_z * x_z
     K2 = k_x * k_x + k_y * k_y + k_z * k_z
@@ -429,29 +414,6 @@ def _cupy_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta, numel,
     out_z[:] = inv_alpha * (x_z - 1j * k_z * p_out) / numel
     out_p[:] = p_out / numel
 
-    # non-accretivity: -0.1237570196390152 (worse)
-    # K_dot_v = k_x * x_x + k_y * x_y + k_z * x_z
-    # K2 = k_x * k_x + k_y * k_y + k_z * k_z
-    # inv_alpha = 1.0 / alpha
-    # inv_mu = 1.0 / (K2 + alpha * beta)
-    # p_out_a = inv_mu * (x_p - 1j * K_dot_v * inv_alpha)
-    # out_x[:] = inv_alpha * x_x - 1j * k_x * p_out_a
-    # out_y[:] = inv_alpha * x_y - 1j * k_y * p_out_a
-    # out_z[:] = inv_alpha * x_z - 1j * k_z * p_out_a
-    # out_p[:] = inv_alpha * p_out_a
-
-    # non-accretivity: -0.11705787479877472
-    # inv_alpha = 1.0 / alpha
-    # K_dot_v = inv_alpha * (k_x * x_x + k_y * x_y + k_z * x_z)
-    # K2 = inv_alpha * (k_x * k_x + k_y * k_y + k_z * k_z)
-    # inv_mu_a = 1.0 / (K2 + beta)  # inv_mu · alpha
-    # p_out = inv_mu_a * (x_p - 1j * K_dot_v)
-    # out_x[:] = inv_alpha * (x_x - 1j * k_x * p_out)
-    # out_y[:] = inv_alpha * (x_y - 1j * k_y * p_out)
-    # out_z[:] = inv_alpha * (x_z - 1j * k_z * p_out)
-    # out_p[:] = p_out
-
-
 @cupy.fuse
 def _cupy_inverse_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta, numel, out_x, out_y, out_z, out_p):
     K_dot_v = k_x * x_x + k_y * x_y + k_z * x_z
@@ -459,7 +421,6 @@ def _cupy_inverse_acoustic_kernel(x_x, x_y, x_z, x_p, k_x, k_y, k_z, alpha, beta
     out_y[:] = (alpha * x_y + 1j * k_y * x_p) / numel
     out_z[:] = (alpha * x_z + 1j * k_z * x_p) / numel
     out_p[:] = (1j * K_dot_v + beta * x_p) / numel
-
 
 # --- Staggered CuPy kernels (memory-optimized) ---
 # Only k_grad is stored (as real/imag pairs).  Identities used:

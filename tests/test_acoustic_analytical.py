@@ -236,7 +236,7 @@ def test_1d_heterogeneous_acoustic(use_gpu):
     
     #  Run simulation                                                              
 
-    boundary_width = int(np.ceil(5 * lambda_glass / pixel_size))
+    boundary_width = 5 * lambda_glass  # physical width (metres)
 
     u, iterations, residual_norm = simulate_acoustic(
         rho=rho,
@@ -409,7 +409,7 @@ def test_3d_sphere_acoustic():
     # ------------------------------------------------------------------ #
     #  Run Simulation
     # ------------------------------------------------------------------ #
-    boundary_width = PPW * 5
+    boundary_width = 5 * wavelength  # physical width (metres)
     u, _, _ = simulate_acoustic(
         rho=rho,
         c=c,

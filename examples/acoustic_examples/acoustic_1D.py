@@ -17,7 +17,7 @@ from wavesim.utilities import get_staggered_coordinates
 frequency = 1000.0          # Hz
 pixel_size = 0.0148    # meters
 domain_length = 1.48*100    # meters  
-boundary_width=100*10
+boundary_width = 14.8          # meters (boundary width in physical units)
 threshold=1.0e-8
 
 rho_water = 1000       # kg/m³  (density)

@@ -24,7 +24,6 @@ N = int(2.1/pixel_size)
 if N % 2 == 0:      # Force N to be odd so a pixel sits exactly at (0,0,0)
     N += 1
 frequency = 5000    # Hz
-boundary_width = PPW * 5
 threshold = 1e-6
 
 # -------------------- Domain & Medium --------------------
@@ -33,6 +32,8 @@ grid_shape = (Nx, Ny, Nz)
 
 rho_back = 1000.0;   c_back = 1000.0
 rho_sph  = rho_back * 1.5;  c_sph = c_back * 1.5
+
+boundary_width = 5 * (c_back / frequency)  # 5 wavelengths in physical units (metres)
 
 rho = rho_back * np.ones(grid_shape, dtype=np.float32)
 c   = c_back   * np.ones(grid_shape, dtype=np.float32)

@@ -135,7 +135,7 @@ sources         = [(source_data, source_position)]
 # We need the boundary to be thick enough to absorb the longest wavelength
 # Glass has lambda = 5.6m, Water has lambda = 1.48m.
 # Use 5 wavelengths of glass to ensure perfect absorption on the right side.
-boundary_width = int(np.ceil(5 * lambda_glass / pixel_size))
+boundary_width = 5 * lambda_glass   # physical width in metres (5 wavelengths of glass)
 threshold      = 1.0e-8
 
 print()

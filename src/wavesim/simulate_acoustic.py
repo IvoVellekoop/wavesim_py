@@ -57,7 +57,8 @@ def simulate_acoustic(
             component in {0=vx, 1=vy, 2=vz, 3=p}.
         frequency: float, frequency.
         pixel_size: float, pixel size.
-        boundary_width: Optional[int | Sequence[int]], absorbing boundary width in pixels.
+        boundary_width: Optional[float], absorbing boundary width in physical
+            units (same units as pixel_size, e.g. metres).
             Default is None, which automatically sets it to 5 * max(wavelength).
         staggered: bool, if True (default), use a staggered grid where
             velocity components are shifted by half a pixel relative to the
@@ -106,14 +107,14 @@ def simulate_acoustic(
     # ------------------------------------------------------------------
     # 1. Compute boundary widths in pixels (per-dimension, per-side)
     # ------------------------------------------------------------------
-    # todo: the convention is different from that in simulate!
     if boundary_width is None:
         c_max = float(np.max(c.gather() if hasattr(c, "gather") else c))
         lambda_max = c_max / frequency
-        # Convert physical width to pixels
-        bw = int(np.round(5.0 * lambda_max / pixel_size))
+        boundary_width_physical = 5.0 * lambda_max
     else:
-        bw = int(np.asarray(boundary_width))
+        boundary_width_physical = float(np.asarray(boundary_width))
+
+    bw = int(np.round(boundary_width_physical / pixel_size))
 
     # ------------------------------------------------------------------
     # 2. Pad rho, c, a and add cubic absorption sponge to boundaries
@@ -162,16 +163,6 @@ def simulate_acoustic(
     # Create a SparseArray for the sources
     source = source_list_to_sparse_array(sources, domain)
 
-    # todo: check scaling (should happen automattically!)
-    # if comp in (0, 1, 2):
-    #     # Velocity source: pre-scale to cancel domain.scale and apply Tl_v
-    #     # Tl_v / (-domain.scale) = 1 / (1j * Tr_p) = -1j / Tr_p
-    #     src_val = src_val * (-1j / domain.tr_p)
-    # elif comp == 3:
-    #     # Pressure source: pre-scale to cancel domain.scale and apply Tl_p
-    #     # Tl_p / (-domain.scale) = 1 / (1j * Tr_v) = -1j / Tr_v
-    #     src_val = src_val * (-1j / domain.tr_v)
-
     # ------------------------------------------------------------------
     # 6. Run the solver
     # ------------------------------------------------------------------
@@ -196,17 +187,7 @@ def simulate_acoustic(
     )
 
     # ------------------------------------------------------------------
-    # 7. Recover physical field magnitudes (u_physical = Tr * x_solver)
-    #    The solver returns the internal variable x. The physical field
-    #    requires un-scaling by the per-component Tr factors which differ
-    #    by orders of magnitude for velocity vs pressure.
-    # ------------------------------------------------------------------
-    # todo: should happen automatically
-    # u[0:3] *= domain.tr_v
-    # u[3] *= domain.tr_p
-
-    # ------------------------------------------------------------------
-    # 8. Crop boundaries and squeeze singleton dimensions
+    # 7. Crop boundaries and squeeze singleton dimensions
     # ------------------------------------------------------------------
     if crop_boundaries:
         u = u[*domain.roi_slices]

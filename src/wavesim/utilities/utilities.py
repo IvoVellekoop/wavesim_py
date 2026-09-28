@@ -471,15 +471,16 @@ def acoustic_1d_homogeneous_pressure_analytical(x, frequency, c, rho, pixel_size
         p_ref: complex ndarray, shape matching x
     """
     k = 2.0 * np.pi * frequency / c
-    # In Wavesim, the acoustic equations use the e^{+iωt} time convention
-    # (since ∂t -> +iω in V_kappa = iωκ). The outgoing Green's function is e^{-ik|x|}.
-    return (rho * c * pixel_size / 2.0) * np.exp(-1j * k * np.abs(x))
+    # In Wavesim, the acoustic equations use the e^{-iωt} time convention.
+    # The outgoing Green's function is e^{+ik|x|}.
+    return (rho * c * pixel_size / 2.0) * np.exp(1j * k * np.abs(x))
 
 
 def acoustic_1d_homogeneous_velocity_analytical(x, frequency, c, rho, pixel_size):
     """Analytical 1D acoustic x-velocity for a unit point source in a homogeneous medium.
 
-    Derived from acoustic_1d_homogeneous_pressure_analytical via vx = -1/(iωρ) dp/dx.
+    Derived from acoustic_1d_homogeneous_pressure_analytical via vx = 1/(iωρ) dp/dx = -i/(ωρ) dp/dx.
+    Uses the e^{-iωt} time convention (outgoing waves as e^{+ikx}).
 
     Note: on a staggered grid, vx lives at positions x + pixel_size/2, not x.
 
@@ -494,7 +495,7 @@ def acoustic_1d_homogeneous_velocity_analytical(x, frequency, c, rho, pixel_size
         vx_ref: complex ndarray, shape matching x
     """
     k = 2.0 * np.pi * frequency / c
-    return (pixel_size / 2.0) * np.sign(x) * np.exp(-1j * k * np.abs(x))
+    return (pixel_size / 2.0) * np.sign(x) * np.exp(1j * k * np.abs(x))
 
 
 def acoustic_1d_heterogeneous_pressure_analytical(x, frequency, c1, rho1, c2, rho2, x_interface, pixel_size):

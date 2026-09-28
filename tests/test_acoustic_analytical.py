@@ -77,22 +77,13 @@ def test_1d_homogeneous_acoustic(use_gpu):
 
     p_ref = acoustic_1d_homogeneous_pressure_analytical(
         x_centered, frequency, c_val, rho_val, pixel_size
-    ).conj() * -1j
-    # todo: in the line above, conj() * 1j added to be compatible with analytical solution
-    #  from the Helmholtz equation (without the - sign for the source).
-    #  this also makes the simulations agree with the reference solutions
-    #  but it was not there in previous versions of the code!?
+    )
 
-    # Velocity: use get_staggered_coordinates for the shifted grid
-    # x_vel = get_staggered_coordinates(
-    #     (len(p),), pixel_size, dim=0, coordinate_type="centered"
-    # ).flatten()
+    # Velocity: on a staggered grid, vx is shifted forward by +1/2 pixel
+    x_vcoords = x_centered + 0.5 * pixel_size
     vx_ref = acoustic_1d_homogeneous_velocity_analytical(
-        x_centered, frequency, c_val, rho_val, pixel_size
-    ).conj() * -1j
-    # todo: same as before
-    # todo: the staggered coordinates were removed because staggered grid is not implemented yet
-    #  when re-introducing, this test should be parametrized to run with and without staggered grid.
+        x_vcoords, frequency, c_val, rho_val, pixel_size
+    )
 
     #  Comparison regions
     #  Boundaries are already cropped by simulate_acoustic, so we only      
@@ -127,7 +118,7 @@ def test_1d_homogeneous_acoustic(use_gpu):
 
     
     #  Velocity assertions — both sides of source
-    assert all_close(vx[sl_right], vx_ref[sl_right], rtol=5e-2, plot=True), "Velocity (right of source) does not match analytical solution "
+    assert all_close(vx[sl_right], vx_ref[sl_right], rtol=5e-2), "Velocity (right of source) does not match analytical solution "
     # assert relative_error(vx[sl_right], vx_ref[sl_right]) < 1e-2, (
     #     f"Velocity (right of source) does not match analytical solution "
     #     f"(use_gpu={use_gpu}). "
@@ -259,7 +250,6 @@ def test_1d_heterogeneous_acoustic(use_gpu):
         staggered=True,
         threshold=1e-6,
         boundary_width=boundary_width,
-        display=True,
     )
     p_sim = u[3, :]
 

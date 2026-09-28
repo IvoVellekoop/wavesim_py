@@ -400,6 +400,35 @@ def relative_error_check(e, e_true, threshold=1.0e-3, plot=True):
         return True
 
 
+def bandlimited_greens_shape(x, k, h, derivative=False):
+    """
+    Computes the dimensionless bandlimited shape function F(x) corresponding to the
+    convolution of the continuous Green's function exp(ik|x|) with a sinc source sinc(pi x / h).
+    
+    If derivative=True, returns the spatial derivative F'(x) which corresponds to the
+    velocity field.
+    """
+    x_abs = np.abs(np.asarray(x))
+    phi = k * x_abs
+    
+    T1_part1 = exp1(1.0j * (k - np.pi / h) * x_abs)
+    T1_part2 = exp1(1.0j * (k + np.pi / h) * x_abs)
+    T1 = np.exp(1.0j * phi) * (T1_part1 - T1_part2)
+    
+    T2_part1 = -exp1(-1.0j * (k - np.pi / h) * x_abs)
+    T2_part2 = exp1(-1.0j * (k + np.pi / h) * x_abs)
+    T2 = np.exp(-1.0j * phi) * (T2_part1 + T2_part2)
+    
+    if derivative:
+        F_prime_abs = 1.0j * k * (np.exp(1.0j * phi) + 1.0j / (2 * np.pi) * (T1 + T2))
+        return np.sign(x) * F_prime_abs
+    else:
+        F = np.exp(1.0j * phi) + 1.0j / (2 * np.pi) * (T1 - T2)
+        small = x_abs < 1.0e-10
+        F[small] = 1 + 2j / np.pi * np.arctanh(h * k / np.pi)
+        return F
+
+
 def analytical_solution(x: np.ndarray, wavelength: float):
     """Compute analytic solution for 1D propagation in a homogeneous medium with refractive index 1
 
@@ -473,7 +502,9 @@ def acoustic_1d_homogeneous_pressure_analytical(x, frequency, c, rho, pixel_size
     k = 2.0 * np.pi * frequency / c
     # In Wavesim, the acoustic equations use the e^{-iωt} time convention.
     # The outgoing Green's function is e^{+ik|x|}.
-    return (rho * c * pixel_size / 2.0) * np.exp(1j * k * np.abs(x))
+    # We apply the bandlimited shape function to account for the discrete grid.
+    F = bandlimited_greens_shape(x, k, pixel_size, derivative=False)
+    return (rho * c * pixel_size / 2.0) * F
 
 
 def acoustic_1d_homogeneous_velocity_analytical(x, frequency, c, rho, pixel_size):
@@ -495,7 +526,10 @@ def acoustic_1d_homogeneous_velocity_analytical(x, frequency, c, rho, pixel_size
         vx_ref: complex ndarray, shape matching x
     """
     k = 2.0 * np.pi * frequency / c
-    return (pixel_size / 2.0) * np.sign(x) * np.exp(1j * k * np.abs(x))
+    # The true velocity is proportional to the spatial derivative of pressure.
+    # v_x = -i / (omega * rho) * dp/dx
+    F_prime = bandlimited_greens_shape(x, k, pixel_size, derivative=True)
+    return -1.0j * pixel_size / (2.0 * k) * F_prime
 
 
 def acoustic_1d_heterogeneous_pressure_analytical(x, frequency, c1, rho1, c2, rho2, x_interface, pixel_size):
@@ -546,12 +580,16 @@ def acoustic_1d_heterogeneous_pressure_analytical(x, frequency, c1, rho1, c2, rh
     mask2 = x > x_interface
 
     # e^{-iωt} convention: outgoing waves go as exp(+ikx).
-    # Incident wave (going right): exp(+ik1*x)
+    # Incident wave (going right): exp(+ik1*x) replaced by bandlimited shape F(x)
     # Reflected wave (going left): r * exp(-ik1*(x - 2*x_interface)) = r * exp(+ik1*(2*x_interface - x))
+    # replaced by r * F(2*x_interface - x)
     # Region 1: incident + reflected wave
-    p_ref[mask1] = p0 * (np.exp(1j * k1 * x[mask1]) + r_coeff * np.exp(1j * k1 * (2.0 * x_interface - x[mask1])))
+    F_incident = bandlimited_greens_shape(x[mask1], k1, pixel_size, derivative=False)
+    F_reflected = bandlimited_greens_shape(2.0 * x_interface - x[mask1], k1, pixel_size, derivative=False)
+    p_ref[mask1] = p0 * (F_incident + r_coeff * F_reflected)
 
     # Region 2: transmitted wave (going right), with phase accumulated to interface in region 1
+    # For x > x_interface, the field is essentially in the far-field of the sinc source, so continuous Green's function is sufficient.
     p_ref[mask2] = t_coeff * p0 * np.exp(1j * k1 * x_interface) * np.exp(1j * k2 * (x[mask2] - x_interface))
 
     return p_ref, r_coeff, t_coeff

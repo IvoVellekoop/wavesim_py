@@ -86,54 +86,27 @@ def test_1d_homogeneous_acoustic(use_gpu):
     )
 
     #  Comparison regions
-    #  Boundaries are already cropped by simulate_acoustic, so we only      
-    #  need to skip:                                                        
-    #    - 2 wavelengths around the source (near-field / discrete artefacts)
-    #    - 1 wavelength at each domain edge (residual edge effects)         
-    near_field = 2 * ppw       # pixels to skip around source
-    edge_skip  = 1 * ppw       # pixels to skip at domain edges
-
-    # Right side of source
-    sl_right = slice(source_x + near_field, len(p) - edge_skip)
-    # Left side of source
-    sl_left  = slice(edge_skip, source_x - near_field)
+    # Check the entire domain natively without skips
+    sl_all = slice(None)
     
-    #  Pressure assertions — both sides of source                   
-    assert relative_error(p[sl_right], p_ref[sl_right]) < 1e-2, (
-        f"Pressure (right of source) does not match analytical solution "
+    #  Pressure assertions                   
+    assert relative_error(p[sl_all], p_ref[sl_all]) < 1e-2, (
+        f"Pressure does not match analytical solution "
         f"(use_gpu={use_gpu}). "
-        f"relative_error = {relative_error(p[sl_right], p_ref[sl_right]):.3e}"
+        f"relative_error = {relative_error(p[sl_all], p_ref[sl_all]):.3e}"
     )
-    assert all_close(p[sl_right], p_ref[sl_right], rtol=5e-2), (
-        f"Pressure (right of source) failed all_close strict check."
+    assert all_close(p[sl_all], p_ref[sl_all], rtol=5e-2), (
+        f"Pressure failed all_close strict check."
     )
-    assert relative_error(p[sl_left], p_ref[sl_left]) < 1e-2, (
-        f"Pressure (left of source) does not match analytical solution "
-        f"(use_gpu={use_gpu}). "
-        f"relative_error = {relative_error(p[sl_left], p_ref[sl_left]):.3e}"
-    )
-    assert all_close(p[sl_left], p_ref[sl_left], rtol=5e-2), (
-        f"Pressure (left of source) failed all_close strict check."
-    )
-
     
-    #  Velocity assertions — both sides of source
-    assert all_close(vx[sl_right], vx_ref[sl_right], rtol=5e-2), "Velocity (right of source) does not match analytical solution "
-    # assert relative_error(vx[sl_right], vx_ref[sl_right]) < 1e-2, (
-    #     f"Velocity (right of source) does not match analytical solution "
-    #     f"(use_gpu={use_gpu}). "
-    #     f"relative_error = {relative_error(vx[sl_right], vx_ref[sl_right]):.3e}"
-    # )
-    assert all_close(vx[sl_right], vx_ref[sl_right], rtol=5e-2), (
-        f"Velocity (right of source) failed all_close strict check."
-    )
-    assert relative_error(vx[sl_left], vx_ref[sl_left]) < 1e-2, (
-        f"Velocity (left of source) does not match analytical solution "
+    #  Velocity assertions
+    assert relative_error(vx[sl_all], vx_ref[sl_all]) < 1e-2, (
+        f"Velocity does not match analytical solution "
         f"(use_gpu={use_gpu}). "
-        f"relative_error = {relative_error(vx[sl_left], vx_ref[sl_left]):.3e}"
+        f"relative_error = {relative_error(vx[sl_all], vx_ref[sl_all]):.3e}"
     )
-    assert all_close(vx[sl_left], vx_ref[sl_left], rtol=5e-2), (
-        f"Velocity (left of source) failed all_close strict check."
+    assert all_close(vx[sl_all], vx_ref[sl_all], rtol=5e-2), (
+        f"Velocity failed all_close strict check."
     )
 
     #  Optional plotting                                                    
@@ -201,7 +174,7 @@ def test_1d_heterogeneous_acoustic(use_gpu):
     Z_water = rho_water * c_water
     Z_glass = rho_glass * c_glass
 
-    ppw        = 50
+    ppw        = 300  # High PPW is used to make the discrete interface reflection error negligible, so we can test the entire domain without skipping the interference zones.
     pixel_size = lambda_water / ppw       
 
     # Domain: 5 wavelengths water + 5 wavelengths glass
@@ -270,9 +243,9 @@ def test_1d_heterogeneous_acoustic(use_gpu):
     #  and A_min = (1-r)*A_inc. In glass, amplitude is constant = t*A_inc. 
 
     i_interface = int(np.round(x_int / pixel_size))
-    skip = 1 * ppw   # skip near source, interface, boundary edges
-
-    sl_water = slice(skip, i_interface - skip)
+    
+    # Check the entire water region up to the interface
+    sl_water = slice(0, i_interface)
     p_water  = p_sim[sl_water]
     A_max = np.max(np.abs(p_water))
     A_min = np.min(np.abs(p_water))
@@ -280,7 +253,8 @@ def test_1d_heterogeneous_acoustic(use_gpu):
     r_numerical   = (A_max - A_min) / (A_max + A_min)
     A_inc_numerical = (A_max + A_min) / 2.0
 
-    sl_glass    = slice(i_interface + skip, len(p_sim) - skip)
+    # Check the entire glass region from the interface onwards
+    sl_glass    = slice(i_interface, None)
     A_trans_avg = np.mean(np.abs(p_sim[sl_glass]))
     t_numerical = A_trans_avg / A_inc_numerical
 

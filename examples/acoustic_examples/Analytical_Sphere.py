@@ -79,6 +79,7 @@ u, iterations, residual_norm = simulate_acoustic(
     use_gpu=True,
     threshold=threshold,
     display = True,
+    absorbing_type='pml-like',
     display_update_interval = 20,
 )
 elapsed = time() - start

@@ -100,9 +100,9 @@ class Acoustic(Domain):
         frequency: float,
         staggered: bool = True,
     ):
-        if medium.type != "diagonal" or medium.element_shape != (2,):
+        if medium.type != "diagonal" or medium.element_shape not in ((2,), (4,)):
             raise ValueError(
-                f"Medium must be of type 'diagonal' with element shape (2,), got {medium.type} with element shape {medium.element_shape}"
+                f"Medium must be of type 'diagonal' with element shape (2,) or (4,), got {medium.type} with element shape {medium.element_shape}"
             )
         if medium.blocked:
             raise ValueError("Blocked media are not supported.")
@@ -129,15 +129,20 @@ class Acoustic(Domain):
         #   t_v = sqrt(V_max / omega) * pre_scale[density]      [for vx, vy, vz]
         #   t_p = sqrt(V_max / omega) * pre_scale[kappa]        [for pressure]
         V_max = abs(-0.95j)  # = 0.95, target spectral radius
-        t_phys = float(np.sqrt(V_max / self.omega)) * pre_scale  # [t_kappa, t_rho], real-valued
+        t_phys = float(np.sqrt(V_max / self.omega)) * pre_scale  # [t_kappa, t_rho_x, ...], real-valued
         vdim = len(self.vector_shape)
 
         # pre_scale / source_scale: left preconditioner T_l applied to source in iteration.py
         # post_scale: right preconditioner T_r applied to convert output to physical units
-        # Ordering: pre_scale[[1,1,1,0]] → [t_rho, t_rho, t_rho, t_kappa] = [t_v, t_v, t_v, t_p]
-        self.pre_scale = self.backend.allocate(t_phys[[1, 1, 1, 0]], is_complex=False).roll_axis(1, ndim=vdim)
+        # Ordering: pre_scale[[1,2,3,0]] if (4,), or [[1,1,1,0]] if (2,) -> [t_v, t_v, t_v, t_p]
+        if medium.element_shape == (2,):
+            scale_indices = [1, 1, 1, 0]
+        else:
+            scale_indices = [1, 2, 3, 0]
+        
+        self.pre_scale = self.backend.allocate(t_phys[scale_indices], is_complex=False).roll_axis(1, ndim=vdim)
         self.source_scale = self.pre_scale
-        self.post_scale = self.backend.allocate(t_phys[[1, 1, 1, 0]]).roll_axis(1, vdim)
+        self.post_scale = self.backend.allocate(t_phys[scale_indices]).roll_axis(1, vdim)
         self.shift = self.backend.allocate(shift)
         # Physical transformation amplitudes (for documentation / future use)
         self.tr_v = complex(t_phys[1])   # velocity physical scale factor
@@ -145,21 +150,26 @@ class Acoustic(Domain):
 
         # Extract scaled medium coefficients (B = 1 - V)
         # self._medium.permittivity[..., 0] is B_kappa (compressibility)
-        # self._medium.permittivity[..., 1] is B_rho (density)
         b_data = self._medium.permittivity.d
         self.B_p = b_data[..., 0]
-        b_rho = b_data[..., 1]
+
+        if medium.element_shape == (2,):
+            b_rho = b_data[..., 1]
+            b_rho_xyz = (b_rho, b_rho, b_rho)
+        else:
+            b_rho_xyz = (b_data[..., 1], b_data[..., 2], b_data[..., 3])
 
         if self.staggered:
             roll_fn = np.roll if isinstance(medium.backend, NumpyBackend) else cupy.roll
             b_v = []
             for d in range(self.ndim):
-                b_v.append(0.5 * (b_rho + roll_fn(b_rho, -1, axis=d)))
+                b_rho_d = b_rho_xyz[d]
+                b_v.append(0.5 * (b_rho_d + roll_fn(b_rho_d, -1, axis=d)))
             while len(b_v) < 3:
-                b_v.append(b_rho)
+                b_v.append(b_rho_xyz[len(b_v)])
             self.B_v = tuple(b_v)
         else:
-            self.B_v = (b_rho, b_rho, b_rho)
+            self.B_v = b_rho_xyz
 
         # =====================================================================
         # K-SPACE COORDINATES

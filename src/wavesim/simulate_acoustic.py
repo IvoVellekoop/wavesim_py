@@ -9,7 +9,7 @@ from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities.callbacks import DisplayCallback
 from wavesim.simulate import source_list_to_sparse_array
-from wavesim.utilities.utilities import add_acoustic_absorbing_boundaries
+from wavesim.utilities.utilities import add_acoustic_absorbing_boundaries, add_pml_boundaries, add_pmllike_boundaries, add_pmllike_angle_boundaries
 
 
 def simulate_acoustic(
@@ -21,6 +21,7 @@ def simulate_acoustic(
     pixel_size: float,
     boundary_width: Optional[float] = None,
     periodic: tuple[bool, bool, bool] = (False, False, False),
+    absorbing_type: str = "pml-like",
     use_gpu: bool = True,
     max_iterations: int = 100000,
     threshold: float = 1.0e-6,
@@ -34,6 +35,7 @@ def simulate_acoustic(
     display_cross_section: float = 0.5,
     display_update_interval: int = 500,
     display_show_convergence: bool = True,
+    tuning_angle_deg: float = 45.0,
     **kwargs,
 ):
     """Simulate the time-harmonic acoustic wave equation for inhomogeneous media.
@@ -41,11 +43,18 @@ def simulate_acoustic(
     This wrapper handles absorbing boundaries and source placement.
 
     Boundaries:
-        The material arrays (rho, c, a) are edge-padded. A physical absorption
-        sponge layer is then added to the boundary region by ramping up the
-        absorption coefficient a (in Np/m) using a smooth cubic polynomial.
-        This attenuates outgoing waves before they can wrap around the periodic
-        FFT domain.
+        The material arrays (rho, c, a) are edge-padded. 
+        If absorbing_type="sponge" (default), a physical absorption sponge layer 
+        is added to the boundary region by ramping up the absorption coefficient a.
+        If absorbing_type="pml", a Uniaxial Perfectly Matched Layer (UPML) is 
+        applied via complex coordinate stretching. Note that PML may severely
+        reduce the convergence rate.
+        If absorbing_type="pml-like", an Impedance-Matched Isotropic Sponge is
+        applied. This is strictly passive (like sponge) but reflectionless at
+        normal incidence (like PML).
+        If absorbing_type="pml-like-angle", an Angle-Tuned Isotropic Sponge is
+        applied. This perfectly absorbs waves at tuning_angle_deg instead of
+        normal incidence, which can suppress grazing reflections.
 
     Args:
         rho: np.ndarray, density grid. Must be a 3D array.
@@ -60,6 +69,7 @@ def simulate_acoustic(
         boundary_width: Optional[float], absorbing boundary width in physical
             units (same units as pixel_size, e.g. metres).
             Default is None, which automatically sets it to 5 * max(wavelength).
+        absorbing_type: str, "sponge", "pml", "pml-like", or "pml-like-angle". Default "sponge".
         staggered: bool, if True (default), use a staggered grid where
             velocity components are shifted by half a pixel relative to the
             pressure grid.  This preserves skew-Hermitian structure and
@@ -89,6 +99,7 @@ def simulate_acoustic(
         display_update_interval: int, redraw every N iterations. Default 50.
         display_show_convergence: bool, if True, show the residual convergence
             plot above the field panel. Default is True.
+        tuning_angle_deg: float, angle in degrees for pml-like-angle boundary. Default 45.0.
 
     Returns:
         u: np.ndarray, the 4-component field (vx, vy, vz, p) in the
@@ -117,24 +128,36 @@ def simulate_acoustic(
     bw = int(np.round(boundary_width_physical / pixel_size))
 
     # ------------------------------------------------------------------
-    # 2. Pad rho, c, a and add cubic absorption sponge to boundaries
-    #    rho and c are edge-replicated (purely real, no impedance mismatch)
-    #    Only a is ramped using a cubic profile: zero entrance slope
-    #    eliminates reflections at the boundary interface.
+    # 2. Pad rho, c, a and add absorption layer to boundaries
     # ------------------------------------------------------------------
-    (rho_p, c_p, a_p), roi = add_acoustic_absorbing_boundaries(
-        rho,
-        c,
-        a,
-        boundary_widths=bw,
-        periodic=periodic,
-        pixel_size=pixel_size,
-    )
-
-    # ------------------------------------------------------------------
-    # 3. Compute acoustic potential on padded, absorption-corrected arrays
-    # ------------------------------------------------------------------
-    potential = compute_acoustic_potential(c_p, rho_p, a_p, frequency)
+    if absorbing_type == "pml":
+        (rho_x, rho_y, rho_z, kappa_p), roi = add_pml_boundaries(
+            rho, c, a, frequency, bw, periodic, pixel_size
+        )
+        potential = np.stack([kappa_p, rho_x, rho_y, rho_z], axis=-1)
+    elif absorbing_type == "pml-like":
+        (rho_x, rho_y, rho_z, kappa_p), roi = add_pmllike_boundaries(
+            rho, c, a, frequency, bw, periodic, pixel_size
+        )
+        potential = np.stack([kappa_p, rho_x, rho_y, rho_z], axis=-1)
+    elif absorbing_type == "pml-like-angle":
+        (rho_x, rho_y, rho_z, kappa_p), roi = add_pmllike_angle_boundaries(
+            rho, c, a, frequency, bw, periodic, pixel_size, tuning_angle_deg=tuning_angle_deg
+        )
+        potential = np.stack([kappa_p, rho_x, rho_y, rho_z], axis=-1)
+    else:
+        (rho_p, c_p, a_p), roi = add_acoustic_absorbing_boundaries(
+            rho,
+            c,
+            a,
+            boundary_widths=bw,
+            periodic=periodic,
+            pixel_size=pixel_size,
+        )
+        # ------------------------------------------------------------------
+        # 3. Compute acoustic potential on padded, absorption-corrected arrays
+        # ------------------------------------------------------------------
+        potential = compute_acoustic_potential(c_p, rho_p, a_p, frequency)
 
     # ------------------------------------------------------------------
     # 4. Build Medium from pre-processed potential.

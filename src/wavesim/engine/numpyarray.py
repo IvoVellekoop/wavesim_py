@@ -169,7 +169,7 @@ class NumpyArray(Array):
             raise TypeError("Output must be a NumpyArray")
         if out.d.shape != self.d.shape:
             raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
-        out.d = scipy.fft.fftn(self.d, axes=axes, overwrite_x=(self is out), workers=self._fft_workers)
+        out.d = scipy.fft.fftn(self.d, axes=axes, overwrite_x=(self is out), workers=int(self._fft_workers))
 
     def ifft(self, norm: str = None, /, *, axes: tuple[int, ...], out: "NumpyArray"):
         """Perform an in-place inverse FFT along the specified axis"""
@@ -178,7 +178,7 @@ class NumpyArray(Array):
             raise TypeError("Output must be a NumpyArray")
         if out.d.shape != self.d.shape:
             raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
-        out.d = scipy.fft.ifftn(self.d, axes=axes, norm=norm, overwrite_x=(self is out), workers=self._fft_workers)
+        out.d = scipy.fft.ifftn(self.d, axes=axes, norm=norm, overwrite_x=(self is out), workers=int(self._fft_workers))
 
     @property
     def is_full(self):

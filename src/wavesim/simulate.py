@@ -1,5 +1,5 @@
 import numpy as np
-from typing import Callable, Optional, Sequence
+from typing import Callable, Optional, Sequence, cast
 
 from wavesim.engine import CupyBackend, NumpyBackend, Medium, Array, SparseArray, Medium, SparseArray, float_shape_like
 from wavesim.helmholtzdomain import Helmholtz, Domain
@@ -28,10 +28,10 @@ def simulate(
     display_cross_section: float = 0.5,
     display_update_interval: int = 500,
     display_show_convergence: bool = True,
+    pseudo_propagation_distance: float | None = None,
     **kwargs,
 ):
-    """Simulate the Helmholtz equation or time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials in 3D
-    with a given permittivity grid and source(s). This is an advanced version of the simulate function for defining custom sources.
+    """Simulate the Helmholtz equation or time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials in 3D with a given permittivity grid and source(s).
     Args:
         permittivity: np.ndarray, the permittivity grid. Must be a 3D array of complex numbers.
         sources: list of sources. Each source is a tuple of (array of complex numbers containing source values, position).
@@ -46,7 +46,7 @@ def simulate(
             This means that the simulation domain is not periodic in any direction and a wrapping correction is performed in each direction.
             If True in a direction, the simulation domain is periodic in that direction and no wrapping correction is performed.
         use_gpu: bool, if True, use CupyArray for GPU acceleration, else NumpyArray. Default is True.
-        n_domains: tuple[int, int, int], number of domains in each direction (None for single domain). Default is None.
+        n_domains: tuple[int, int, int], number of domains in each direction (None for single domain) for Helmholtz simulations. Not implemented for Maxwell's equations. Default is None.
         max_iterations: int, maximum number of iterations. Default is 100000.
         threshold: float, tolerance for convergence. Default is 1.0e-6.
         alpha: float, relaxation factor for the preconditioned Richardson method. Default is 0.75.
@@ -65,6 +65,8 @@ def simulate(
         display_update_interval: int, redraw every N iterations. Default 500.
         display_show_convergence: bool, if True, show the residual convergence
             plot above the field panel. Default is True.
+        pseudo_propagation_distance: float, pseudo-propagation distance in wavelengths. Default is None.
+            If provided, the number of iterations is automatically set to achieve this pseudo-propagation distance.
     Returns:
         u: np.ndarray, the field in the simulation domain
         iterations: int, number of iterations taken to converge
@@ -89,12 +91,22 @@ def simulate(
     # Create a SparseArray for the sources
 
     if vectorial:
+        if n_domains is not None:
+            raise NotImplementedError("Domain splitting not implemented for Maxwell's equations.")
         domain = Maxwell(permittivity=medium, wavelength=wavelength)
     elif n_domains is not None:
         domain = HelmholtzSplit(permittivity=medium, wavelength=wavelength)
     else:
         domain = Helmholtz(permittivity=medium, wavelength=wavelength)
     source = source_list_to_sparse_array(sources, domain)
+
+    if pseudo_propagation_distance is not None:
+        # Compute the pseudo-propagation distance per iteration in wavelengths [Osnabrugge et al., 2016; Mache and Vellekoop, 2026]
+        shift = np.max(domain.all_shifts) if isinstance(domain, HelmholtzSplit) else domain.shift
+        k0 = np.sqrt((shift - 1) / cast(complex, domain.post_scale)).real  # background wavenumber
+        c = domain.post_scale  # scaling factor
+        ppd_per_iter = np.abs(2 * k0 * c)  # pseudo-propagation distance in wavelengths per iteration
+        max_iterations = int(np.ceil(pseudo_propagation_distance / ppd_per_iter))
 
     if display and callback is None:
         from .utilities.callbacks import DisplayCallback

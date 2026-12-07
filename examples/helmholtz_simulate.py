@@ -71,6 +71,9 @@ u, iterations, residual_norm = simulate(
     full_residuals=True,  # if true return full residuals, and if False, return only the final residual norm. Default is False.
     crop_boundaries=False,  # if true crop the boundaries of the field to remove the absorbing boundaries. Default is True.
     callback=simulation_callback,
+    pseudo_propagation_distance=2
+    * np.max(sim_size)
+    / wavelength,  # pseudo-propagation distance in wavelengths. Default is None.
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
@@ -83,4 +86,5 @@ plot_computed(u, pixel_size)
 plt.semilogy(np.arange(1, iterations + 1), [asnumpy(r) for r in residual_norm])  # type: ignore
 plt.xlabel("Iterations")
 plt.ylabel("Residual norm")
+plt.title("Residual norm vs Iterations")
 plt.show()

@@ -44,7 +44,10 @@ Note that for building the pdf version of the documentation, you need to have ``
     make clean
     make html
     make markdown
-    tex
+    make latex
+    cd _build/latex
+    xelatex wavesim
+    xelatex wavesim
 
 
 Reporting bugs and contributing

@@ -33,19 +33,29 @@ cd wavesim_py
 
 Then, you can install the dependencies in a couple of ways:
 
-[1. Using pip](#pip-installation)
+[1. Using uv](#uv-installation)
 
-[2. Using conda](#conda-installation)
+[2. Using pip](#pip-installation)
 
-[3. Using Poetry](#poetry-installation)
+[3. Using conda](#conda-installation)
 
-[4. Using uv](#uv-installation)
+[4. Using Poetry](#poetry-installation)
 
 We recommend working with a virtual environment to avoid conflicts with other packages.
 
+<a id="uv-installation"></a>
+
+### 1. **Using uv**
+
+1. **Install** [uv](https://docs.astral.sh/uv/getting-started/installation/).
+2. **Create a virtual environment and install dependencies**. Note, the option `--extra dev` installs packages that are only needed for running the examples and tests, not for WaveSim itself.
+   > ```shell
+   > uv sync [--extra dev]
+   > ```
+
 <a id="pip-installation"></a>
 
-### 1. **Using pip**
+### 2. **Using pip**
 
 If you prefer to use pip, you can install the required packages using [requirements.txt](https://github.com/IvoVellekoop/wavesim_py/blob/main/requirements.txt):
 
@@ -67,20 +77,13 @@ If you prefer to use pip, you can install the required packages using [requireme
 
 <a id="conda-installation"></a>
 
-### 2. **Using conda**
+### 3. **Using conda**
 
 We recommend using [Miniconda](https://docs.anaconda.com/miniconda/) (a much lighter counterpart of Anaconda) to install Python and the required packages (contained in [environment.yml](https://github.com/IvoVellekoop/wavesim_py/blob/main/environment.yml)) within a conda environment.
 
-1. **Download Miniconda**, choosing the appropriate [Python installer](https://docs.anaconda.com/miniconda/) for your
-   operating system (Windows/macOS/Linux).
-2. **Install Miniconda**, following
-   the [installation instructions](https://docs.anaconda.com/miniconda/miniconda-install/) for your OS. Follow the
-   prompts on the installer screens. If you are unsure about any setting, accept the defaults. You can change them
-   later. (If you cannot immediately activate conda, close and re-open your terminal window to make the changes take
-   effect).
-3. **Test your installation**. Open Anaconda Prompt and run the below command. Alternatively, open an editor
-   like [Visual Studio Code](https://code.visualstudio.com/) or [PyCharm](https://www.jetbrains.com/pycharm/), select
-   the Python interpreter in the `miniconda3/` directory with the label `('base')`, and run the command:
+1. **Download Miniconda**, choosing the appropriate [Python installer](https://docs.anaconda.com/miniconda/) for your operating system (Windows/macOS/Linux).
+2. **Install Miniconda**, following the [installation instructions](https://docs.anaconda.com/miniconda/miniconda-install/) for your OS. Follow the prompts on the installer screens. If you are unsure about any setting, accept the defaults. You can change them later. (If you cannot immediately activate conda, close and re-open your terminal window to make the changes take effect).
+3. **Test your installation**. Open Anaconda Prompt and run the below command. Alternatively, open an editor like [Visual Studio Code](https://code.visualstudio.com/) or [PyCharm](https://www.jetbrains.com/pycharm/), select the Python interpreter in the `miniconda3/` directory with the label `('base')`, and run the command:
    ```default
    conda list
    ```
@@ -103,7 +106,7 @@ We recommend using [Miniconda](https://docs.anaconda.com/miniconda/) (a much lig
 
 <a id="poetry-installation"></a>
 
-### 3. **Using Poetry**
+### 4. **Using Poetry**
 
 1. Install [Poetry](https://python-poetry.org/).
 2. Install dependencies by running the following command:
@@ -116,14 +119,6 @@ We recommend using [Miniconda](https://docs.anaconda.com/miniconda/) (a much lig
    poetry install --with dev
    ```
 3. [Activate](https://python-poetry.org/docs/managing-environments/#activating-the-environment) the virtual environment created by Poetry.
-
-### 4.**Using uv**
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/)
-2. Create virtual environment and install dependencies. Note, the option `--extra dev` installs packages that are only needed for running the
-   examples and tests, not for WaveSim itself.
-   ```default
-   uv sync --extra dev 
-   ```
 
 ## Running the code
 
@@ -139,12 +134,11 @@ You can run the code with just four inputs to the `simulate` function:
 [Listing 1.1](#helmholtz-1d-analytical) shows a simple example of a 1D problem with a homogeneous medium ([helmholtz_1d_analytical.py](https://github.com/IvoVellekoop/wavesim_py/blob/main/examples/helmholtz_1d_analytical.py)) to explain these and other inputs.
 
 <a id="helmholtz-1d-analytical"></a>
-
 ```python
 """
 Helmholtz 1D analytical test
 ============================
-Test to compare the result of Wavesim to analytical results. 
+Test to compare the result of WaveSim to analytical results.
 Compare 1D free-space propagation with analytic solution.
 """
 
@@ -166,19 +160,20 @@ permittivity = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive i
 
 # Create a point source at the center of the domain
 source_values, source_position = point_source(
-    position=[sim_size//2, 0, 0],  # source center position in the center of the domain in micrometer (μm)
-    pixel_size=pixel_size
+    position=[sim_size // 2, 0, 0],  # source center position in the center of the domain in micrometer (μm)
+    pixel_size=pixel_size,
 )
 
 # Run the wavesim iteration and get the computed field
+print("Running simulation...")
 start = time()
 u, iterations, residual_norm = simulate(
-    permittivity=permittivity, 
-    sources=[ (source_values, source_position) ], 
-    wavelength=wavelength, 
-    pixel_size=pixel_size, 
-    boundary_width=5,  # Boundary width in micrometer (μm) 
-    periodic=(False, True, True)  # Periodic boundary conditions in the y and z directions
+    permittivity=permittivity,
+    sources=[(source_values, source_position)],
+    wavelength=wavelength,
+    pixel_size=pixel_size,
+    boundary_width=5,  # Boundary width in micrometer (μm)
+    periodic=(False, True, True),  # Periodic boundary conditions in the y and z directions
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")

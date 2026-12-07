@@ -4,8 +4,8 @@ API Reference
    :maxdepth: 2
 
    api_domain
-   api_wrapcorrecteddomain
    api_helmholtzdomain
+   api_helmholtzsplit
    api_maxwelldomain
    api_simulate
    api_iteration

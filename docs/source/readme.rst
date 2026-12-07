@@ -48,6 +48,8 @@ First, clone the repository and navigate to the directory::
 
 Then, you can install the dependencies in a couple of ways:
 
+:ref:`uv_installation`
+
 :ref:`pip_installation`
 
 :ref:`conda_installation`
@@ -56,9 +58,22 @@ Then, you can install the dependencies in a couple of ways:
 
 We recommend working with a virtual environment to avoid conflicts with other packages.
 
+.. _uv_installation:
+
+1. **Using uv**
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+1. **Install** `uv <https://docs.astral.sh/uv/getting-started/installation/>`_.
+
+2. **Create a virtual environment and install dependencies**. Note, the option ``--extra dev`` installs packages that are only needed for running the examples and tests, not for WaveSim itself. 
+
+    .. code-block:: shell
+
+        uv sync [--extra dev]
+
 .. _pip_installation:
 
-1. **Using pip**
+2. **Using pip**
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 If you prefer to use pip, you can install the required packages using `requirements.txt <https://github.com/IvoVellekoop/wavesim_py/blob/main/requirements.txt>`_:
@@ -81,7 +96,7 @@ If you prefer to use pip, you can install the required packages using `requireme
 
 .. _conda_installation:
 
-2. **Using conda**
+3. **Using conda**
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 We recommend using `Miniconda <https://docs.anaconda.com/miniconda/>`_ (a much lighter counterpart of Anaconda) to install Python and the required packages (contained in `environment.yml <https://github.com/IvoVellekoop/wavesim_py/blob/main/environment.yml>`_) within a conda environment.
@@ -111,7 +126,7 @@ We recommend using `Miniconda <https://docs.anaconda.com/miniconda/>`_ (a much l
 
 .. _poetry_installation:
 
-3. **Using Poetry**
+4. **Using Poetry**
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 1. Install `Poetry <https://python-poetry.org/>`_.

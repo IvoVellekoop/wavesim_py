@@ -1,5 +1,5 @@
 """
-Tests to compare the result of Acoustic Wavesim to analytical results
+Tests to compare the result of Acoustic WaveSim to analytical results
 """
 
 import numpy as np

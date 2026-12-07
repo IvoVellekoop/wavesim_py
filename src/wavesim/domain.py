@@ -126,7 +126,7 @@ class Domain(metaclass=ABCMeta):
     def inverse_propagator(self, x: Array, /, *, out: Array):
         """Applies the operator (L+1) x .
 
-        This operation is not needed for the Wavesim algorithm, but is provided for testing purposes,
+        This operation is not needed for the WaveSim algorithm, but is provided for testing purposes,
         and can be used to evaluate the residue of the solution.
         """
         if not x.is_full:

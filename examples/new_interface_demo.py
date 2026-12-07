@@ -1,4 +1,6 @@
 """
+Example to demonstrate new interface
+====================================
 Example to compute the refraction/reflection of a plagaussian beam incident on a glass slab
 This example demonstrates concepts to be included in the new interface, such as:
 - defining a permittivity map using a callback function that takes coordinates as input

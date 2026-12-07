@@ -10,7 +10,7 @@ from wavesim.iteration import preconditioned_iteration, preconditioner, precondi
 from wavesim.simulate import simulate
 from . import domain_operator, random_vector, random_permittivity, backends
 
-"""Tests to compare the result of Wavesim to analytical results"""
+"""Tests to compare the result of WaveSim to analytical results"""
 
 
 @pytest.mark.parametrize("backend", backends)

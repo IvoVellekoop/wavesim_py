@@ -786,10 +786,15 @@ def analytical_solution(x: np.ndarray, wavelength: float):
     k = 2.0 * np.pi / wavelength
     phi = k * x
 
-    u_theory = 1.0j * h / (2 * k) * np.exp(1.0j * phi) - h / (4 * np.pi * k) * (  # propagating plane wave
-        np.exp(1.0j * phi) * (exp1(1.0j * (k - np.pi / h) * x) - exp1(1.0j * (k + np.pi / h) * x))
-        - np.exp(-1.0j * phi) * (-exp1(-1.0j * (k - np.pi / h) * x) + exp1(-1.0j * (k + np.pi / h) * x))
-    )
+    with np.errstate(invalid="ignore"):
+        u_theory = 1.0j * h / (2 * k) * np.exp(1.0j * phi) - (  # propagating plane wave
+            h
+            / (4 * np.pi * k)
+            * (
+                np.exp(1.0j * phi) * (exp1(1.0j * (k - np.pi / h) * x) - exp1(1.0j * (k + np.pi / h) * x))
+                - np.exp(-1.0j * phi) * (-exp1(-1.0j * (k - np.pi / h) * x) + exp1(-1.0j * (k + np.pi / h) * x))
+            )
+        )  # diffracted wave due to the finite pixel size, which can be expressed in terms of exponential integral functions
     small = np.abs(k * x) < 1.0e-10  # special case for values close to 0
     u_theory[small] = 1.0j * h / (2 * k) * (1 + 2j * np.arctanh(h * k / np.pi) / np.pi)  # exact value at 0.
     return u_theory
@@ -843,7 +848,7 @@ def acoustic_1d_homogeneous_pressure_analytical(x, frequency, c, rho, pixel_size
         p_ref: complex ndarray, shape matching x
     """
     k = 2.0 * np.pi * frequency / c
-    # In Wavesim, the acoustic equations use the e^{-iωt} time convention.
+    # In WaveSim, the acoustic equations use the e^{-iωt} time convention.
     # The outgoing Green's function is e^{+ik|x|}.
     # We apply the bandlimited shape function to account for the discrete grid.
     F = bandlimited_greens_shape(x, k, pixel_size, derivative=False)

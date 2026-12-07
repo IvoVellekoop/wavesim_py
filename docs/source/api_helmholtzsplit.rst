@@ -1,6 +1,6 @@
-wavesim.wrapcorrecteddomain
+wavesim.helmholtzsplit
 ----------------------------
-.. automodule:: wavesim.wrapcorrecteddomain
+.. automodule:: wavesim.helmholtzsplit
     :members:
     :imported-members:
     :undoc-members:

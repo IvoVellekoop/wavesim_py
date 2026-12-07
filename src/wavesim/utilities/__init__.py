@@ -35,4 +35,3 @@ from wavesim.utilities.utilities import (
     acoustic_1d_heterogeneous_pressure_analytical,
     acoustic_3d_sphere_analytical,
 )
-

@@ -50,10 +50,10 @@ def construct_domain(
     if type == "acoustic":
         n_size = tuple(n_size) + (2,)
         m_type = "diagonal"
-        #boundary_strength_relative = (0.5, 0.0)
+        # boundary_strength_relative = (0.5, 0.0)
     else:
         m_type = "scalar"
-        #boundary_strength_relative = 0.5
+        # boundary_strength_relative = 0.5
 
     if permittivity is None:
         permittivity = random_permittivity(n_size, backend)
@@ -65,7 +65,7 @@ def construct_domain(
         boundary_widths=boundary_widths,
         n_domains=n_domains,
         type=m_type,
-        #boundary_strength_relative=boundary_strength_relative,
+        # boundary_strength_relative=boundary_strength_relative,
     )
     if n_domains is not None:
         if type == "helmholtz":

@@ -13,11 +13,11 @@ from wavesim.simulate import simulate
 from wavesim.utilities import all_close, analytical_solution, relative_error, plot_computed_and_reference
 
 # Parameters
-wavelength = 0.5  # wavelength in micrometer (μm)
-pixel_size = wavelength / 10  # pixel size in micrometer (μm)
+wavelength = 1  # wavelength in micrometer (μm)
+pixel_size = wavelength / 3  # pixel size in micrometer (μm)
 
 # Create a refractive index map
-sim_size = 128  # size of simulation domain in x direction in micrometer (μm)
+sim_size = 50  # size of simulation domain in x direction in micrometer (μm)
 n_size = (int(sim_size / pixel_size), 1, 1)  # We want to set up a 1D simulation, so y and z are 1.
 permittivity = np.ones(n_size, dtype=np.complex64)  # permittivity (refractive index squared) of 1
 
@@ -29,16 +29,21 @@ source_values, source_position = point_source(
 
 # Run the wavesim iteration and get the computed field
 print("Running simulation...")
-start = time()
-u, iterations, residual_norm = simulate(
-    permittivity=permittivity,
-    sources=[(source_values, source_position)],
-    wavelength=wavelength,
-    pixel_size=pixel_size,
-    boundary_width=5,  # Boundary width in micrometer (μm)
-    periodic=(False, True, True),  # Periodic boundary conditions in the y and z directions
-)
-sim_time = time() - start
+sim_time_list = []
+for _ in range(1):
+    start = time()
+    u, iterations, residual_norm = simulate(
+        permittivity=permittivity,
+        sources=[(source_values, source_position)],
+        wavelength=wavelength,
+        pixel_size=pixel_size,
+        boundary_width=10,  # Boundary width in micrometer (μm)
+        periodic=(False, True, True),  # Periodic boundary conditions in the y and z directions
+    )
+    sim_time = time() - start
+    sim_time_list.append(round(sim_time, 4))
+sim_time = np.average(sorted(sim_time_list))  # [:3])
+print(sim_time_list)
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")
 

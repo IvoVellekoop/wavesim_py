@@ -7,6 +7,7 @@ import os
 from wavesim import simulate_acoustic
 from wavesim.utilities import acoustic_3d_sphere_analytical
 
+
 def run_angle_tests():
     # -------------------- Simulation options -----------------
     PPW = 10
@@ -14,7 +15,7 @@ def run_angle_tests():
     N = int(2.1 / pixel_size)
     if N % 2 == 0:
         N += 1
-    frequency = 5000    # Hz
+    frequency = 5000  # Hz
     threshold = 1e-6
 
     # -------------------- Domain & Medium --------------------
@@ -33,12 +34,12 @@ def run_angle_tests():
     a = np.zeros(grid_shape, dtype=np.float32)
 
     sphere_radius_idx = PPW * 2
-    sphere_center_idx = np.array([Nx//2, Ny//2, Nz//2])
+    sphere_center_idx = np.array([Nx // 2, Ny // 2, Nz // 2])
 
     X, Y, Z = np.mgrid[0:Nx, 0:Ny, 0:Nz]
-    sphere_mask = ((X - sphere_center_idx[0])**2 +
-                   (Y - sphere_center_idx[1])**2 +
-                   (Z - sphere_center_idx[2])**2) <= sphere_radius_idx**2
+    sphere_mask = (
+        (X - sphere_center_idx[0]) ** 2 + (Y - sphere_center_idx[1]) ** 2 + (Z - sphere_center_idx[2]) ** 2
+    ) <= sphere_radius_idx**2
 
     rho[sphere_mask] = rho_sph
     c[sphere_mask] = c_sph
@@ -48,13 +49,13 @@ def run_angle_tests():
     source_data = np.zeros((1, 1, 1, 1), dtype=np.complex64)
     source_data[0, 0, 0, 0] = 1.0
 
-    source_position = (3, Nx//2, Ny//2 + src_offset_idx, Nz//2)
+    source_position = (3, Nx // 2, Ny // 2 + src_offset_idx, Nz // 2)
     sources = [(source_data, source_position)]
 
     # -------------------- Compute Analytical ONCE --------------------
-    print('--- Computing Analytical Solution (Once) ---')
-    x_vec = (np.arange(Nx) - Nx//2) * pixel_size
-    y_vec = (np.arange(Ny) - Ny//2) * pixel_size
+    print("--- Computing Analytical Solution (Once) ---")
+    x_vec = (np.arange(Nx) - Nx // 2) * pixel_size
+    y_vec = (np.arange(Ny) - Ny // 2) * pixel_size
     Y_grid, X_grid = np.meshgrid(y_vec, x_vec)
 
     R_sphere_m = sphere_radius_idx * pixel_size
@@ -73,12 +74,12 @@ def run_angle_tests():
         n_terms=150,
     )
     mag_anal = np.abs(p_anal)
-    print('Analytical solution computed.')
-    
+    print("Analytical solution computed.")
+
     # Pre-compute exclusions for plotting
     lam = c_back / frequency
     exclusion_radius = 1.0 * lam
-    dist_from_src = np.sqrt(X_grid**2 + (Y_grid - R_source_m)**2)
+    dist_from_src = np.sqrt(X_grid**2 + (Y_grid - R_source_m) ** 2)
     exclusion_mask = dist_from_src < exclusion_radius
 
     # -------------------- Run Tests -------------------------
@@ -107,29 +108,29 @@ def run_angle_tests():
             threshold=threshold,
             display=False,
             display_update_interval=20,
-            absorbing_type='pml-like-angle',
-            tuning_angle_deg=float(angle)
+            absorbing_type="pml-like-angle",
+            tuning_angle_deg=float(angle),
         )
         elapsed = time() - start
         times.append(elapsed)
         iters.append(iterations)
-        
+
         print(f"{angle:<15.1f} {elapsed:<15.2f} {iterations:<15}")
 
         # Extract Central Slice & Calibrate
         p_num_slice = u[3, :, :, Nz // 2]
         mag_num = np.abs(p_num_slice)
-        
+
         calib_mask = Y_grid < -0.2
         scale_factor = np.mean(mag_anal[calib_mask]) / np.mean(mag_num[calib_mask])
         mag_num_scaled = mag_num * scale_factor
-        
+
         # Prepare Plot Data
         plot_num = mag_num_scaled.copy()
         plot_num[exclusion_mask] = 0
         plot_anal = mag_anal.copy()
         plot_anal[exclusion_mask] = 0
-        
+
         max_anal_val = np.max(mag_anal[~exclusion_mask])
         error_map = 100.0 * np.abs(mag_num_scaled - mag_anal) / max_anal_val
         error_map[exclusion_mask] = 0
@@ -137,63 +138,71 @@ def run_angle_tests():
         # Profiles
         mid_x_idx = Nx // 2
         offset_px = round(lam / pixel_size)
-        
+
         valid_1d = (np.abs(y_vec - R_source_m) >= exclusion_radius) & (np.abs(y_vec) <= 1.0)
         y_prof = y_vec[valid_1d]
-        
+
         prof_num_mid = mag_num_scaled[mid_x_idx, :][valid_1d]
         prof_anal_mid = mag_anal[mid_x_idx, :][valid_1d]
         prof_num_plus = mag_num_scaled[mid_x_idx + offset_px, :][valid_1d]
         prof_anal_plus = mag_anal[mid_x_idx + offset_px, :][valid_1d]
         prof_num_minus = mag_num_scaled[mid_x_idx - offset_px, :][valid_1d]
         prof_anal_minus = mag_anal[mid_x_idx - offset_px, :][valid_1d]
-        
+
         # Plot
         fig, axes = plt.subplots(2, 3, figsize=(18, 10))
-        fig.suptitle(f'Validation - Angle: {angle} deg - {iterations} iters, {elapsed:.1f} s', fontsize=14, fontweight='bold')
-        
+        fig.suptitle(
+            f"Validation - Angle: {angle} deg - {iterations} iters, {elapsed:.1f} s", fontsize=14, fontweight="bold"
+        )
+
         clim_range = (0, np.max(plot_anal))
-        
+
         def draw_sphere(ax):
-            ax.add_patch(Circle((0, 0), R_sphere_m, fill=False, edgecolor='k', linewidth=1))
+            ax.add_patch(Circle((0, 0), R_sphere_m, fill=False, edgecolor="k", linewidth=1))
 
         # (a)
         ax = axes[0, 0]
-        im = ax.pcolormesh(y_vec, x_vec, plot_num, shading='auto', cmap='viridis', vmin=clim_range[0], vmax=clim_range[1])
+        im = ax.pcolormesh(
+            y_vec, x_vec, plot_num, shading="auto", cmap="viridis", vmin=clim_range[0], vmax=clim_range[1]
+        )
         fig.colorbar(im, ax=ax)
-        ax.set_aspect('equal')
-        ax.set_title('Scaled Numerical')
+        ax.set_aspect("equal")
+        ax.set_title("Scaled Numerical")
         draw_sphere(ax)
-        
+
         # (b)
         ax = axes[0, 1]
-        im = ax.pcolormesh(y_vec, x_vec, plot_anal, shading='auto', cmap='viridis', vmin=clim_range[0], vmax=clim_range[1])
+        im = ax.pcolormesh(
+            y_vec, x_vec, plot_anal, shading="auto", cmap="viridis", vmin=clim_range[0], vmax=clim_range[1]
+        )
         fig.colorbar(im, ax=ax)
-        ax.set_aspect('equal')
-        ax.set_title('Analytical')
+        ax.set_aspect("equal")
+        ax.set_title("Analytical")
         draw_sphere(ax)
-        
+
         # (c)
         ax = axes[0, 2]
-        im = ax.pcolormesh(y_vec, x_vec, error_map, shading='auto', cmap='jet', vmin=0, vmax=10)
+        im = ax.pcolormesh(y_vec, x_vec, error_map, shading="auto", cmap="jet", vmin=0, vmax=10)
         fig.colorbar(im, ax=ax)
-        ax.set_aspect('equal')
-        ax.set_title('Relative Error (%)')
+        ax.set_aspect("equal")
+        ax.set_title("Relative Error (%)")
         draw_sphere(ax)
-        
+
         # Profiles
-        for idx, (ax, p_n, p_a, title) in enumerate(zip(
-            axes[1, :], 
-            [prof_num_mid, prof_num_plus, prof_num_minus], 
-            [prof_anal_mid, prof_anal_plus, prof_anal_minus],
-            ['Profile: Middle', 'Profile: +1λ', 'Profile: -1λ']
-        )):
-            ax.plot(y_prof, p_n, 'r-', linewidth=2, label='Numerical')
-            ax.plot(y_prof, p_a, 'k--', linewidth=1.5, label='Analytical')
+        for idx, (ax, p_n, p_a, title) in enumerate(
+            zip(
+                axes[1, :],
+                [prof_num_mid, prof_num_plus, prof_num_minus],
+                [prof_anal_mid, prof_anal_plus, prof_anal_minus],
+                ["Profile: Middle", "Profile: +1λ", "Profile: -1λ"],
+            )
+        ):
+            ax.plot(y_prof, p_n, "r-", linewidth=2, label="Numerical")
+            ax.plot(y_prof, p_a, "k--", linewidth=1.5, label="Analytical")
             ax.grid(True, alpha=0.3)
             ax.set_title(title)
-            ax.legend(loc='upper left')
-        
+            ax.legend(loc="upper left")
+
         plt.tight_layout()
         plt.savefig(os.path.join(out_dir, f"validation_angle_{int(angle)}.png"), dpi=100)
         print(f"Displaying validation plot for angle {angle}... (Close window to continue to next angle)")
@@ -201,26 +210,27 @@ def run_angle_tests():
 
     # -------------------- Final Benchmark Plot -------------------------
     plt.figure(figsize=(10, 5))
-    
+
     plt.subplot(1, 2, 1)
-    plt.plot(angles, times, marker='o', linestyle='-', color='b', linewidth=2)
+    plt.plot(angles, times, marker="o", linestyle="-", color="b", linewidth=2)
     plt.title("Simulation Time vs Tuning Angle")
     plt.xlabel("Tuning Angle (degrees)")
     plt.ylabel("Time (seconds)")
-    plt.grid(True, linestyle='--', alpha=0.7)
-    
+    plt.grid(True, linestyle="--", alpha=0.7)
+
     plt.subplot(1, 2, 2)
-    plt.plot(angles, iters, marker='s', linestyle='-', color='r', linewidth=2)
+    plt.plot(angles, iters, marker="s", linestyle="-", color="r", linewidth=2)
     plt.title("Iterations to Converge vs Tuning Angle")
     plt.xlabel("Tuning Angle (degrees)")
     plt.ylabel("Iterations")
-    plt.grid(True, linestyle='--', alpha=0.7)
-    
+    plt.grid(True, linestyle="--", alpha=0.7)
+
     plt.tight_layout()
     bench_path = os.path.join(out_dir, "benchmark_summary.png")
     plt.savefig(bench_path, dpi=150)
     plt.close()
     print(f"\nSaved all validation plots and benchmark summary to {out_dir}")
+
 
 if __name__ == "__main__":
     run_angle_tests()

@@ -56,9 +56,7 @@ def add_acoustic_absorbing_boundaries(
     elif bw.shape == (ndim, 2):
         bw = bw.astype(int)
     else:
-        raise ValueError(
-            f"boundary_widths shape {bw.shape} is not valid; expected scalar, ({ndim},) or ({ndim}, 2)."
-        )
+        raise ValueError(f"boundary_widths shape {bw.shape} is not valid; expected scalar, ({ndim},) or ({ndim}, 2).")
     if periodic is not None:
         bw[np.asarray(periodic), :] = 0
 
@@ -74,14 +72,14 @@ def add_acoustic_absorbing_boundaries(
             w = bw[d, side]
             if w == 0:
                 continue
-            
+
             # Calibrate peak absorption
             if pixel_size is not None:
                 L_m = w * pixel_size
                 peak = 50.0 / L_m if L_m > 0 else 0.0
             else:
                 peak = 1.0  # Fallback if pixel_size is omitted
-            
+
             # Generate 1D cubic profile: (x/w)^3
             x = np.linspace(0.5, w - 0.5, w)
             ramp = ((x / w) ** 3) * peak
@@ -106,11 +104,11 @@ def add_acoustic_absorbing_boundaries(
 
     # --- 4. Compute ROI slices (interior region in padded array) ---
     roi = tuple(
-        slice(int(bw[d, 0]), rho_p.shape[d] - int(bw[d, 1]) if int(bw[d, 1]) > 0 else None)
-        for d in range(ndim)
+        slice(int(bw[d, 0]), rho_p.shape[d] - int(bw[d, 1]) if int(bw[d, 1]) > 0 else None) for d in range(ndim)
     )
 
     return (rho_p, c_p, a_p), roi
+
 
 def add_pml_boundaries(
     rho: np.ndarray | Array,
@@ -165,14 +163,14 @@ def add_pml_boundaries(
         s_d = np.ones(N, dtype=np.complex128)
         left_w = int(bw[d, 0])
         right_w = int(bw[d, 1])
-        
+
         # Calculate optimal sigma_max if not provided
         # R = exp(-2 * sigma_max * L / (c * (m+1))) => sigma_max = -ln(R) * c * (m+1) / (2 * L)
         # Using m=3, R=1e-5 (theoretical reflection)
         c_max = float(np.max(c_np))
         m = 3.0
         R_err = 1e-5
-        
+
         # Left boundary
         if left_w > 0:
             if sigma_max is None:
@@ -183,9 +181,9 @@ def add_pml_boundaries(
             # Clamp to omega to prevent negative imaginary parts (gain) in corners
             sigma_left_max = min(sigma_left_max, 1.0 * omega)
             x_left = np.linspace(left_w, 1, left_w)
-            sigma_left = sigma_left_max * (x_left / left_w)**m
+            sigma_left = sigma_left_max * (x_left / left_w) ** m
             s_d[:left_w] += 1j * sigma_left / omega
-            
+
         # Right boundary
         if right_w > 0:
             if sigma_max is None:
@@ -196,37 +194,36 @@ def add_pml_boundaries(
             # Clamp to omega
             sigma_right_max = min(sigma_right_max, 1.0 * omega)
             x_right = np.linspace(1, right_w, right_w)
-            sigma_right = sigma_right_max * (x_right / right_w)**m
+            sigma_right = sigma_right_max * (x_right / right_w) ** m
             s_d[-right_w:] += 1j * sigma_right / omega
-            
+
         # Reshape for broadcasting
         shape = [1] * ndim
         shape[d] = N
         S_1d.append(s_d.reshape(shape))
-        
+
     sx = S_1d[0] if ndim >= 1 else 1.0
     sy = S_1d[1] if ndim >= 2 else 1.0
     sz = S_1d[2] if ndim >= 3 else 1.0
-    
+
     # Calculate UPML anisotropic factors
     S_kappa = sx * sy * sz
     S_rho_x = sx / (sy * sz)
-    
+
     # For unused transverse dimensions in 1D/2D, we MUST set the stretch to 1.0.
     # Otherwise, the 1/sx gain terms will poison the unused rho_y and rho_z tensors,
     # and the solver's preconditioner enclosing_circle() will see the gain and diverge
     # even though the physics kernels never actually access those dimensions.
     S_rho_y = sy / (sx * sz) if ndim >= 2 else 1.0
     S_rho_z = sz / (sx * sy) if ndim >= 3 else 1.0
-    
+
     kappa_aniso = kappa_p * S_kappa
     rho_x = rho_p * S_rho_x
     rho_y = rho_p * S_rho_y
     rho_z = rho_p * S_rho_z
 
     roi = tuple(
-        slice(int(bw[d, 0]), rho_p.shape[d] - int(bw[d, 1]) if int(bw[d, 1]) > 0 else None)
-        for d in range(ndim)
+        slice(int(bw[d, 0]), rho_p.shape[d] - int(bw[d, 1]) if int(bw[d, 1]) > 0 else None) for d in range(ndim)
     )
 
     return (rho_x, rho_y, rho_z, kappa_aniso), roi
@@ -243,7 +240,7 @@ def add_pmllike_boundaries(
     sigma_max: float | None = None,
 ) -> tuple[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray], tuple[slice, ...]]:
     """Pad acoustic material arrays and apply an Impedance-Matched Isotropic Sponge layer.
-    
+
     This matches the impedance of the boundary to the interior to prevent normal-incidence reflections,
     without introducing the negative imaginary parts (gain) that a true UPML creates.
     """
@@ -284,11 +281,11 @@ def add_pmllike_boundaries(
         s_d = np.ones(N, dtype=np.complex128)
         left_w = int(bw[d, 0])
         right_w = int(bw[d, 1])
-        
+
         c_max = float(np.max(c_np))
         m = 3.0
         R_err = 1e-5
-        
+
         # Left boundary
         if left_w > 0:
             if sigma_max is None:
@@ -299,9 +296,9 @@ def add_pmllike_boundaries(
             # Clamp to omega
             sigma_left_max = min(sigma_left_max, 1.0 * omega)
             x_left = np.linspace(left_w, 1, left_w)
-            sigma_left = sigma_left_max * (x_left / left_w)**m
+            sigma_left = sigma_left_max * (x_left / left_w) ** m
             s_d[:left_w] += 1j * sigma_left / omega
-            
+
         # Right boundary
         if right_w > 0:
             if sigma_max is None:
@@ -312,29 +309,28 @@ def add_pmllike_boundaries(
             # Clamp to omega
             sigma_right_max = min(sigma_right_max, 1.0 * omega)
             x_right = np.linspace(1, right_w, right_w)
-            sigma_right = sigma_right_max * (x_right / right_w)**m
+            sigma_right = sigma_right_max * (x_right / right_w) ** m
             s_d[-right_w:] += 1j * sigma_right / omega
-            
+
         shape = [1] * ndim
         shape[d] = N
         S_1d.append(s_d.reshape(shape))
-        
+
     sx = S_1d[0] if ndim >= 1 else 1.0
     sy = S_1d[1] if ndim >= 2 else 1.0
     sz = S_1d[2] if ndim >= 3 else 1.0
-    
+
     # Calculate isotropic PML-like factor (impedance matched)
     # We multiply BOTH kappa and all active rho components by this SAME factor
     S_iso = sx * sy * sz
-    
+
     kappa_iso = kappa_p * S_iso
     rho_x = rho_p * S_iso
     rho_y = rho_p * S_iso if ndim >= 2 else 1.0
     rho_z = rho_p * S_iso if ndim >= 3 else 1.0
 
     roi = tuple(
-        slice(int(bw[d, 0]), rho_p.shape[d] - int(bw[d, 1]) if int(bw[d, 1]) > 0 else None)
-        for d in range(ndim)
+        slice(int(bw[d, 0]), rho_p.shape[d] - int(bw[d, 1]) if int(bw[d, 1]) > 0 else None) for d in range(ndim)
     )
 
     return (rho_x, rho_y, rho_z, kappa_iso), roi
@@ -352,7 +348,7 @@ def add_pmllike_angle_boundaries(
     tuning_angle_deg: float = 45.0,
 ) -> tuple[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray], tuple[slice, ...]]:
     """Pad acoustic material arrays and apply an Angle-Tuned Isotropic Sponge layer.
-    
+
     This matches the impedance of the boundary to the interior to prevent reflections
     at a specific grazing angle (tuning_angle_deg) instead of normal incidence.
     It is strictly passive.
@@ -394,11 +390,11 @@ def add_pmllike_angle_boundaries(
         s_d = np.ones(N, dtype=np.complex128)
         left_w = int(bw[d, 0])
         right_w = int(bw[d, 1])
-        
+
         c_max = float(np.max(c_np))
         m = 3.0
         R_err = 1e-5
-        
+
         if left_w > 0:
             if sigma_max is None:
                 L = left_w * (pixel_size if pixel_size is not None else 1.0)
@@ -407,9 +403,9 @@ def add_pmllike_angle_boundaries(
                 sigma_left_max = sigma_max
             sigma_left_max = min(sigma_left_max, 1.0 * omega)
             x_left = np.linspace(left_w, 1, left_w)
-            sigma_left = sigma_left_max * (x_left / left_w)**m
+            sigma_left = sigma_left_max * (x_left / left_w) ** m
             s_d[:left_w] += 1j * sigma_left / omega
-            
+
         if right_w > 0:
             if sigma_max is None:
                 L = right_w * (pixel_size if pixel_size is not None else 1.0)
@@ -418,45 +414,44 @@ def add_pmllike_angle_boundaries(
                 sigma_right_max = sigma_max
             sigma_right_max = min(sigma_right_max, 1.0 * omega)
             x_right = np.linspace(1, right_w, right_w)
-            sigma_right = sigma_right_max * (x_right / right_w)**m
+            sigma_right = sigma_right_max * (x_right / right_w) ** m
             s_d[-right_w:] += 1j * sigma_right / omega
-            
+
         shape = [1] * ndim
         shape[d] = N
         S_1d.append(s_d.reshape(shape))
-        
+
     sx = S_1d[0] if ndim >= 1 else 1.0
     sy = S_1d[1] if ndim >= 2 else 1.0
     sz = S_1d[2] if ndim >= 3 else 1.0
-    
+
     # Base isotropic stretching (we apply this to kappa)
     S_kappa = sx * sy * sz
-    
+
     # Angle tuning math for S_rho
     theta = np.deg2rad(tuning_angle_deg)
-    cos2 = np.cos(theta)**2
-    sin2_2theta = np.sin(2.0 * theta)**2
-    
+    cos2 = np.cos(theta) ** 2
+    sin2_2theta = np.sin(2.0 * theta) ** 2
+
     # The equation for S_rho is a quadratic: cos^2(theta)*S_rho^2 - S_kappa*S_rho + sin^2(theta) = 0
     # This always yields two roots. One has a positive imaginary part (passive), one has negative (gain).
     inner_root = np.sqrt(S_kappa**2 - sin2_2theta)
-    
+
     S_rho_plus = (S_kappa + inner_root) / (2.0 * cos2)
     S_rho_minus = (S_kappa - inner_root) / (2.0 * cos2)
-    
-    # We must explicitly select the passive root to prevent gain, especially in 2D/3D corners 
+
+    # We must explicitly select the passive root to prevent gain, especially in 2D/3D corners
     # where S_kappa^2 can wrap around the complex plane and flip the sign of np.sqrt()
     # Note: Use >= to ensure we pick the correct root at K=0 where both imag parts are 0
     S_rho = np.where(S_rho_plus.imag >= S_rho_minus.imag, S_rho_plus, S_rho_minus)
-    
+
     kappa_iso = kappa_p * S_kappa
     rho_x = rho_p * S_rho
     rho_y = rho_p * S_rho if ndim >= 2 else 1.0
     rho_z = rho_p * S_rho if ndim >= 3 else 1.0
 
     roi = tuple(
-        slice(int(bw[d, 0]), rho_p.shape[d] - int(bw[d, 1]) if int(bw[d, 1]) > 0 else None)
-        for d in range(ndim)
+        slice(int(bw[d, 0]), rho_p.shape[d] - int(bw[d, 1]) if int(bw[d, 1]) > 0 else None) for d in range(ndim)
     )
 
     return (rho_x, rho_y, rho_z, kappa_iso), roi
@@ -752,21 +747,21 @@ def bandlimited_greens_shape(x, k, h, derivative=False):
     """
     Computes the dimensionless bandlimited shape function F(x) corresponding to the
     convolution of the continuous Green's function exp(ik|x|) with a sinc source sinc(pi x / h).
-    
+
     If derivative=True, returns the spatial derivative F'(x) which corresponds to the
     velocity field.
     """
     x_abs = np.abs(np.asarray(x))
     phi = k * x_abs
-    
+
     T1_part1 = exp1(1.0j * (k - np.pi / h) * x_abs)
     T1_part2 = exp1(1.0j * (k + np.pi / h) * x_abs)
     T1 = np.exp(1.0j * phi) * (T1_part1 - T1_part2)
-    
+
     T2_part1 = -exp1(-1.0j * (k - np.pi / h) * x_abs)
     T2_part2 = exp1(-1.0j * (k + np.pi / h) * x_abs)
     T2 = np.exp(-1.0j * phi) * (T2_part1 + T2_part2)
-    
+
     if derivative:
         F_prime_abs = 1.0j * k * (np.exp(1.0j * phi) + 1.0j / (2 * np.pi) * (T1 + T2))
         return np.sign(x) * F_prime_abs

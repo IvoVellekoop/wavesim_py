@@ -36,11 +36,19 @@ print(source_position)
 
 # Run the wavesim iteration and get the computed field
 print("Running simulation...")
-start = time()
-u, iterations, residual_norm = simulate(
-    permittivity=permittivity, sources=[(source_values, source_position)], wavelength=wavelength, pixel_size=pixel_size
-)
-sim_time = time() - start
+sim_time_list = []
+for _ in range(5):
+    start = time()
+    u, iterations, residual_norm = simulate(
+        permittivity=permittivity,
+        sources=[(source_values, source_position)],
+        wavelength=wavelength,
+        pixel_size=pixel_size,
+    )
+    sim_time = time() - start
+    sim_time_list.append(round(sim_time, 4))
+sim_time = np.average(sorted(sim_time_list)[:3])
+print(sim_time_list)
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")
 

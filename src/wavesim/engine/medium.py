@@ -194,7 +194,9 @@ class Medium:
             self.boundary_strength = expand_input(boundary_strength, self.element_shape, dtype=float)
         else:  # compute boundary_strenth using relative value. todo: remove gather and implement on device!
             center = np.mean(self.permittivity[self.roi_slices].gather(), axis=tuple(range(self.ndim)))
-            self.boundary_strength = abs(center) * expand_input(boundary_strength_relative, self.element_shape, dtype=float)
+            self.boundary_strength = abs(center) * expand_input(
+                boundary_strength_relative, self.element_shape, dtype=float
+            )
 
         if copy_data:
             self._apply_absorbing_boundaries()
@@ -208,7 +210,7 @@ class Medium:
         center_radius_shape = self.n_domains + self.element_shape if self.blocked else self.element_shape
         self.center = np.asarray(center, np.complex128).reshape(center_radius_shape)
         self.radius = np.asarray(radius, np.float64).reshape(center_radius_shape)
-        
+
         # Avoid division by zero for constant medium components
         self.radius[self.radius == 0] = 1.0
 

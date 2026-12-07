@@ -9,7 +9,12 @@ from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities.callbacks import DisplayCallback
 from wavesim.simulate import source_list_to_sparse_array
-from wavesim.utilities.utilities import add_acoustic_absorbing_boundaries, add_pml_boundaries, add_pmllike_boundaries, add_pmllike_angle_boundaries
+from wavesim.utilities.utilities import (
+    add_acoustic_absorbing_boundaries,
+    add_pml_boundaries,
+    add_pmllike_boundaries,
+    add_pmllike_angle_boundaries,
+)
 
 
 def simulate_acoustic(
@@ -43,10 +48,10 @@ def simulate_acoustic(
     This wrapper handles absorbing boundaries and source placement.
 
     Boundaries:
-        The material arrays (rho, c, a) are edge-padded. 
-        If absorbing_type="sponge" (default), a physical absorption sponge layer 
+        The material arrays (rho, c, a) are edge-padded.
+        If absorbing_type="sponge" (default), a physical absorption sponge layer
         is added to the boundary region by ramping up the absorption coefficient a.
-        If absorbing_type="pml", a Uniaxial Perfectly Matched Layer (UPML) is 
+        If absorbing_type="pml", a Uniaxial Perfectly Matched Layer (UPML) is
         applied via complex coordinate stretching. Note that PML may severely
         reduce the convergence rate.
         If absorbing_type="pml-like", an Impedance-Matched Isotropic Sponge is
@@ -131,14 +136,10 @@ def simulate_acoustic(
     # 2. Pad rho, c, a and add absorption layer to boundaries
     # ------------------------------------------------------------------
     if absorbing_type == "pml":
-        (rho_x, rho_y, rho_z, kappa_p), roi = add_pml_boundaries(
-            rho, c, a, frequency, bw, periodic, pixel_size
-        )
+        (rho_x, rho_y, rho_z, kappa_p), roi = add_pml_boundaries(rho, c, a, frequency, bw, periodic, pixel_size)
         potential = np.stack([kappa_p, rho_x, rho_y, rho_z], axis=-1)
     elif absorbing_type == "pml-like":
-        (rho_x, rho_y, rho_z, kappa_p), roi = add_pmllike_boundaries(
-            rho, c, a, frequency, bw, periodic, pixel_size
-        )
+        (rho_x, rho_y, rho_z, kappa_p), roi = add_pmllike_boundaries(rho, c, a, frequency, bw, periodic, pixel_size)
         potential = np.stack([kappa_p, rho_x, rho_y, rho_z], axis=-1)
     elif absorbing_type == "pml-like-angle":
         (rho_x, rho_y, rho_z, kappa_p), roi = add_pmllike_angle_boundaries(
@@ -167,21 +168,20 @@ def simulate_acoustic(
     # ------------------------------------------------------------------
     backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
     medium = Medium(
-        backend.allocate(potential),   # already an Array — triggers copy_data=False path
+        backend.allocate(potential),  # already an Array — triggers copy_data=False path
         type="diagonal",
-        boundary_widths=bw,            # tells Medium where the ROI is
+        boundary_widths=bw,  # tells Medium where the ROI is
         periodic=periodic,
         pixel_size=pixel_size,
         backend=backend,
-        copy_data=False,               # skip re-padding and re-absorption
-        flexible_widths=False,         # keep exact padded dimensions
+        copy_data=False,  # skip re-padding and re-absorption
+        flexible_widths=False,  # keep exact padded dimensions
     )
     domain = Acoustic(
         medium=medium,
         frequency=frequency,
         staggered=staggered,
     )
-
 
     # Create a SparseArray for the sources
     source = source_list_to_sparse_array(sources, domain)

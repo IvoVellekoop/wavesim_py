@@ -1,9 +1,9 @@
-from wavesim import engine, utilities
-from wavesim.domain import Domain
-from wavesim.helmholtzdomain import Helmholtz
-from wavesim.helmholtzsplit import HelmholtzSplit
-from wavesim.maxwelldomain import Maxwell
-from wavesim.engine import (
+from . import engine, utilities
+from .domain import Domain
+from .helmholtzdomain import Helmholtz
+from .helmholtzsplit import HelmholtzSplit
+from .maxwelldomain import Maxwell
+from .engine import (
     Array,
     SparseArray,
     BlockArray,
@@ -15,7 +15,7 @@ from wavesim.engine import (
     shape_like,
     scalar,
 )
-from wavesim.iteration import preconditioned_richardson
-from wavesim.simulate import simulate
-from wavesim.acousticdomain import Acoustic
-from wavesim.simulate_acoustic import simulate_acoustic
+from .iteration import preconditioned_richardson
+from .simulate import simulate
+from .acousticdomain import Acoustic
+from .simulate_acoustic import simulate_acoustic

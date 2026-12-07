@@ -40,21 +40,16 @@ source_values = (prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * src0 * src1).asty
 source_position = [1, 0, 0, 0]  # 1 for y-polarization
 
 # Run the wavesim iteration and get the computed field
-sim_time_list = []
-for _ in range(5):
-    start = time()
-    u_sphere, iterations, residual_norm = simulate(
-        permittivity=permittivity,
-        sources=[(source_values, source_position)],
-        wavelength=wavelength,
-        pixel_size=pixel_size,
-        boundary_width=boundary_width,
-        periodic=periodic,
-    )
-    sim_time = time() - start
-    sim_time_list.append(round(sim_time, 4))
-sim_time = np.average(sorted(sim_time_list)[:3])
-print(sim_time_list)
+start = time()
+u_sphere, iterations, residual_norm = simulate(
+    permittivity=permittivity,
+    sources=[(source_values, source_position)],
+    wavelength=wavelength,
+    pixel_size=pixel_size,
+    boundary_width=boundary_width,
+    periodic=periodic,
+)
+sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")
 

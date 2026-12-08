@@ -3,18 +3,13 @@ from numpy.typing import NDArray
 from typing import Callable, Optional, Sequence
 
 from wavesim.engine import CupyArray, NumpyArray, SparseArray, Array, copy, Medium
-from wavesim.acousticdomain import Acoustic, compute_acoustic_potential
+from wavesim.acousticdomain import Acoustic
 from wavesim.engine.cupyarray import CupyBackend
 from wavesim.engine.numpyarray import NumpyBackend
 from wavesim.iteration import preconditioned_richardson
 from wavesim.utilities.callbacks import DisplayCallback
 from wavesim.simulate import source_list_to_sparse_array
-from wavesim.utilities.utilities import (
-    add_acoustic_absorbing_boundaries,
-    add_pml_boundaries,
-    add_pmllike_boundaries,
-    add_pmllike_angle_boundaries,
-)
+from wavesim.utilities.utilities import add_pmllike_boundaries, add_pmllike_angle_boundaries
 
 
 def simulate_acoustic(
@@ -49,14 +44,9 @@ def simulate_acoustic(
 
     Boundaries:
         The material arrays (rho, c, a) are edge-padded.
-        If absorbing_type="sponge" (default), a physical absorption sponge layer
-        is added to the boundary region by ramping up the absorption coefficient a.
-        If absorbing_type="pml", a Uniaxial Perfectly Matched Layer (UPML) is
-        applied via complex coordinate stretching. Note that PML may severely
-        reduce the convergence rate.
-        If absorbing_type="pml-like", an Impedance-Matched Isotropic Sponge is
-        applied. This is strictly passive (like sponge) but reflectionless at
-        normal incidence (like PML).
+        If absorbing_type="pml-like" (default), an Impedance-Matched Isotropic Sponge is
+        applied. This is strictly passive (no gain) and reflectionless at
+        normal incidence.
         If absorbing_type="pml-like-angle", an Angle-Tuned Isotropic Sponge is
         applied. This perfectly absorbs waves at tuning_angle_deg instead of
         normal incidence, which can suppress grazing reflections.
@@ -74,7 +64,7 @@ def simulate_acoustic(
         boundary_width: Optional[float], absorbing boundary width in physical
             units (same units as pixel_size, e.g. metres).
             Default is None, which automatically sets it to 5 * max(wavelength).
-        absorbing_type: str, "sponge", "pml", "pml-like", or "pml-like-angle". Default "sponge".
+        absorbing_type: str, "pml-like" or "pml-like-angle". Default "pml-like".
         staggered: bool, if True (default), use a staggered grid where
             velocity components are shifted by half a pixel relative to the
             pressure grid.  This preserves skew-Hermitian structure and
@@ -135,10 +125,7 @@ def simulate_acoustic(
     # ------------------------------------------------------------------
     # 2. Pad rho, c, a and add absorption layer to boundaries
     # ------------------------------------------------------------------
-    if absorbing_type == "pml":
-        (rho_x, rho_y, rho_z, kappa_p), roi = add_pml_boundaries(rho, c, a, frequency, bw, periodic, pixel_size)
-        potential = np.stack([kappa_p, rho_x, rho_y, rho_z], axis=-1)
-    elif absorbing_type == "pml-like":
+    if absorbing_type == "pml-like":
         (rho_x, rho_y, rho_z, kappa_p), roi = add_pmllike_boundaries(rho, c, a, frequency, bw, periodic, pixel_size)
         potential = np.stack([kappa_p, rho_x, rho_y, rho_z], axis=-1)
     elif absorbing_type == "pml-like-angle":
@@ -147,18 +134,7 @@ def simulate_acoustic(
         )
         potential = np.stack([kappa_p, rho_x, rho_y, rho_z], axis=-1)
     else:
-        (rho_p, c_p, a_p), roi = add_acoustic_absorbing_boundaries(
-            rho,
-            c,
-            a,
-            boundary_widths=bw,
-            periodic=periodic,
-            pixel_size=pixel_size,
-        )
-        # ------------------------------------------------------------------
-        # 3. Compute acoustic potential on padded, absorption-corrected arrays
-        # ------------------------------------------------------------------
-        potential = compute_acoustic_potential(c_p, rho_p, a_p, frequency)
+        raise ValueError(f"absorbing_type must be 'pml-like' or 'pml-like-angle', got {absorbing_type!r}")
 
     # ------------------------------------------------------------------
     # 4. Build Medium from pre-processed potential.

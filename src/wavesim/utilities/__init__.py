@@ -16,7 +16,6 @@ from wavesim.utilities.create_source import (
 )
 from wavesim.utilities.plotting import plot_computed, plot_computed_and_reference
 from wavesim.utilities.utilities import (
-    add_acoustic_absorbing_boundaries,
     normalize,
     laplace_kernel_1d,
     _ulp,

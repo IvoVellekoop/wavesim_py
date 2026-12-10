@@ -36,6 +36,7 @@ def simulate_acoustic(
     display_update_interval: int = 500,
     display_show_convergence: bool = True,
     tuning_angle_deg: float = 45.0,
+    pseudo_propagation_distance: float | None = None,
     **kwargs,
 ):
     """Simulate the time-harmonic acoustic wave equation for inhomogeneous media.
@@ -95,6 +96,8 @@ def simulate_acoustic(
         display_show_convergence: bool, if True, show the residual convergence
             plot above the field panel. Default is True.
         tuning_angle_deg: float, angle in degrees for pml-like-angle boundary. Default 45.0.
+        pseudo_propagation_distance: float, pseudo-propagation distance in wavelengths of max(c). Default is None.
+            If provided, the number of iterations is automatically set to achieve this pseudo-propagation distance.
 
     Returns:
         u: np.ndarray, the 4-component field (vx, vy, vz, p) in the
@@ -161,6 +164,18 @@ def simulate_acoustic(
 
     # Create a SparseArray for the sources
     source = source_list_to_sparse_array(sources, domain)
+
+    # ------------------------------------------------------------------
+    # 5. Pseudo-propagation distance: sets max_iterations
+    # ------------------------------------------------------------------
+    if pseudo_propagation_distance is not None:
+        # Compute the pseudo-propagation distance per iteration in wavelengths 
+        shift = domain.shift.gather().ravel()
+        beta, alpha_shift = complex(shift[0]), complex(shift[1])  # compressibility and density shifts
+        k_eff = np.sqrt(-alpha_shift * beta) / domain.k_scale  # pole of (L+1)^-1: damped background wavenumber
+        lambda_max = float(np.max(c.gather() if hasattr(c, "gather") else c)) / frequency  # reference wavelength
+        ppd_per_iter = 1 / np.abs(k_eff.imag) / lambda_max  # pseudo-propagation distance in wavelengths per iteration
+        max_iterations = int(np.ceil(pseudo_propagation_distance / ppd_per_iter))
 
     # ------------------------------------------------------------------
     # 6. Run the solver

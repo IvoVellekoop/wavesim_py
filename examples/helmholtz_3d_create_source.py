@@ -8,6 +8,8 @@ functions in utilities.create_source: point_source, plane_wave, or
 gaussian_beam.
 """
 
+# sphinx_gallery_thumbnail_path = "_static/helmholtz_3d_create_source.png"
+
 import numpy as np
 from time import time
 

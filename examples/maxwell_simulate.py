@@ -5,6 +5,8 @@ This example demonstrates all the arguments of the simulate wrapper
 function through an example solving Maxwell's equations.
 """
 
+# sphinx_gallery_thumbnail_path = "_static/maxwell_simulate.png"
+
 import numpy as np
 from cupy import asnumpy
 from time import time

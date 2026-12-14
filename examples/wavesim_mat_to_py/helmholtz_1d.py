@@ -5,6 +5,8 @@ Test for 1D propagation through glass plate.
 Compare with reference solution (matlab repo result).
 """
 
+# sphinx_gallery_thumbnail_path = "_static/helmholtz_1d.png"
+
 import numpy as np
 from time import time
 from scipy.io import loadmat

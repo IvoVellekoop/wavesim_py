@@ -5,6 +5,8 @@ Test to compare the result of WaveSim to analytical results.
 Compare 1D free-space propagation with analytic solution.
 """
 
+# sphinx_gallery_thumbnail_path = '_static/helmholtz_1d_analytical.png'
+
 import numpy as np
 from time import time
 

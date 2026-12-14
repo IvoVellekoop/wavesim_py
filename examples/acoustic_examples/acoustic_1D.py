@@ -4,6 +4,8 @@
 
 """
 
+# sphinx_gallery_thumbnail_path = "_static/acoustic_1D.png"
+
 import numpy as np
 import matplotlib.pyplot as plt
 from time import time

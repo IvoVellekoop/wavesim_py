@@ -6,6 +6,8 @@ random refractive index map using the Helmholtz equation,
 and report the GPU memory usage.
 """
 
+# sphinx_gallery_thumbnail_path = "_static/run_example_gpu_memory.png"
+
 import cupy as cp
 import numpy as np
 from time import time

@@ -6,6 +6,8 @@ Compares the numerical acoustic solver against the analytical Mie-series
 solution for scattering from a fluid sphere (Anderson, 1950).
 """
 
+# sphinx_gallery_thumbnail_path = "_static/analytical_sphere.png"
+
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle

@@ -5,6 +5,8 @@ Test for propagation in a 3D disordered medium.
 Compare with reference solution (matlab repo result).
 """
 
+# sphinx_gallery_thumbnail_path = "_static/helmholtz_3d_disordered.png"
+
 import numpy as np
 from time import time
 from scipy.io import loadmat

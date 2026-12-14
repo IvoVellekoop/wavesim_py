@@ -8,6 +8,8 @@ homogeneous background permittivity, by solving the Helmholtz equation.
 The example also defines and used a simulation_callback.
 """
 
+# sphinx_gallery_thumbnail_path = '_static/helmholtz_3d_advanced.png'
+
 import numpy as np
 from time import time
 

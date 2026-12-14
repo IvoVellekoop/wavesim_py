@@ -13,6 +13,8 @@ Analytical results (derived from impedance mismatch):
   Energy conservation:               R + T                      = 1.000
 """
 
+# sphinx_gallery_thumbnail_path = "_static/acoustic_hetero_validation_1D.png"
+
 import numpy as np
 import matplotlib.pyplot as plt
 from time import time

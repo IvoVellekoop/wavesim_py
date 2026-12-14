@@ -5,6 +5,8 @@ Test for Maxwell's equations for 2D propagation.
 Compare with reference solution (matlab repo result).
 """
 
+# sphinx_gallery_thumbnail_path = "_static/maxwell_2d.png"
+
 import numpy as np
 from time import time
 from scipy.io import loadmat

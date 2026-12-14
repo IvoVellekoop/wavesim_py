@@ -6,6 +6,8 @@ with box-shaped block(s) of material(s) in a homogeneous background
 permittivity, by solving the Helmholtz equation.
 """
 
+# sphinx_gallery_thumbnail_path = '_static/helmholtz_1d_create_medium.png'
+
 import numpy as np
 from time import time
 

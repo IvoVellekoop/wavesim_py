@@ -6,6 +6,8 @@ Test for propagation in 2D structure with low refractive index contrast
 Compare with reference solution (matlab repo result).
 """
 
+# sphinx_gallery_thumbnail_path = "_static/helmholtz_2d_low_contrast.png"
+
 import numpy as np
 from time import time
 from scipy.io import loadmat

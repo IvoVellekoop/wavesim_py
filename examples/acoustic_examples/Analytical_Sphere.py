@@ -1,5 +1,6 @@
 """
 Anderson Analytical vs Simulated Comparison — Sphere Scattering
+===============================================================
 
 Compares the numerical acoustic solver against the analytical Mie-series
 solution for scattering from a fluid sphere (Anderson, 1950).

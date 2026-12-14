@@ -108,7 +108,7 @@ html_theme = "sphinx_rtd_theme"
 # https://sphinx-gallery.github.io/stable/configuration.html
 sphinx_gallery_conf = {
     "examples_dirs": "../../examples",  # path to your example scripts
-    "ignore_pattern": "__init__.py",  # ignore files that match this pattern
+    "ignore_pattern": "__init__.py|new_interface_demo.py",  # ignore files that match this pattern
     "gallery_dirs": "auto_examples",  # path to where to save gallery generated output
 }
 

@@ -1,5 +1,6 @@
 """
 1D Acoustic Heterogeneous Simulation — Water/Glass Analytical Validation
+========================================================================
 
 Validates the acoustic solver against the analytical solution for a 1D
 half-space problem

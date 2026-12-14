@@ -52,10 +52,18 @@ Requirements
 Installation
 ----------------------------------------------
 
-First, clone the repository and navigate to the directory::
+Install WaveSim using pip (or uv), from `PyPi <https://pypi.org/project/wavesim/>`_:
 
-    git clone https://github.com/IvoVellekoop/wavesim_py.git
-    cd wavesim_py
+    .. code-block:: shell
+
+        [uv] pip install wavesim
+
+For the latest development version, install from the cloned repository and navigate to the directory:
+
+    .. code-block:: shell
+
+        git clone https://github.com/IvoVellekoop/wavesim_py.git
+        cd wavesim_py
 
 Then install WaveSim and its dependencies in one of the following ways. We recommend working in a virtual environment to avoid conflicts with other packages.
 
@@ -91,19 +99,25 @@ All three install WaveSim itself from the cloned folder, plus its dependencies (
 
 1. **Create a virtual environment and activate it** (optional but recommended)
 
-   * First, `create a virtual environment <https://docs.python.org/3/library/venv.html#creating-virtual-environments>`_ using the following command::
+   * First, `create a virtual environment <https://docs.python.org/3/library/venv.html#creating-virtual-environments>`_ using the following command:
 
-        python -m venv path/to/venv
+        .. code-block:: shell
 
-   * Then, activate the virtual environment. The command depends on your operating system and shell (`How venvs work <https://docs.python.org/3/library/venv.html#how-venvs-work>`_)::
+            python -m venv path/to/venv
 
-        source path/to/venv/bin/activate    # for Linux
-        path/to/venv/Scripts/activate.bat   # for Windows (cmd)
-        path/to/venv/Scripts/Activate.ps1   # for Windows (PowerShell)
+   * Then, activate the virtual environment. The command depends on your operating system and shell (`How venvs work <https://docs.python.org/3/library/venv.html#how-venvs-work>`_):
 
-2. **Install WaveSim** from the cloned folder. The ``-e`` (editable) option makes changes to the code take effect without reinstalling::
+        .. code-block:: shell
 
-    pip install -e ".[dev]"
+            source path/to/venv/bin/activate    # for Linux
+            path/to/venv/Scripts/activate.bat   # for Windows (cmd)
+            path/to/venv/Scripts/Activate.ps1   # for Windows (PowerShell)
+
+2. **Install WaveSim** from the cloned folder. The ``-e`` (editable) option makes changes to the code take effect without reinstalling:
+
+    .. code-block:: shell
+
+        pip install -e ".[dev]"
 
 .. _conda_installation:
 
@@ -112,29 +126,37 @@ All three install WaveSim itself from the cloned folder, plus its dependencies (
 
 If you do not have conda yet, we recommend `Miniconda <https://docs.anaconda.com/miniconda/>`_, a much lighter counterpart of Anaconda.
 
-1. **Create and activate a conda environment** with a supported Python version::
+1. **Create and activate a conda environment** with a supported Python version:
 
-    conda create -n wavesim "python>=3.11"
-    conda activate wavesim
+    .. code-block:: shell
 
-2. **Install WaveSim** into it with pip, from the cloned folder::
+        conda create -n wavesim "python>=3.11"
+        conda activate wavesim
 
-    pip install -e ".[dev]"
+2. **Install WaveSim** into it with pip, from the cloned folder:
+
+    .. code-block:: shell
+
+        pip install -e ".[dev]"
 
 .. _check_installation:
 
 Checking the installation
 ----------------------------------------------
 
-1. **Check that CuPy finds your GPU**. This prints the number of CUDA devices, which should be at least 1::
+1. **Check that CuPy finds your GPU**. This prints the number of CUDA devices, which should be at least 1:
 
-    python -c "import cupy; print(cupy.cuda.runtime.getDeviceCount())"
+    .. code-block:: shell
+
+        python -c "import cupy; print(cupy.cuda.runtime.getDeviceCount())"
 
    If this fails, the CUDA driver is missing or too old, or the installed CuPy package does not match your CUDA version. The `CuPy installation guide <https://docs.cupy.dev/en/stable/install.html>`_ explains how to resolve this.
 
-2. **Run an example**::
+2. **Run an example**:
 
-    python examples/helmholtz_1d_analytical.py
+    .. code-block:: shell
+
+        python examples/helmholtz_1d_analytical.py
 
    It compares a simulation with the analytical solution and plots both.
 
@@ -317,13 +339,18 @@ The ``examples`` directory contains:
 Running the tests
 ----------------------------------------------
 
-With the ``dev`` extra installed, run the test suite from the repository folder::
+With the ``dev`` extra installed, run the test suite from the repository folder:
 
-    pytest tests
 
-or, with uv::
+    .. code-block:: shell
 
-    uv run pytest tests
+        pytest tests
+
+or, with uv:
+
+    .. code-block:: shell
+
+        uv run pytest tests
 
 Many tests run on both the CPU and the GPU; the GPU tests need a working CuPy installation.
 

@@ -16,7 +16,7 @@ WaveSim
 What is WaveSim?
 ----------------------------------------------
 
-WaveSim is a tool to simulate the propagation of waves in complex, inhomogeneous structures. Whereas most available solvers use the popular finite difference time domain (FDTD) method :cite:`yee1966numerical, taflove1995computational, oskooi2010meep, nabavi2007new`, WaveSim is based on the modified Born series (MBS) approach, which has lower memory requirements, no numerical dispersion, and is faster as compared to FDTD  :cite:`osnabrugge2016convergent, vettenburg2023universal`.
+WaveSim is a tool to simulate the propagation of waves in complex, inhomogeneous structures. Whereas most available solvers use the popular finite-difference time-domain (FDTD) method :cite:`yee1966numerical, taflove1995computational, oskooi2010meep, nabavi2007new`, WaveSim is based on the modified Born series (MBS) approach, which has lower memory requirements, no numerical dispersion, and is faster than FDTD  :cite:`osnabrugge2016convergent, vettenburg2023universal`.
 
 This package :cite:`wavesim_py` is a Python implementation of the MBS approach. It solves three kinds of time-harmonic (single-frequency) wave problems:
 
@@ -24,7 +24,7 @@ This package :cite:`wavesim_py` is a Python implementation of the MBS approach. 
 * **Maxwell's equations** for non-magnetic and non-birefringent materials (vector electromagnetic waves);
 * the **acoustic wave equation** with heterogeneous sound speed, density and absorption.
 
-With this framework, we simulated a complex 3D structure of a remarkable :math:`320\times 320\times 320` wavelengths :math:`\left( 3.28\cdot 10^7 \right)` in size in just :math:`45` minutes by solving over two GPUs. This represents a factor of :math:`1.95` increase over the largest possible simulation on a single GPU without domain decomposition.
+With this framework, we simulated a complex 3D structure of a remarkable :math:`320\times 320\times 320` wavelengths :math:`\left( 3.28\cdot 10^7 \right)` in size in just :math:`45` minutes by solving on two GPUs. This represents a factor of :math:`1.95` increase over the largest possible simulation on a single GPU without domain decomposition.
 
 When using WaveSim in your work, please cite:
 

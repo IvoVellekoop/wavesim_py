@@ -22,8 +22,8 @@ sys.path.append(root_dir)
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 project = "wavesim"
-copyright = "2024, Ivo Vellekoop, and Swapnil Mache, University of Twente"
-# author = "Swapnil Mache, Ivo M. Vellekoop"
+copyright = "2024-2026, Ivo Vellekoop, Swapnil Mache, University of Twente; and Giannis Stergou, Foundation for Research and Technology - Hellas (acoustic solver)"
+# author = "Ivo M. Vellekoop, Swapnil Mache, Giannis Stergou"
 release = "0.2.0a1"
 html_title = "WaveSim - A Python package for wave propagation simulation"
 

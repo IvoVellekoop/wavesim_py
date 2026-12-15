@@ -186,7 +186,9 @@ class Acoustic(Domain):
 
         k_scale: float = -(-1.0j * pre_scale[0] * post_scale[1] / self.omega).real
         assert np.allclose(k_scale, -(-1.0j * pre_scale[1] * post_scale[0] / self.omega).real)
-        self.k_scale = float(k_scale)  # gradient/divergence coupling constant (used for the pseudo-propagation distance)
+        self.k_scale = float(
+            k_scale
+        )  # gradient/divergence coupling constant (used for the pseudo-propagation distance)
 
         beta: complex = shift[0]  # compressibility shift (applied to pressure component)
         alpha: complex = shift[1]  # density shift (applied to velocity components)

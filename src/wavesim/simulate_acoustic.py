@@ -172,7 +172,9 @@ def simulate_acoustic(
         # Compute the pseudo-propagation distance per iteration in wavelengths: speed of the iteration's wave front [Osnabrugge et al., 2016]
         shift = domain.shift.gather().ravel()
         beta, alpha_shift = complex(shift[0]), complex(shift[1])  # compressibility and density shifts
-        b = domain._medium.permittivity.gather()[domain._medium.roi_slices]  # B = 1 - V in the ROI: [B_kappa, B_rho, ...]
+        b = domain._medium.permittivity.gather()[
+            domain._medium.roi_slices
+        ]  # B = 1 - V in the ROI: [B_kappa, B_rho, ...]
         a_p, a_v = beta - b[..., 0], alpha_shift - b[..., 1]  # diagonal of L+1-B: local scaled kappa and rho
         k_loc = np.sqrt(-a_v * a_p) / domain.k_scale  # local physical wavenumber
         v = 2 * alpha * domain.k_scale**2 * np.abs(k_loc) / np.abs(a_v + a_p)  # front speed, metres per iteration

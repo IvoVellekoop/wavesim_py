@@ -275,6 +275,8 @@ The :func:`~wavesim.simulate_acoustic` function solves the time-harmonic acousti
 
 together with the ``frequency`` (Hz) and the ``pixel_size`` (m). The field has four components, the particle velocities vx, vy, vz and the pressure p, so a source position always has 4 elements ``(component, x, y, z)`` in pixels, with component 0, 1, 2 for a velocity source and 3 for a pressure source.
 
+The application of the MBS approach to acoustic waves with heterogeneous sound speed, density and absorption was published by Stanziola et al. :cite:`stanziola2026iterative`.
+
 .. code-block:: python
 
     import numpy as np

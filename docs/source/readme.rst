@@ -46,7 +46,7 @@ Requirements
 ----------------------------------------------
 
 * `Python 3.11 or newer <https://www.python.org/downloads/>`_.
-* **An NVIDIA GPU with a CUDA 12 driver**, on Linux or Windows. WaveSim uses `CuPy <https://cupy.dev/>`_ (package ``cupy-cuda12x``) for GPU acceleration, and CuPy is installed as a required dependency.
+* **An NVIDIA GPU with a CUDA 12 driver**, on Linux or Windows. WaveSim uses `CuPy <https://cupy.dev/>`_ (package ``cupy-cuda12x``) for GPU acceleration, and CuPy is installed as a required dependency. For CUDA 13, use the ``cupy-cuda13x`` package instead. See the `CuPy installation guide <https://docs.cupy.dev/en/stable/install.html>`_ for details.
 * Without a GPU, simulations can run on the CPU by passing ``use_gpu=False`` (see :ref:`check_installation`). This is much slower, and CuPy must still be installed. macOS is not supported, because CuPy has no CUDA build for it.
 
 Installation

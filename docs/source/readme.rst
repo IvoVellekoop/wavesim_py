@@ -22,7 +22,7 @@ This package :cite:`wavesim_py` is a Python implementation of the MBS approach. 
 
 * the **Helmholtz equation** (scalar waves), in arbitrarily large media through domain decomposition :cite:`mache2025domain`;
 * **Maxwell's equations** for non-magnetic and non-birefringent materials (vector electromagnetic waves);
-* the **acoustic wave equation** with heterogeneous sound speed, density and absorption.
+* the **acoustic wave equation** with heterogeneous sound speed, density and absorption :cite:`stanziola2026iterative`.
 
 With this framework, we simulated a complex 3D structure of a remarkable :math:`320\times 320\times 320` wavelengths :math:`\left( 3.28\cdot 10^7 \right)` in size in just :math:`45` minutes by solving on two GPUs. This represents a factor of :math:`1.95` increase over the largest possible simulation on a single GPU without domain decomposition.
 
@@ -274,8 +274,6 @@ The :func:`~wavesim.simulate_acoustic` function solves the time-harmonic acousti
 * ``a``: absorption coefficient (Np/m),
 
 together with the ``frequency`` (Hz) and the ``pixel_size`` (m). The field has four components, the particle velocities vx, vy, vz and the pressure p, so a source position always has 4 elements ``(component, x, y, z)`` in pixels, with component 0, 1, 2 for a velocity source and 3 for a pressure source.
-
-The application of the MBS approach to acoustic waves with heterogeneous sound speed, density and absorption was published by Stanziola et al. :cite:`stanziola2026iterative`.
 
 .. code-block:: python
 

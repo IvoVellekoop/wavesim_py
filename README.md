@@ -6,25 +6,25 @@
 
 ## What is WaveSim?
 
-WaveSim is a tool to simulate the propagation of waves in complex, inhomogeneous structures. Whereas most available solvers use the popular finite-difference time-domain (FDTD) method [[1](#id28), [2](#id22), [3](#id17), [4](#id16)], WaveSim is based on the modified Born series (MBS) approach, which has lower memory requirements, no numerical dispersion, and is faster than FDTD  [[5](#id18), [6](#id24)].
+WaveSim is a tool to simulate the propagation of waves in complex, inhomogeneous structures. Whereas most available solvers use the popular finite-difference time-domain (FDTD) method [[1](#id30), [2](#id24), [3](#id18), [4](#id17)], WaveSim is based on the modified Born series (MBS) approach, which has lower memory requirements, no numerical dispersion, and is faster than FDTD  [[5](#id19), [6](#id26)].
 
-This package [[7](#id26)] is a Python implementation of the MBS approach. It solves three kinds of time-harmonic (single-frequency) wave problems:
+This package [[7](#id28)] is a Python implementation of the MBS approach. It solves three kinds of time-harmonic (single-frequency) wave problems:
 
-* the **Helmholtz equation** (scalar waves), in arbitrarily large media through domain decomposition [[8](#id14)];
+* the **Helmholtz equation** (scalar waves), in arbitrarily large media through domain decomposition [[8](#id15)];
 * **Maxwell’s equations** for non-magnetic and non-birefringent materials (vector electromagnetic waves);
-* the **acoustic wave equation** with heterogeneous sound speed, density and absorption.
+* the **acoustic wave equation** with heterogeneous sound speed, density and absorption [[9](#id23)].
 
 With this framework, we simulated a complex 3D structure of a remarkable $320\times 320\times 320$ wavelengths $\left( 3.28\cdot 10^7 \right)$ in size in just $45$ minutes by solving on two GPUs. This represents a factor of $1.95$ increase over the largest possible simulation on a single GPU without domain decomposition.
 
 When using WaveSim in your work, please cite:
 
-> [[5](#id18)] [Osnabrugge, G., Leedumrongwatthanakun, S., & Vellekoop, I. M. (2016). A convergent Born series for solving the inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of Computational Physics, 322*, 113-124.](https://doi.org/10.1016/j.jcp.2016.06.034)
+> [[5](#id19)] [Osnabrugge, G., Leedumrongwatthanakun, S., & Vellekoop, I. M. (2016). A convergent Born series for solving the inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of Computational Physics, 322*, 113-124.](https://doi.org/10.1016/j.jcp.2016.06.034)
 
-> [[8](#id14)] [Mache, S., & Vellekoop, I. M. (2025). Domain decomposition of the modified Born series approach for large-scale wave propagation simulations. *Journal of Computational Physics*, 114619.](https://doi.org/10.1016/j.jcp.2025.114619)
+> [[8](#id15)] [Mache, S., & Vellekoop, I. M. (2025). Domain decomposition of the modified Born series approach for large-scale wave propagation simulations. *Journal of Computational Physics*, 114619.](https://doi.org/10.1016/j.jcp.2025.114619)
 
-If you use the code in your research, please cite this repository as well [[7](#id26)].
+If you use the code in your research, please cite this repository as well [[7](#id28)].
 
-Examples and documentation for this project are available at [Read the Docs](https://wavesim.readthedocs.io/en/latest/) [[9](#id25)]. For more information (and to participate in the forum for discussions, queries, and requests), please visit our website [www.wavesim.org](https://www.wavesim.org/).
+Examples and documentation for this project are available at [Read the Docs](https://wavesim.readthedocs.io/en/latest/) [[10](#id27)]. For more information (and to participate in the forum for discussions, queries, and requests), please visit our website [www.wavesim.org](https://www.wavesim.org/).
 
 ## Requirements
 
@@ -221,7 +221,7 @@ Apart from `permittivity`, `sources`, `wavelength` and `pixel_size`, all paramet
 * `full_residuals` `: bool = False`: when `True`, returns a list of the residuals for all iterations. Otherwise, only returns the residual for the final iteration.
 * `crop_boundaries` `: bool = True`: if `True`, crop the absorbing boundaries off the returned field.
 * `callback` `: Optional[Callable] = None`: function that is called after each iteration, as `callback(domain, iteration, x, residual_norm, **kwargs)`. It returns `True` to continue or `False` to stop the iteration (see [helmholtz_simulate.py](https://github.com/IvoVellekoop/wavesim_py/blob/main/examples/helmholtz_simulate.py)). If given, it replaces the live display.
-* `pseudo_propagation_distance` `: float = None`: a distance in wavelengths. If given, the number of iterations is set so that the field propagates this far from the sources [[5](#id18)], instead of being set by `max_iterations`; the `threshold` can still stop the iteration earlier.
+* `pseudo_propagation_distance` `: float = None`: a distance in wavelengths. If given, the number of iterations is set so that the field propagates this far from the sources [[5](#id19)], instead of being set by `max_iterations`; the `threshold` can still stop the iteration earlier.
 * `display` `: bool = False`: if `True`, show a live matplotlib plot of the field and the convergence during the simulation (requires matplotlib). Further options: `display_component` (field component to show for Maxwell’s equations: 0, 1, 2 for Ex, Ey, Ez; default 0), `display_cross_section` (relative position 0–1 of the plane shown for 3D fields; default 0.5), `display_update_interval` (redraw every N iterations; default 500) and `display_show_convergence` (also plot the residual; default `True`).
 
 The `simulate()` function returns the field, the number of iterations, and the residual norm.
@@ -361,3 +361,43 @@ This work was supported by the European Research Council’s Proof of Concept gr
 The authors declare no conflict of interest.
 
 ## References
+
+<a name="id30"></a>[1]
+
+Kane Yee. Numerical solution of initial boundary value problems involving Maxwell's equations in isotropic media. *IEEE Transactions on Antennas and Propagation*, 14(3):302–307, 1966. [doi:10.1109/TAP.1966.1138693](https://doi.org/10.1109/TAP.1966.1138693).
+
+<a name="id24"></a>[2]
+
+Allen Taflove and Susan C Hagnes. *Computational electrodynamics: The Finite-Difference Time-Domain Method*. Artech House, 1995.
+
+<a name="id18"></a>[3]
+
+Ardavan F. Oskooi, David Roundy, Mihai Ibanescu, Peter Bermel, J.D. Joannopoulos, and Steven G. Johnson. MEEP: a flexible free-software package for electromagnetic simulations by the FDTD method. *Computer Physics Communications*, 181(3):687–702, 2010. [doi:10.1016/j.cpc.2009.11.008](https://doi.org/10.1016/j.cpc.2009.11.008).
+
+<a name="id17"></a>[4]
+
+Majid Nabavi, M.H. Kamran Siddiqui, and Javad Dargahi. A new 9-point sixth-order accurate compact finite-difference method for the Helmholtz equation. *Journal of Sound and Vibration*, 307(3):972–982, 2007. [doi:10.1016/j.jsv.2007.06.070](https://doi.org/10.1016/j.jsv.2007.06.070).
+
+<a name="id19"></a>[5]
+
+Gerwin Osnabrugge, Saroch Leedumrongwatthanakun, and Ivo M Vellekoop. A convergent Born series for solving the inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of Computational Physics*, 322:113–124, 2016. [doi:10.1016/j.jcp.2016.06.034](https://doi.org/10.1016/j.jcp.2016.06.034).
+
+<a name="id26"></a>[6]
+
+Tom Vettenburg and Ivo M. Vellekoop. A universal matrix-free split preconditioner for the fixed-point iterative solution of non-symmetric linear systems. *arXiv preprint*, 2023. [arXiv:2207.14222](https://arxiv.org/abs/2207.14222).
+
+<a name="id28"></a>[7]
+
+Swapnil Mache and Ivo M. Vellekoop. WaveSim - A Python package for wave propagation simulation. URL: [https://github.com/IvoVellekoop/wavesim_py](https://github.com/IvoVellekoop/wavesim_py).
+
+<a name="id15"></a>[8]
+
+Swapnil Mache and Ivo M. Vellekoop. Domain decomposition of the modified born series approach for large-scale wave propagation simulations. *Journal of Computational Physics*, pages 114619, 2025. URL: [https://www.sciencedirect.com/science/article/pii/S0021999125009015](https://www.sciencedirect.com/science/article/pii/S0021999125009015), [doi:https://doi.org/10.1016/j.jcp.2025.114619](https://doi.org/https://doi.org/10.1016/j.jcp.2025.114619).
+
+<a name="id23"></a>[9]
+
+Antonio Stanziola, Simon R. Arridge, Bradley E. Treeby, and Benjamin T. Cox. Iterative Born solver for the acoustic Helmholtz equation with heterogeneous sound speed and density. *The Journal of the Acoustical Society of America*, 159(2):1457–1470, 2026. [doi:10.1121/10.0042259](https://doi.org/10.1121/10.0042259).
+
+<a name="id27"></a>[10]
+
+WaveSim documentation. URL: [https://wavesim.readthedocs.io/en/latest/](https://wavesim.readthedocs.io/en/latest/).

@@ -9,6 +9,7 @@ import sys
 import shutil
 from pathlib import Path
 
+from docutils import nodes
 from sphinx_markdown_builder import MarkdownBuilder
 
 # import wavesim.engine.functions
@@ -117,13 +118,18 @@ sphinx_gallery_conf = {
 def visit_citation(self, node):
     """Patch-in function for markdown builder to support citations."""
     id = node["ids"][0]
-    # wavesim.engine.functions.add(f'<a name="{id}"></a>')
-    self.add(f'<a name="{id}"></a>')
+    self.add(f'<a name="{id}"></a>', prefix_eol=2)
+
+
+def depart_citation(self, node):
+    """Patch-in function for markdown builder to support citations."""
+    pass
 
 
 def visit_label(self, node):
     """Patch-in function for markdown builder to support citations."""
-    pass
+    self.add(f"[{node.astext()}]")
+    raise nodes.SkipNode  # the label is fully written, so skip its children and the depart_label call
 
 
 def setup(app):
@@ -141,8 +147,9 @@ def setup(app):
     # monkey-patch the MarkdownTranslator class to support citations
     # TODO: this should be done in the markdown builder itself
     cls = MarkdownBuilder.default_translator_class
-    # cls.visit_citation = visit_citation
-    # cls.visit_label = visit_label
+    cls.visit_citation = visit_citation
+    cls.depart_citation = depart_citation
+    cls.visit_label = visit_label
 
 
 def source_read(app, docname, source):

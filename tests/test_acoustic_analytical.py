@@ -317,6 +317,7 @@ def test_1d_heterogeneous_acoustic(use_gpu):
 # =============================================================================
 
 
+@pytest.mark.gpu
 def test_3d_sphere_acoustic():
     """Test 3D acoustic scattering from a fluid sphere.
 

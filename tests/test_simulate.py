@@ -6,6 +6,7 @@ import numpy as np
 from random import choice
 
 from wavesim.utilities.create_source import point_source, gaussian_beam, plane_wave
+from wavesim.engine import CupyBackend
 from wavesim.simulate import simulate
 from . import random_permittivity, backends
 
@@ -36,6 +37,7 @@ def test_permittivity_shape(backend, n_size: tuple[int, ...]):
             sources=[(source_values, source_position)],
             wavelength=wavelength,
             pixel_size=pixel_size,
+            use_gpu=isinstance(backend, CupyBackend),
         )[0]
 
 
@@ -156,6 +158,7 @@ def test_source_invalid_position(backend, src_shape_pos):
             pixel_size=pixel_size,
             boundary_width=boundary_width,
             max_iterations=1,
+            use_gpu=isinstance(backend, CupyBackend),
         )[0]
 
 
@@ -223,6 +226,7 @@ def test_source_invalid_shape(backend, src_types, ij):
             pixel_size=pixel_size,
             boundary_width=boundary_width,
             max_iterations=1,
+            use_gpu=isinstance(backend, CupyBackend),
         )[0]
 
     # Test with custom sources
@@ -239,6 +243,7 @@ def test_source_invalid_shape(backend, src_types, ij):
             pixel_size=pixel_size,
             boundary_width=boundary_width,
             max_iterations=1,
+            use_gpu=isinstance(backend, CupyBackend),
         )[0]
     except:
         pytest.raises(ValueError)

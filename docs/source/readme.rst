@@ -46,7 +46,7 @@ Requirements
 ----------------------------------------------
 
 * `Python 3.11 or newer <https://www.python.org/downloads/>`_.
-* **An NVIDIA GPU with a CUDA 12 driver**, on Linux or Windows. WaveSim uses `CuPy <https://cupy.dev/>`_ (package ``cupy-cuda12x``) for GPU acceleration, and CuPy is installed as a required dependency.
+* **An NVIDIA GPU with a CUDA 12 driver**, on Linux or Windows. WaveSim uses `CuPy <https://cupy.dev/>`_ (package ``cupy-cuda12x``) for GPU acceleration, and CuPy is installed as a required dependency. For CUDA 13, use the ``cupy-cuda13x`` package instead. See the `CuPy installation guide <https://docs.cupy.dev/en/stable/install.html>`_ for details.
 * Without a GPU, simulations can run on the CPU by passing ``use_gpu=False`` (see :ref:`check_installation`). This is much slower, and CuPy must still be installed. macOS is not supported, because CuPy has no CUDA build for it.
 
 Installation
@@ -352,12 +352,12 @@ or, with uv:
 
         uv run pytest tests
 
-Many tests run on both the CPU and the GPU; the GPU tests need a working CuPy installation.
+Many tests run on both the CPU and the GPU; the GPU tests are skipped if no GPU is available.
 
 Getting help and contributing
 ----------------------------------------------
 
-Questions and discussions are welcome on the forum at `www.wavesim.org <https://www.wavesim.org/>`_. Bugs and feature requests can be reported on the `GitHub issue tracker <https://github.com/IvoVellekoop/wavesim_py/issues>`_. :doc:`development` describes how to set up a development environment and build the documentation.
+Questions and discussions are welcome on the forum at `www.wavesim.org <https://www.wavesim.org/>`_. Bugs and feature requests can be reported on the `GitHub issue tracker <https://github.com/IvoVellekoop/wavesim_py/issues>`_. The `development guide <https://wavesim.readthedocs.io/en/latest/development.html>`_ describes how to set up a development environment and build the documentation.
 
 License
 ----------------------------------------------

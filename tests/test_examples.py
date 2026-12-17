@@ -10,6 +10,8 @@ from wavesim.utilities import relative_error, all_close
 
 """ Tests to compare the result of wavesim_py with that of wavesim (MATLAB) """
 
+pytestmark = pytest.mark.gpu
+
 
 @pytest.mark.parametrize(
     "n_domains",

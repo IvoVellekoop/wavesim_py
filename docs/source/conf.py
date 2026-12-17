@@ -4,6 +4,7 @@
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
 # -- Path setup --------------------------------------------------------------
+import importlib.metadata
 import os
 import sys
 import shutil
@@ -25,7 +26,7 @@ sys.path.append(root_dir)
 project = "wavesim"
 copyright = "2024-2026, Ivo Vellekoop, Swapnil Mache, University of Twente; and Giannis Stergou, Foundation for Research and Technology - Hellas (acoustic solver)"
 # author = "Ivo M. Vellekoop, Swapnil Mache, Giannis Stergou"
-release = "0.2.0a1"
+release = importlib.metadata.version("wavesim")  # taken from pyproject.toml through the installed package
 html_title = "WaveSim - A Python package for wave propagation simulation"
 
 # -- latex configuration -----------------------------------------------------

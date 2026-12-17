@@ -26,6 +26,7 @@ def _gpu_available():
         return False
 
 
+@pytest.mark.gpu
 def test_maxwell_mie():
     """Test for Maxwell's equations for Mie scattering. Compare with reference solution (matlab repo result)."""
     wavelength = 1.0  # Wavelength in micrometer (μm)

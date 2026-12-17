@@ -5,7 +5,7 @@ The [Miniconda environment management guide](https://conda.io/projects/conda/en/
 * To update the current conda environment from a .yml file:
 
     ``` 
-    conda env update --name wavesim --file environment.yml --prune
+    conda env update --name wavesim --file <filename>.yml --prune
     ``` 
 
 * To export the current environment to a .yml file:

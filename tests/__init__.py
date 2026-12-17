@@ -1,3 +1,4 @@
+import cupy as cp
 import numpy as np
 
 from wavesim.engine.array import Array, Backend
@@ -9,10 +10,11 @@ from wavesim.engine.cupyarray import CupyBackend
 
 backends: list[Backend] = [
     NumpyBackend(np.float32),
-    CupyBackend(np.float32),
     #    NumpyBackend(np.float64),
-    #    CupyBackend(np.float64),
 ]
+if cp.cuda.is_available():  # only test the GPU backend if there is a GPU
+    backends.insert(1, CupyBackend(np.float32))
+    #    backends.append(CupyBackend(np.float64))
 
 
 def random_vector(shape: shape_like, backend: Backend) -> Array:

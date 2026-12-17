@@ -342,11 +342,11 @@ or, with uv:
 > uv run pytest tests
 > ```
 
-Many tests run on both the CPU and the GPU; the GPU tests need a working CuPy installation.
+Many tests run on both the CPU and the GPU; the GPU tests are skipped if no GPU is available.
 
 ## Getting help and contributing
 
-Questions and discussions are welcome on the forum at [www.wavesim.org](https://www.wavesim.org/). Bugs and feature requests can be reported on the [GitHub issue tracker](https://github.com/IvoVellekoop/wavesim_py/issues). development describes how to set up a development environment and build the documentation.
+Questions and discussions are welcome on the forum at [www.wavesim.org](https://www.wavesim.org/). Bugs and feature requests can be reported on the [GitHub issue tracker](https://github.com/IvoVellekoop/wavesim_py/issues). The [development guide](https://wavesim.readthedocs.io/en/latest/development.html) describes how to set up a development environment and build the documentation.
 
 ## License
 

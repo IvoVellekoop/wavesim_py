@@ -7,6 +7,8 @@ on:
 
 jobs:
   sync:
+    # only sync into the private repo; this file is also present in the public one
+    if: github.repository == 'IvoVellekoop/wavesim_py_dev'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout private repo

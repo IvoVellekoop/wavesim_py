@@ -1,7 +1,9 @@
-Copyright (C) 2024, Ivo Vellekoop, Swapnil Mache (University of Twente)
-Copyright (C) 2026, Giannis Stergou (Foundation for Research and Technology - 
-Hellas), for the acoustic solver functionality in src\wavesim\acousticdomain.py
- and src\wavesim\simulate_acoustic.py
+Copyright (C) 2024-2026, Ivo Vellekoop, Swapnil Mache (University of Twente)
+Copyright (C) 2024-2026, Rayfos Ltd., for contributions by Michael Ktistakis
+to the GPU engine and solver code
+Copyright (C) 2026, Giannis Stergou (Foundation for Research and Technology -
+Hellas), for the acoustic solver functionality in
+src/wavesim/acousticdomain.py and src/wavesim/simulate_acoustic.py
 
 This project is licensed under the GNU Affero General Public License,
 version 3. The full license text follows.

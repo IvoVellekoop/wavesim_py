@@ -1,27 +1,25 @@
-
-#Live-display and progress callbacks for wavesim simulations
+# Live-display and progress callbacks for wavesim simulations
 
 
 import numpy as np
 import matplotlib.pyplot as plt
 
 
-
 class DisplayCallback:
     """Live-updating matplotlib display callback for wavesim simulations.
 
     Works with all simulation domain types:
-      Acoustic: displays Re(component) scaled to physical units
-        (Pa for pressure, m/s for velocity).
-      Maxwell: displays |E| (total electric field magnitude).
-      Helmholtz: displays |E| (scalar field magnitude).
+        Acoustic: displays Re(component) scaled to physical units
+            (Pa for pressure, m/s for velocity).
+        Maxwell: displays |E| (total electric field magnitude).
+        Helmholtz: displays |E| (scalar field magnitude).
 
     The domain type is auto-detected from the domain argument on the
     first callback invocation.
 
     At each update step the callback:
-      Optionally shows a log-scale convergence plot (residual vs iteration).
-      Shows the appropriate field quantity for the detected domain type.
+        Optionally shows a log-scale convergence plot (residual vs iteration).
+        Shows the appropriate field quantity for the detected domain type.
 
     Args:
         component (int):
@@ -118,7 +116,7 @@ class DisplayCallback:
         if self._mode is None:
             self._mode = self._detect_mode(domain)
 
-        final_call = (iteration == -1)
+        final_call = iteration == -1
 
         # Always record convergence data
         if not final_call:
@@ -143,10 +141,9 @@ class DisplayCallback:
 
         if final_call:
             last_iter = self._iterations[-1] if self._iterations else 0
-            last_res  = self._residuals[-1] if self._residuals else residual_norm
+            last_res = self._residuals[-1] if self._residuals else residual_norm
             status = "converged" if last_res < threshold else "stopped (max iterations)"
-            print(f"\n[DisplayCallback] Simulation {status} — "
-                  f"iteration {last_iter}, residual = {last_res:.3e}")
+            print(f"\n[DisplayCallback] Simulation {status} — " f"iteration {last_iter}, residual = {last_res:.3e}")
 
         return True
 
@@ -182,6 +179,8 @@ class DisplayCallback:
             return "|E|", "[V/m]", "Maxwell solver", "inferno"
         elif self._mode == "helmholtz":
             return "|E|", "[V/m]", "Helmholtz solver", "inferno"
+        else:
+            raise RuntimeError("DisplayCallback mode not set. This should not happen.")
 
     # ------------------------------------------------------------------
     #                           Rendering
@@ -191,7 +190,7 @@ class DisplayCallback:
         """Render the simulation state to a matplotlib figure."""
         field_label, unit, title_prefix, default_cmap = self._get_display_info()
         cmap = self.cmap if self.cmap is not None else default_cmap
-        signed = (self._mode == "acoustic")
+        signed = self._mode == "acoustic"
 
         # Reuse the existing figure window instead of destroying it.
         # This prevents flickering and window-stealing in interactive backends.
@@ -201,21 +200,19 @@ class DisplayCallback:
         n_rows = 2 if self.show_convergence else 1
         # Create fresh axes on the existing figure
         axes = fig.subplots(n_rows, 1, squeeze=False)
-        
+
         fig.suptitle(
             f"{title_prefix} — {field_label} — iteration {iteration}",
             fontweight="bold",
         )
 
         ax_field = axes[-1, 0]
-        ax_conv  = axes[0, 0] if self.show_convergence else None
+        ax_conv = axes[0, 0] if self.show_convergence else None
 
         # --- convergence subplot ---
         if ax_conv is not None and self._iterations:
-            ax_conv.semilogy(self._iterations, self._residuals,
-                             color="#2196F3", lw=1.5, label="residual")
-            ax_conv.axhline(threshold, color="#F44336", ls="--", lw=1,
-                            label=f"threshold={threshold:.1e}")
+            ax_conv.semilogy(self._iterations, self._residuals, color="#2196F3", lw=1.5, label="residual")
+            ax_conv.axhline(threshold, color="#F44336", ls="--", lw=1, label=f"threshold={threshold:.1e}")
             ax_conv.set_xlabel("Iteration")
             ax_conv.set_ylabel("Relative residual")
             ax_conv.set_title("Convergence")
@@ -245,7 +242,8 @@ class DisplayCallback:
                 origin="lower",
                 aspect="auto",
                 cmap=cmap,
-                vmin=vmin, vmax=vmax,
+                vmin=vmin,
+                vmax=vmax,
                 extent=[cx[0], cx[-1], cy[0], cy[-1]],
             )
             cbar = fig.colorbar(im, ax=ax_field, fraction=0.03, pad=0.02)
@@ -295,7 +293,7 @@ class DisplayCallback:
         # Squeeze singleton spatial dimensions (e.g. 1-D simulations)
         field = field.squeeze()
 
-        return self._cross_section(field)
+        return self._cross_section(field)  # todo: also return coordinates and axis labels!
 
     def _extract_acoustic(self, state: np.ndarray, domain) -> np.ndarray:
         """Extract Re(component) in physical units for Acoustic domains.
@@ -310,9 +308,7 @@ class DisplayCallback:
 
     def _extract_maxwell(self, state: np.ndarray) -> np.ndarray:
         """Compute |E| = sqrt(|Ex|² + |Ey|² + |Ez|²) for Maxwell domains."""
-        return np.sqrt(
-            np.abs(state[0])**2 + np.abs(state[1])**2 + np.abs(state[2])**2
-        )
+        return np.sqrt(np.abs(state[0]) ** 2 + np.abs(state[1]) ** 2 + np.abs(state[2]) ** 2)
 
     def _extract_helmholtz(self, state: np.ndarray) -> np.ndarray:
         """Compute |E| = abs(E) for Helmholtz domains."""
@@ -335,10 +331,7 @@ class DisplayCallback:
 
         # 3-D: take a cross-section along the first axis
         if self.cross_section is not None:
-            idx = int(np.clip(
-                round(self.cross_section * (field.shape[0] - 1)),
-                0, field.shape[0] - 1
-            ))
+            idx = int(np.clip(round(self.cross_section * (field.shape[0] - 1)), 0, field.shape[0] - 1))
             slice_2d = field[idx, :, :]
         else:
             slice_2d = field[field.shape[0] // 2, :, :]

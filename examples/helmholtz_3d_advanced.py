@@ -8,6 +8,8 @@ homogeneous background permittivity, by solving the Helmholtz equation.
 The example also defines and used a simulation_callback.
 """
 
+# sphinx_gallery_thumbnail_path = '_static/helmholtz_3d_advanced.png'
+
 import numpy as np
 from time import time
 
@@ -90,7 +92,7 @@ gaussian_source, gs_position = create_source.gaussian_beam(
     source_plane="xz",  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
     pixel_size=pixel_size,
     alpha=3,  # width factor for Gaussian window
-    amplitude=np.complex64(2.0, 0.0),
+    amplitude=2.0,
 )  # Gaussian beam in XZ plane at Y start
 
 # append the sources you want to use in the simulation

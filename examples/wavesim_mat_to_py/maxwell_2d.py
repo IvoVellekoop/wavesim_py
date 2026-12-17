@@ -5,6 +5,8 @@ Test for Maxwell's equations for 2D propagation.
 Compare with reference solution (matlab repo result).
 """
 
+# sphinx_gallery_thumbnail_path = "_static/maxwell_2d.png"
+
 import numpy as np
 from time import time
 from scipy.io import loadmat
@@ -12,7 +14,6 @@ from scipy.io import loadmat
 from wavesim.utilities.create_source import gaussian_beam
 from wavesim.simulate import simulate
 from wavesim.utilities import relative_error, plot_computed_and_reference
-
 
 # Parameters
 wavelength = 1.0  # Wavelength in micrometer (μm)
@@ -47,16 +48,21 @@ source_values, source_position = gaussian_beam(
 )
 
 # Run the wavesim iteration and get the computed field
-start = time()
-u, iterations, residual_norm = simulate(
-    permittivity=permittivity,
-    sources=[(source_values, source_position)],
-    wavelength=wavelength,
-    pixel_size=pixel_size,
-    boundary_width=5,  # Boundary width in micrometer (μm)
-    periodic=(False, False, True),
-)
-sim_time = time() - start
+sim_time_list = []
+for _ in range(5):
+    start = time()
+    u, iterations, residual_norm = simulate(
+        permittivity=permittivity,
+        sources=[(source_values, source_position)],
+        wavelength=wavelength,
+        pixel_size=pixel_size,
+        boundary_width=5,  # Boundary width in micrometer (μm)
+        periodic=(False, False, True),
+    )
+    sim_time = time() - start
+    sim_time_list.append(round(sim_time, 4))
+sim_time = np.average(sorted(sim_time_list)[:3])
+print(sim_time_list)
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
 print(f"(Residual norm {residual_norm:.2e})")
 

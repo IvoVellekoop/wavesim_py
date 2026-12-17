@@ -1,22 +1,27 @@
 import numpy as np
+from numpy.typing import NDArray
 from typing import Callable, Optional, Sequence
 
-from .engine import CupyArray, NumpyArray, SparseArray, Array
-from .engine.functions import pad
-from .engine.array import as_complex
-from .acousticdomain import Acoustic
-from .iteration import preconditioned_richardson
-from .utilities.callbacks import DisplayCallback
+from wavesim.engine import CupyArray, NumpyArray, SparseArray, Array, copy, Medium
+from wavesim.acousticdomain import Acoustic
+from wavesim.engine.cupyarray import CupyBackend
+from wavesim.engine.numpyarray import NumpyBackend
+from wavesim.iteration import preconditioned_richardson
+from wavesim.utilities.callbacks import DisplayCallback
+from wavesim.simulate import source_list_to_sparse_array
+from wavesim.utilities.utilities import add_pmllike_boundaries, add_pmllike_angle_boundaries
+
 
 def simulate_acoustic(
-    rho: np.ndarray | NumpyArray,
-    c: np.ndarray | NumpyArray,
-    a: np.ndarray | NumpyArray,
+    rho: NDArray[np.floating] | NumpyArray,
+    c: NDArray[np.floating] | NumpyArray,
+    a: NDArray[np.floating] | NumpyArray,
     sources: Sequence[tuple[np.ndarray, Sequence[int]]],
     frequency: float,
     pixel_size: float,
     boundary_width: Optional[float] = None,
     periodic: tuple[bool, bool, bool] = (False, False, False),
+    absorbing_type: str = "pml-like",
     use_gpu: bool = True,
     max_iterations: int = 100000,
     threshold: float = 1.0e-6,
@@ -24,13 +29,14 @@ def simulate_acoustic(
     full_residuals: bool = False,
     crop_boundaries: bool = True,
     callback: Optional[Callable] = None,
-    sponge: bool = True,
     staggered: bool = True,
     display: bool = False,
     display_component: int = 3,
     display_cross_section: float = 0.5,
     display_update_interval: int = 500,
     display_show_convergence: bool = True,
+    tuning_angle_deg: float = 45.0,
+    pseudo_propagation_distance: float | None = None,
     **kwargs,
 ):
     """Simulate the time-harmonic acoustic wave equation for inhomogeneous media.
@@ -38,11 +44,13 @@ def simulate_acoustic(
     This wrapper handles absorbing boundaries and source placement.
 
     Boundaries:
-        The material arrays (rho, c, a) are edge-padded. A physical absorption
-        sponge layer is then added to the boundary region by ramping up the
-        absorption coefficient a (in Np/m) using a smooth cubic polynomial.
-        This attenuates outgoing waves before they can wrap around the periodic
-        FFT domain.
+        The material arrays (rho, c, a) are edge-padded.
+        If absorbing_type="pml-like" (default), an Impedance-Matched Isotropic Sponge is
+        applied. This is strictly passive (no gain) and reflectionless at
+        normal incidence.
+        If absorbing_type="pml-like-angle", an Angle-Tuned Isotropic Sponge is
+        applied. This perfectly absorbs waves at tuning_angle_deg instead of
+        normal incidence, which can suppress grazing reflections.
 
     Args:
         rho: np.ndarray, density grid. Must be a 3D array.
@@ -54,8 +62,10 @@ def simulate_acoustic(
             component in {0=vx, 1=vy, 2=vz, 3=p}.
         frequency: float, frequency.
         pixel_size: float, pixel size.
-        boundary_width: Optional[int | Sequence[int]], absorbing boundary width in pixels.
+        boundary_width: Optional[float], absorbing boundary width in physical
+            units (same units as pixel_size, e.g. metres).
             Default is None, which automatically sets it to 5 * max(wavelength).
+        absorbing_type: str, "pml-like" or "pml-like-angle". Default "pml-like".
         staggered: bool, if True (default), use a staggered grid where
             velocity components are shifted by half a pixel relative to the
             pressure grid.  This preserves skew-Hermitian structure and
@@ -74,8 +84,6 @@ def simulate_acoustic(
             returned field. Default is True.
         callback: Optional[Callable], called after each iteration. If provided,
             overrides the built-in display callback.
-        sponge: bool, if True, applies a physical absorption sponge layer to the
-            boundaries. Default is True.
         display: bool, if True, show a live matplotlib display of the field and
             convergence during the simulation. Ignored if callback is provided.
             Default is False.
@@ -87,6 +95,9 @@ def simulate_acoustic(
         display_update_interval: int, redraw every N iterations. Default 50.
         display_show_convergence: bool, if True, show the residual convergence
             plot above the field panel. Default is True.
+        tuning_angle_deg: float, angle in degrees for pml-like-angle boundary. Default 45.0.
+        pseudo_propagation_distance: float, pseudo-propagation distance in wavelengths of max(c). Default is None.
+            If provided, the number of iterations is automatically set to achieve this pseudo-propagation distance.
 
     Returns:
         u: np.ndarray, the 4-component field (vx, vy, vz, p) in the
@@ -102,142 +113,74 @@ def simulate_acoustic(
         if not isinstance(arr, (np.ndarray, Array)):
             raise TypeError(f"{name} must be a numpy array or WaveSim Array")
 
-    # Nyquist limit: pixel size must be less than half the minimum wavelength
-    c_min = float(np.min(c.gather() if hasattr(c, "gather") else c))
-    if pixel_size >= c_min / (2.0 * frequency):
-        raise ValueError(
-            f"Nyquist criterion violated: Pixel size ({pixel_size}) must be < min(c)/(2*frequency) ({c_min / (2.0 * frequency)})"
-        )
-
-    factory = CupyArray if use_gpu else NumpyArray
-    ndim = 3  # always 3-D grids
-
     # ------------------------------------------------------------------
     # 1. Compute boundary widths in pixels (per-dimension, per-side)
     # ------------------------------------------------------------------
     if boundary_width is None:
         c_max = float(np.max(c.gather() if hasattr(c, "gather") else c))
         lambda_max = c_max / frequency
-        # Convert physical width to pixels
-        boundary_width_pixels = np.asarray(5.0 * lambda_max / pixel_size).astype(int)
+        boundary_width_physical = 5.0 * lambda_max
     else:
-        boundary_width_pixels = np.asarray(boundary_width).astype(int)
+        boundary_width_physical = float(np.asarray(boundary_width))
 
-    if np.isscalar(boundary_width_pixels) or boundary_width_pixels.ndim == 0:
-        bw = np.full((ndim, 2), int(boundary_width_pixels))
-    elif boundary_width_pixels.shape == (ndim,):
-        bw = np.repeat(boundary_width_pixels[:, None], 2, axis=1)
-    else:
-        bw = np.asarray(boundary_width_pixels)
-    # Zero out periodic dimensions
-    bw[np.asarray(periodic), :] = 0
+    bw = int(np.round(boundary_width_physical / pixel_size))
 
     # ------------------------------------------------------------------
-    # 2. Pad rho, c, a (edge-replicate)
+    # 2. Pad rho, c, a and add absorption layer to boundaries
     # ------------------------------------------------------------------
-    rho_padded = pad(factory(rho), bw, mode="edge", block_array=False)
-    c_padded   = pad(factory(c),   bw, mode="edge", block_array=False)
-    a_padded   = pad(factory(a),   bw, mode="edge", block_array=False)
-
-    # ------------------------------------------------------------------
-    # 2.5 Add a Physical Absorption Sponge Layer to the boundaries   
-    # ------------------------------------------------------------------
-    if sponge:
-        a_cpu = a_padded.gather()  # Extract numpy array (Nx, Ny, Nz) for scalar field
-        for d in range(ndim):
-            left_w = int(bw[d, 0])
-            right_w = int(bw[d, 1])
-            if left_w == 0 and right_w == 0:
-                continue
-                
-            spatial_size = a_cpu.shape[d]
-            full_filter = np.zeros(spatial_size, dtype=a_cpu.dtype)
-            
-            if left_w > 0:
-                L_m = left_w * pixel_size
-                max_alpha = 50.0 / L_m if L_m > 0 else 0.0
-                x_l = np.linspace(1, 0, left_w)
-                full_filter[:left_w] = max_alpha * (x_l ** 3)
-                
-            if right_w > 0:
-                L_m = right_w * pixel_size
-                max_alpha = 50.0 / L_m if L_m > 0 else 0.0
-                x_r = np.linspace(0, 1, right_w)
-                full_filter[-right_w:] = max_alpha * (x_r ** 3)
-                
-            shape = [1] * ndim
-            shape[d] = spatial_size
-            a_cpu += full_filter.reshape(shape)
-            
-        from wavesim.engine.array import copy
-        copy(a_cpu, out=a_padded)
-
-        # ROI slices for later cropping
-        roi = tuple(
-            slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None)
-            for d in range(ndim)
+    if absorbing_type == "pml-like":
+        (rho_x, rho_y, rho_z, kappa_p), roi = add_pmllike_boundaries(rho, c, a, frequency, bw, periodic, pixel_size)
+        potential = np.stack([kappa_p, rho_x, rho_y, rho_z], axis=-1)
+    elif absorbing_type == "pml-like-angle":
+        (rho_x, rho_y, rho_z, kappa_p), roi = add_pmllike_angle_boundaries(
+            rho, c, a, frequency, bw, periodic, pixel_size, tuning_angle_deg=tuning_angle_deg
         )
+        potential = np.stack([kappa_p, rho_x, rho_y, rho_z], axis=-1)
     else:
-        roi = tuple(
-            slice(bw[d, 0], -bw[d, 1] if bw[d, 1] > 0 else None)
-            for d in range(ndim)
-        )
+        raise ValueError(f"absorbing_type must be 'pml-like' or 'pml-like-angle', got {absorbing_type!r}")
 
     # ------------------------------------------------------------------
-    # 3. Create the Acoustic domain
+    # 4. Build Medium from pre-processed potential.
+    #    copy_data=False: Medium skips its own padding and boundary absorption
+    #    (they were already applied above). Medium still computes geometry
+    #    (roi_slices, enclosing_circle, center, radius, scaling).
     # ------------------------------------------------------------------
-    domain = Acoustic(
-        rho=rho_padded,
-        c=c_padded,
-        a=a_padded,
-        frequency=frequency,
-        pixel_size=pixel_size,
+    backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
+    medium = Medium(
+        backend.allocate(potential),  # already an Array — triggers copy_data=False path
+        type="diagonal",
+        boundary_widths=bw,  # tells Medium where the ROI is
         periodic=periodic,
+        pixel_size=pixel_size,
+        backend=backend,
+        copy_data=False,  # skip re-padding and re-absorption
+        flexible_widths=False,  # keep exact padded dimensions
+    )
+    domain = Acoustic(
+        medium=medium,
+        frequency=frequency,
         staggered=staggered,
     )
 
+    # Create a SparseArray for the sources
+    source = source_list_to_sparse_array(sources, domain)
+
     # ------------------------------------------------------------------
-    # 4. Build the source SparseArray
+    # 5. Pseudo-propagation distance: sets max_iterations
     # ------------------------------------------------------------------
-    top_left = [0] + [s.start for s in roi]  # component offset is 0
-    shape = (4, *rho_padded.shape)
-
-    c_dtype = np.complex64 if rho_padded.dtype == np.float32 else np.complex128
-    data = []
-    
-    rho_cpu = np.asarray(rho)
-    c_cpu = np.asarray(c)
-
-    for s in sources:
-        src_val = np.asarray(s[0], dtype=c_dtype)
-        comp, x, y, z = s[1]
-        
-        # Extract the local region of rho and c matching the source shape
-        slices = []
-        for i, pos in enumerate((x, y, z)):
-            if i < src_val.ndim:
-                dim = src_val.shape[i]
-                slices.append(slice(pos, pos + dim))
-            else:
-                slices.append(pos)
-        slices = tuple(slices)
-        
-        rho_local = rho_cpu[slices]
-        
-        if comp in (0, 1, 2):
-            # Velocity source: pre-scale to cancel domain.scale and apply Tl_v
-            # Tl_v / (-domain.scale) = 1 / (1j * Tr_p) = -1j / Tr_p
-            src_val = src_val * (-1j / domain.tr_p)
-        elif comp == 3:
-            # Pressure source: pre-scale to cancel domain.scale and apply Tl_p
-            # Tl_p / (-domain.scale) = 1 / (1j * Tr_v) = -1j / Tr_v
-            src_val = src_val * (-1j / domain.tr_v)
-            
-        data.append(factory(src_val, dtype=c_dtype))
-    positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
-    source = SparseArray(data, at=positions, shape=shape)
-
-
+    if pseudo_propagation_distance is not None:
+        # Compute the pseudo-propagation distance per iteration in wavelengths: speed of the iteration's wave front [Osnabrugge et al., 2016]
+        shift = domain.shift.gather().ravel()
+        beta, alpha_shift = complex(shift[0]), complex(shift[1])  # compressibility and density shifts
+        b = domain._medium.permittivity.gather()[
+            domain._medium.roi_slices
+        ]  # B = 1 - V in the ROI: [B_kappa, B_rho, ...]
+        a_p, a_v = beta - b[..., 0], alpha_shift - b[..., 1]  # diagonal of L+1-B: local scaled kappa and rho
+        k_loc = np.sqrt(-a_v * a_p) / domain.k_scale  # local physical wavenumber
+        v = 2 * alpha * domain.k_scale**2 * np.abs(k_loc) / np.abs(a_v + a_p)  # front speed, metres per iteration
+        lambda_max = float(np.max(c.gather() if hasattr(c, "gather") else c)) / frequency  # reference wavelength
+        ppd_per_iter = np.min(v) / lambda_max  # slowest material in the ROI: conservative
+        max_iterations = int(np.ceil(pseudo_propagation_distance / ppd_per_iter))
 
     # ------------------------------------------------------------------
     # 6. Run the solver
@@ -263,20 +206,10 @@ def simulate_acoustic(
     )
 
     # ------------------------------------------------------------------
-    # 7. Recover physical field magnitudes (u_physical = Tr * x_solver)
-    #    The solver returns the internal variable x. The physical field
-    #    requires un-scaling by the per-component Tr factors which differ
-    #    by orders of magnitude for velocity vs pressure.
-    # ------------------------------------------------------------------
-    u[0:3] *= domain.tr_v
-    u[3]   *= domain.tr_p
-
-    # ------------------------------------------------------------------
-    # 8. Crop boundaries and squeeze singleton dimensions
+    # 7. Crop boundaries and squeeze singleton dimensions
     # ------------------------------------------------------------------
     if crop_boundaries:
-        full_roi = (slice(None),) + roi
-        u = u[*full_roi]
+        u = u[*domain.roi_slices]
 
     # Always remove singleton spatial dimensions (e.g. Ny=1, Nz=1 in 1D sims)
     u = u.squeeze()

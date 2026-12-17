@@ -22,11 +22,8 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
     pixel_size = wavelength / 4  # pixel size in micrometer (μm)
 
     # Create refractive index map
-    n_size = (
-        256,
-        1,
-        1,
-    )  # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
+    # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
+    n_size = (256, 1, 1)
     refractive_index = np.ones(n_size, dtype=np.complex64)  # background refractive index of 1
     refractive_index[99:130] = 1.5  # glass plate with refractive index of 1.5 in the defined region
 

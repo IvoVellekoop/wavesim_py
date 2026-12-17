@@ -1,11 +1,36 @@
-from typing import Sequence
+from types import NotImplementedType
+from typing import Any, Sequence, Generator, overload
 from numba import njit
 
+import os
 import numpy as np
+from numpy.typing import NDArray
 import scipy
 
-from .array import array_like, scalar, Array, dispatch
-from .index_utils import shape_like, pos_to_slices
+from wavesim.engine import blockarray
+from wavesim.engine.array import Backend, scalar, Array
+from wavesim.engine.index_utils import shape_like, array_index, array_slices
+
+
+class NumpyBackend(Backend):
+    """The numpy backend for allocating new arrays"""
+
+    def __init__(self, dtype=np.float32):
+        self.dtype = dtype
+        self.cdtype = np.complex128 if dtype == np.float64 else np.complex64
+
+    def allocate(
+        self,
+        data: np.ndarray | scalar | Array | None,
+        shape: shape_like | None = None,
+        is_complex: bool | None = None,
+        copy: bool = True,
+    ) -> Array:
+        if isinstance(data, Array):
+            data = data.gather()
+        if is_complex is None:
+            is_complex = False if data is None else bool(np.iscomplexobj(data))
+        return NumpyArray(data, shape=shape, dtype=self.cdtype if is_complex else self.dtype, copy=copy)
 
 
 class NumpyArray(Array):
@@ -14,9 +39,11 @@ class NumpyArray(Array):
     This implementation is not shared, it is only used internally by the numpy engine.
     """
 
+    d: NDArray[np.number]  # for type hinting only
+
     def __init__(
         self,
-        data: array_like | Array | None,
+        data: Array | scalar | NDArray[np.number] | None,
         *,
         shape: shape_like | None = None,
         copy: bool = False,
@@ -44,152 +71,144 @@ class NumpyArray(Array):
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
         else:
             self.d = np.array(data, dtype=dtype) if copy else np.asarray(data, dtype=dtype)
+        if shape is not None and self.d.shape != tuple(shape):
+            raise ValueError(f"Shape of data {self.d.shape} does not match specified shape {shape}")
+
+        # Determine the number of workers to use for FFT computations.
+        # Right now, this is the same for all array sizes
+        self._fft_workers = os.environ.get("VMC_FFT_WORKERS")
+        if not self._fft_workers:
+            try:
+                self._fft_workers = max(1, len(os.sched_getaffinity(0)))  # respects taskset/cgroup pinning
+            except AttributeError:  # not Linux
+                self._fft_workers = max(1, os.cpu_count() or 1)
+
         super().__init__(shape=self.d.shape, dtype=self.d.dtype)
 
-    def _slice(self, start: np.array, stop: np.array) -> "NumpyArray":
-        return NumpyArray(self.d[*pos_to_slices(start, stop)])
+    @overload
+    def __getitem__(self, key: array_index) -> scalar: ...
 
-    def gather(self):
+    @overload
+    def __getitem__(self, key: array_slices) -> "Array": ...
+
+    def __getitem__(self, key: array_slices) -> "Array | scalar":
+        """Return a view of the array with the specified slices.
+
+        Args:
+            numpy-style indexing expression, which can be a single integer or slice, a tuple of integer/slice objects
+
+        Raises:
+            IndexError: if the slice is out of bounds
+        """
+        data = self.d[key]
+        if np.isscalar(data):
+            return data  # type: ignore
+        else:
+            return NumpyArray(data)
+
+    def gather(self) -> NDArray[np.number]:
         return self.d
+
+    def _copy_from(self, source: "NumpyArray | scalar | np.ndarray") -> NotImplementedType | None:
+        if isinstance(source, NumpyArray):
+            source = source.d
+
+        if np.isscalar(source):
+            self.d.fill(source)
+        elif isinstance(source, np.ndarray):
+            np.copyto(self.d, source)
+        else:
+            return NotImplemented
+
+    def inner_product(self, other: "NumpyArray") -> complex:
+        return complex(np.vdot(self.d, other.d))  # type: ignore
+
+    def divide(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        for out_, a_, b_ in blocked(out, self, b):
+            np.divide(a_, b_, out=out_)
+
+    def add(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        for out_, a_, b_ in blocked(out, self, b):
+            np.add(a_, b_, out=out_)
+
+    def subtract(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        for out_, a_, b_ in blocked(out, self, b):
+            np.subtract(a_, b_, out=out_)
+
+    def mix(self, alpha: scalar, beta: scalar, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        """Computes out->α·a + β·b."""
+        for out_, a_, alpha_, beta_, b_ in blocked(out, self, alpha, beta, b):
+            _numba_mix(alpha_, a_, beta_, b_, out_)
+
+    def lerp(self, b: "NumpyArray | scalar", weight: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        """Computes out->a + weight·(b-a)."""
+        for out_, a_, b_, weight_ in blocked(out, self, b, weight):
+            _numba_lerp(a_, b_, weight_, out_)
+
+    def multiply(self, b: "NumpyArray | scalar", /, *, out: "NumpyArray"):
+        for out_, a_, b_ in blocked(out, self, b):
+            np.multiply(a_, b_, out=out_)
+
+    def matmul(self, matrix: "NumpyArray", /, *, axis: int, out: "NumpyArray"):
+        """Matrix multiplication along one axis.
+
+        The multiplication is performed along the specified axis, all other axes of the input are untouched.
+        All 1-D slices along the specified axis, are left-multiplied by ``matrix``, and stored in the corresponding
+        slice of the output array. Requires ``input.shape(axis) == matrix.shape(1)`` and ``output.shape(axis) == matrix.shape(0)``
+        """
+        # create a view of both input and output, where the axis over which we multiply are
+        # moved to second last axis
+        d_in = np.moveaxis(self.d, axis, self.d.ndim - 2)
+        d_out = np.moveaxis(out.d, axis, self.d.ndim - 2)
+        np.matmul(matrix.d, d_in, out=d_out)
+
+    def fft(self, /, *, axes: tuple[int, ...], out: "NumpyArray"):
+        """Perform an FFT along the specified axis"""
+        # todo: prevent new memory allocation
+        if not isinstance(out, NumpyArray):
+            raise TypeError("Output must be a NumpyArray")
+        if out.d.shape != self.d.shape:
+            raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
+        out.d = scipy.fft.fftn(self.d, axes=axes, overwrite_x=(self is out), workers=int(self._fft_workers))
+
+    def ifft(self, norm: str = None, /, *, axes: tuple[int, ...], out: "NumpyArray"):
+        """Perform an in-place inverse FFT along the specified axis"""
+        # todo: prevent new memory allocation
+        if not isinstance(out, NumpyArray):
+            raise TypeError("Output must be a NumpyArray")
+        if out.d.shape != self.d.shape:
+            raise ValueError(f"Output shape {out.d.shape} does not match input shape {self.d.shape}")
+        out.d = scipy.fft.ifftn(self.d, axes=axes, norm=norm, overwrite_x=(self is out), workers=int(self._fft_workers))
 
     @property
     def is_full(self):
         return True
 
-    def transpose(
-        self, axes: int | Sequence[int | None], *, to: int | Sequence[int] | None = None, ndim: int | None = None
-    ) -> Array:
+    def roll_axis(self, count: int = -1, ndim: int | None = None) -> "NumpyArray":
+        d = self.d
+        if ndim is not None:
+            # add new axes at the start of the array until we have enough dimensions
+            d = np.expand_dims(d, tuple(range(ndim - d.ndim)))
+        for _ in range(count % d.ndim):
+            d = np.moveaxis(d, -1, 0)  # take last axis and prepend to the beginning
+        return NumpyArray(d)
 
-        from_axes, new_axes, shape = self._parse_transpose(axes, to, ndim)
-        d = np.expand_dims(self.d.transpose(from_axes), new_axes)
-        return NumpyArray(d, shape=shape)
-
-    def enclosing_circle(self, enforce_gain_free=False) -> tuple[complex, float]:
-        r_min = np.min(self.d.real)
-        r_max = np.max(self.d.real)
-        i_min = np.min(self.d.imag)
-        i_max = np.max(self.d.imag)
-        if enforce_gain_free and i_min < 0:
-            raise ValueError("Imaginary part of the array musts be non-negative.")
-
-        c = (r_min + r_max) / 2 + 1j * (i_min + i_max) / 2
-        r = np.max(np.abs(self.d - c))
-        return complex(c), float(r)
+    def transpose(self, axes: Sequence[int]) -> Array:
+        return NumpyArray(self.d.transpose(axes))
 
 
 # Kernels for the numpy engine. These are optimized with numba
 # the option fastmath=True enables the use of fused multiply-add functions, which are faster and *more* accurate
 
 
-@njit(fastmath=True)
+@njit(cache=True, fastmath=True)
 def _numba_mix(alpha, a, beta, b, out):
     out[:] = alpha * a + beta * b
 
 
-@njit(fastmath=True)
+@njit(cache=True, fastmath=True)
 def _numba_lerp(a, b, weight, out):
     out[:] = a + weight * (b - a)
-
-
-@dispatch
-def divide(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
-    np.divide(_get_value(a), _get_value(b), out=out.d)
-
-
-@dispatch
-def add(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
-    np.add(_get_value(a), _get_value(b), out=out.d)
-
-
-@dispatch
-def subtract(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
-    np.subtract(_get_value(a), _get_value(b), out=out.d)
-
-
-@dispatch
-def mix(alpha: scalar, a: NumpyArray | scalar, beta: scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
-    """Computes out->α·a + β·b."""
-    _numba_mix(alpha, _get_value(a), beta, _get_value(b), out.d)
-
-
-@dispatch
-def lerp(a: NumpyArray | scalar, b: NumpyArray | scalar, weight: NumpyArray | scalar, /, *, out: NumpyArray):
-    """Computes out->a + weight·(b-a)."""
-    _numba_lerp(_get_value(a), _get_value(b), _get_value(weight), out.d)
-
-
-@dispatch
-def multiply(a: NumpyArray | scalar, b: NumpyArray | scalar, /, *, out: NumpyArray):
-    np.multiply(_get_value(a), _get_value(b), out=out.d)
-
-
-@dispatch
-def matmul(matrix: NumpyArray, x: NumpyArray, /, *, axis: int, out: NumpyArray):
-    """Matrix multiplication along one axis.
-
-    The multiplication is performed along the specified axis, all other axes of the input are untouched.
-    All 1-D slices along the specified axis, are left-multiplied by ``matrix``, and stored in the corresponding
-    slice of the output array. Requires ``input.shape(axis) == matrix.shape(1)`` and ``output.shape(axis) == matrix.shape(0)``
-    """
-    # create a view of both input and output, where the axis over which we multiply are
-    # moved to second last axis
-    d_in = np.moveaxis(x.d, axis, x.d.ndim - 2)
-    d_out = np.moveaxis(out.d, axis, x.d.ndim - 2)
-    np.matmul(matrix.d, d_in, out=d_out)
-
-
-@dispatch
-def inner_product(a: NumpyArray, b: NumpyArray, /) -> complex:
-    retval = np.vdot(a.d, b.d)
-    return retval.real if a is b else retval  # remove small imaginary part if present
-
-
-@dispatch
-def norm_squared(a: NumpyArray, /) -> complex:
-    retval = np.vdot(a.d, a.d)
-    return retval.real  # remove small imaginary part if present
-
-
-@dispatch
-def copy(value: np.ndarray, /, *, out: NumpyArray):
-    """Copies data from a numpy array into this Array."""
-    out.d[:] = value
-
-
-@dispatch
-def copy(value: scalar, /, *, out: NumpyArray):
-    """Sets all elements in the array to the specified scalar value."""
-    out.d.fill(value)
-
-
-@dispatch
-def fft(x: NumpyArray, /, *, axes: tuple[int, ...], out: NumpyArray):
-    """Perform an FFT along the specified axis"""
-    # todo: prevent new memory allocation
-    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
-        raise ValueError(
-            f"Output array {x.shape, x.dtype} must have the same shape"
-            f" and dtype as the input array {out.shape, out.dtype}, and both dtypes must be complex."
-        )
-    out.d = scipy.fft.fftn(x.d, axes=axes, overwrite_x=(x is out))
-
-
-@dispatch
-def ifft(x: NumpyArray, /, *, axes: tuple[int, ...], out: NumpyArray):
-    """Perform an inverse FFT along the specified axis"""
-    # todo: prevent new memory allocation
-    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
-        raise ValueError("Output array must have the same shape and dtype as the input array")
-    out.d = scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out))
-
-
-@dispatch
-def ifft_normalization(x: NumpyArray, norm: str, /, *, axes: tuple[int, ...], out: NumpyArray):
-    """Perform an inverse FFT along the specified axis"""
-    # todo: prevent new memory allocation
-    if out.shape != x.shape or out.dtype != x.dtype or (out.dtype != np.complex64 and out.dtype != np.complex128):
-        raise ValueError("Output array must have the same shape and dtype as the input array")
-    out.d = scipy.fft.ifftn(x.d, axes=axes, overwrite_x=(x is out), norm=norm)
 
 
 if __name__ == "__main__":
@@ -202,8 +221,22 @@ if __name__ == "__main__":
     print(f"Using vectorized fused multiply-add:{'vfmadd' in asm}")
     print(f"Using inaccurate reciprocal:{'rcp' in asm}")
     print(f"Using inaccurate reciprocal square root:{'rsqrt' in asm}")
-    pass
 
 
-def _get_value(x: NumpyArray | scalar) -> np.ndarray | scalar:
-    return x.d if isinstance(x, NumpyArray) else x
+def raise_(x) -> scalar:
+    raise ValueError(f"Invalid input type {x}")
+
+
+def blocked(
+    *args: Array | scalar,
+) -> Generator[tuple[NDArray[np.number], *tuple[scalar | NDArray[np.number], ...]], Any, Any]:
+    """Helper to allow writing to a BlockArray output and to allow mixing scalar and Array inputs"""
+    out = args[0]
+    if isinstance(out, NumpyArray):
+        yield tuple((a.d if isinstance(a, NumpyArray) else raise_(a)) if isinstance(a, Array) else a for a in args)  # type: ignore
+    elif isinstance(out, blockarray.BlockArray):
+        all_blocks = list(blockarray.blocked(out, *args[1:]))
+        for blocks in all_blocks:
+            yield tuple(b.d if isinstance(b, NumpyArray) else b for b in blocks)  # type: ignore
+    else:
+        raise ValueError("Output array must be a NumpyArray")

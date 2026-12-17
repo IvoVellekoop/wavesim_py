@@ -1,0 +1,43 @@
+# This CITATION.cff file was generated with cffinit.
+# Visit https://bit.ly/cffinit to generate yours today!
+
+cff-version: 1.2.0
+title: WaveSim
+message: >-
+  If you use this software, please cite it using the
+  metadata from this file.
+type: software
+authors:
+  - given-names: Ivo M.
+    family-names: Vellekoop
+    email: i.m.vellekoop@utwente.nl
+    affiliation: University of Twente
+    orcid: 'https://orcid.org/0000-0002-9674-7592'
+  - given-names: Swapnil
+    family-names: Mache
+    email: s.mache@utwente.nl
+    affiliation: University of Twente
+    orcid: 'https://orcid.org/0000-0002-4274-8442'
+  - given-names: Giannis
+    family-names: Stergou
+    affiliation: Foundation for Research and Technology - Hellas
+    email: i.stergou@iesl.forth.gr
+    orcid: 'https://orcid.org/0009-0000-3661-3456'
+repository-code: 'https://github.com/IvoVellekoop/wavesim_py'
+url: 'https://wavesim.readthedocs.io/en/latest/'
+abstract: >-
+  WaveSim is a tool to simulate the propagation of waves in
+  complex, inhomogeneous structures. It is based on the
+  modified Born series (MBS) approach. It solves three kinds
+  of time-harmonic (single-frequency) wave problems:
+
+  * the Helmholtz equation (scalar waves), in arbitrarily
+  large media through domain decomposition;
+
+  * Maxwell's equations for non-magnetic and
+  non-birefringent materials (vector electromagnetic waves);
+
+  * the acoustic wave equation with heterogeneous sound
+  speed, density and absorption.
+license: AGPL-3.0-or-later
+date-released: '2024-10-04'

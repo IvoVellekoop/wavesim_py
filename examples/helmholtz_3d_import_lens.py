@@ -5,6 +5,8 @@ Helmholtz 3D lens test
 with a point source at one edge of the domain.
 """
 
+# sphinx_gallery_thumbnail_path = '_static/helmholtz_3d_import_lens.png'
+
 import numpy as np
 from time import time
 from scipy.io import loadmat
@@ -38,7 +40,10 @@ print(source_position)
 print("Running simulation...")
 start = time()
 u, iterations, residual_norm = simulate(
-    permittivity=permittivity, sources=[(source_values, source_position)], wavelength=wavelength, pixel_size=pixel_size
+    permittivity=permittivity,
+    sources=[(source_values, source_position)],
+    wavelength=wavelength,
+    pixel_size=pixel_size,
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")

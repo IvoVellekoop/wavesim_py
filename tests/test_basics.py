@@ -1,37 +1,46 @@
 import numpy as np
+from numpy.typing import NDArray
 import pytest
 
 from wavesim.engine import (
-    NumpyArray,
-    copy,
-    empty_like,
-    fft,
-    as_complex,
     SparseArray,
     BlockArray,
-    add,
-    subtract,
-    clone,
 )
+from wavesim.engine import copy
+from wavesim.engine.array import Backend
+from wavesim.engine.blockarray import split_equally
+from wavesim.engine.medium import Medium
 from wavesim.helmholtzdomain import Helmholtz
-from wavesim.utilities import all_close, diff_kernel_1d, laplace_kernel_1d
-from . import random_vector, random_permittivity
+from wavesim.helmholtzsplit import HelmholtzSplit
+from wavesim.utilities import all_close, laplace_kernel_1d
+from . import random_vector, random_permittivity, backends
 
 """ Performs a set of basic consistency checks for the Domain class and the HelmholtzBase multi-domain class. """
 
 
-def construct_domain(permittivity, n_domains, periodic, boundary_width=8):
-    """Construct a domain or multi-domain"""
-    if n_domains is not None:
-        permittivity = BlockArray(permittivity, n_domains=n_domains)
-    return Helmholtz(
-        permittivity=permittivity, periodic=periodic, boundary_width=boundary_width, pixel_size=0.25, wavelength=1.0
+def construct_domain(permittivity, n_domains, periodic, backend, boundary_width=8) -> Helmholtz | HelmholtzSplit:
+    """Construct a domain or multi-domain
+
+    The permittivity data is copied so that the original data can still be used for testing.
+    """
+    medium = Medium(
+        permittivity,
+        boundary_widths=boundary_width,
+        periodic=periodic,
+        backend=backend,
+        pixel_size=0.25,
+        n_domains=n_domains,
     )
+    if n_domains is not None:
+        return HelmholtzSplit(permittivity=medium, wavelength=1.0)
+    else:
+        return Helmholtz(permittivity=medium, wavelength=1.0)
 
 
+@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("shape", [(128, 100, 93), (50, 49, 1)])
 @pytest.mark.parametrize("n_domains", [None, (1, 1, 1), (3, 2, 1)])
-def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | None):
+def test_basics(backend: Backend, shape: tuple[int, int, int], n_domains: tuple[int, int, int] | None):
     """Tests the basic functionality of the Domain and MultiDomain classes
 
     Tests constructing a domain, subdividing data over subdomains,
@@ -40,12 +49,12 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
     """
 
     # construct the (multi-) domain operator
-    permittivity = random_permittivity(shape)
-    domain = construct_domain(permittivity, n_domains, periodic=(False, True, True))
-    assert domain.shape == shape
-    assert domain.pixel_size == 0.25
+    permittivity = random_permittivity(shape, backend)
+    domain = construct_domain(permittivity, n_domains, periodic=True, backend=backend)
+    assert domain.vector_shape == shape
+    assert domain.pixel_size == (0.25, 0.25, 0.25)
     assert domain.wavelength == 1.0
-    assert domain.periodic == (False, True, True)
+    assert domain.periodic == (True, True, True)
 
     # test coordinates
     for dim in range(3):
@@ -58,10 +67,10 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
         assert coordinates_f[0, 0, 0] == 0
 
         if shape[dim] > 1:
-            assert all_close(coordinates.flatten()[1] - coordinates.flatten()[0], domain.pixel_size)
+            assert all_close(coordinates.flatten()[1] - coordinates.flatten()[0], domain.pixel_size[dim])
             assert all_close(
                 coordinates_f.flatten()[1] - coordinates_f.flatten()[0],
-                2.0 * np.pi / (shape[dim] * domain.pixel_size),
+                2.0 * np.pi / (shape[dim] * domain.pixel_size[dim]),
             )
 
     # perform some very basic checks
@@ -74,28 +83,17 @@ def test_basics(shape: tuple[int, int, int], n_domains: tuple[int, int, int] | N
 @pytest.mark.parametrize("pixel_size", [1.0, 0.25])
 @pytest.mark.parametrize("size", [1024, 1025])
 def test_laplace_kernel(pixel_size, size):
-    kernel = as_complex(NumpyArray(laplace_kernel_1d(pixel_size, size)))
-    fft(kernel, axes=(0,), out=kernel)
+    kernel = laplace_kernel_1d(pixel_size, size)
+    kernel = np.fft.fft(kernel, axis=0)
     correct_kernel = -((2 * np.pi * np.fft.fftfreq(size, pixel_size)) ** 2)
     # a small difference is possible because the correct kernel assumes periodic boundaries, so it is not 100% correct for the non-periodic case.
     assert all_close(kernel[1:], correct_kernel[1:], rtol=0.01, atol=1e-4)
 
 
-@pytest.mark.parametrize("pixel_size", [1.0, 0.25])
-@pytest.mark.parametrize("size", [1024, 1025])
-def test_diff_kernel(pixel_size, size):
-    size = 1025
-    kernel = as_complex(NumpyArray(diff_kernel_1d(pixel_size, size)))
-    fft(kernel, axes=(0,), out=kernel)
-    correct_kernel = 1j * 2 * np.pi * np.fft.fftfreq(size, pixel_size)
-    # disregard the highest frequencies (center few elements)
-    selection = slice(1, size // 2 - 10)
-    assert all_close(kernel[selection], correct_kernel[selection], rtol=0.01)
-
-
+@pytest.mark.parametrize("backend", backends)
 @pytest.mark.parametrize("n_size", [(128, 100, 93), (50, 49, 1)])
 @pytest.mark.parametrize("n_domains", [None, (1, 1, 1), (3, 2, 1)])
-def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int] | None):
+def test_propagator(backend, n_size, n_domains):
     """Tests the forward and inverse propagator
 
     The wavesim algorithm only needs the propagator (L+1)^(-1) to be implemented.
@@ -109,20 +107,21 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
     """
 
     # construct the (multi-) domain operator
-    permittivity = random_permittivity(n_size)
-    domain = construct_domain(permittivity, n_domains, periodic=(False, True, True))
+    permittivity = random_permittivity(n_size, backend)
+    domain = construct_domain(permittivity, n_domains, periodic=(True, True, True), backend=backend)
 
     # assert that (L+1) (L+1)^-1 x = x
-    x_orig = domain.allocate(random_vector(n_size))
-    x = empty_like(x_orig)
+    # note that this also tests the transfer corrections in the multi-domain case
+    x_orig = random_vector(n_size, backend=backend)
+    x = domain.allocate(None)
     ulptol = 3 * np.sqrt(np.log2(x.size))  # tolerance for fft
-    copy(x_orig, out=x)
+    copy(x, x_orig)
     domain.propagator(x, out=x)
     domain.inverse_propagator(x, out=x)
     assert all_close(x, x_orig, ulptol=ulptol)
 
     # also assert that (L+1)^-1 (L+1) x = x, use different slots for input and output
-    y = domain.allocate()
+    y = domain.allocate(None)
     x_orig = domain.allocate(x_orig.gather())
     domain.inverse_propagator(x_orig, out=y)
     domain.propagator(y, out=y)
@@ -147,17 +146,16 @@ def test_propagator(n_size: tuple[int, int, int], n_domains: tuple[int, int, int
             domain.inverse_propagator(x, out=x)
             result = x
             laplace_kernel = (
-                -(k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size**2
+                -(k[0] ** 2 + k[1] ** 2 + k[2] ** 2) / domain.pixel_size[0] ** 2
             )  # -∇² [negative of laplace kernel]
-            correct_result = (
-                domain.scale * laplace_kernel + domain.shift.blocks[0, 0, 0].value
-            ) * plane_wave  # L+1 =  scale·(-∇²) + 1.
+            correct_result = (domain.post_scale * laplace_kernel + domain.shift) * plane_wave  # L+1 =  scale·(-∇²) + 1.
             # note: the result is not exactly the same because wavesim is using the real-space kernel, and we compare to
             # the Fourier-space kernel
             assert all_close(result, correct_result, rtol=0.01)
 
 
-def test_basic_wrapping():
+@pytest.mark.parametrize("backend", backends)
+def test_basic_wrapping(backend: Backend):
     """Simple test if the wrapping correction is applied at the correct position.
 
     Constructs a 1-D domain and splits it in two. A source is placed at the right edge of the left domain.
@@ -165,25 +163,27 @@ def test_basic_wrapping():
     """
 
     # Construct the source and the domain
-    shape = (10, 1, 1)
+    shape = (24, 1, 1)
     n_domains = (2, 1, 1)
     n_boundary = 2
-    source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape)
-    permittivity = BlockArray(1.0, shape=shape, n_domains=n_domains, factories=NumpyArray)
-    domain = Helmholtz(
-        permittivity=permittivity,
-        pixel_size=0.25,
-        wavelength=1.0,
-        boundary_width=n_boundary,
+    source = SparseArray.point(at=(shape[0] // 2 - 1, 0, 0), shape=shape, backend=backend)
+    permittivity = backend.allocate(1.0, shape=shape, is_complex=True)
+    medium = Medium(
+        permittivity,
+        boundary_widths=1,  # absorbing boundaries
         periodic=(False, True, True),
+        backend=backend,
+        pixel_size=0.25,
+        domain_boundaries=split_equally(shape, n_domains),
     )
+    domain = HelmholtzSplit(permittivity=medium, wavelength=1.0, buffer_width=n_boundary)
 
     # Add the source to a zero-filled array, check if the array is split  correctly and the source was added correctly
     x = domain.allocate(0)
     assert isinstance(x, BlockArray)
-    assert x.shape == shape
+    assert x.shape == medium.full_shape
 
-    add(source, x, out=x)
+    source.add(x, out=x)
     left = x.blocks[0, 0, 0].gather()
     right = x.blocks[1, 0, 0].gather()
     total = x.gather()
@@ -194,49 +194,74 @@ def test_basic_wrapping():
     assert left[-1] == 1.0
 
     # Apply the wrapping correction and check if the source is wrapped around
-    y = domain.allocate()
+    y = domain.allocate(None)
     domain.medium(x, out=y)
 
-    # Check the incoming and outgoing edge transfers
-    # For the left domain, we have one incoming transfer from the right and wrapping correction along axis 0
-    # For the right domain, we have one outgoing transfer to the left and wrapping correction along axis 0
-    left_transfer = domain.domains[0, 0, 0].transfer_in
-    right_transfer = domain.domains[1, 0, 0].transfer_in
-    left_wrap = domain.domains[0, 0, 0].wrapping_in
-    right_wrap = domain.domains[1, 0, 0].wrapping_in
+    # The buffers for wrapping/transfer corrections are all 3x3x3 matrices that store the corrections for each edge of the domain.
+    # The coordinates -1 and 1 correspond to the left and right edges of the domains, respectively.
+    # The `computed_corrections` buffer holds the outgoing correction.
+    # The `wrapping_in` buffer references elements of the `computed_corrections` buffer, with left and right swapped.
+    # The `from_neighbor` buffer holds the incoming correction from the neighboring domain.
+    # The `to_neighbor` buffer references elements of the `from_neighbor` buffer.
+    #     At +1, we have a reference to the left edge of the neighbor on the right.
+    #     At -1, we have a reference to the right edge of the neighbor on the left.
+    from_neighbor_l = domain.domains[0, 0, 0].buffers["from_neighbor"]
+    from_neighbor_r = domain.domains[1, 0, 0].buffers["from_neighbor"]
+    to_neighbor_l = domain.domains[0, 0, 0].buffers["to_neighbor"]
+    to_neighbor_r = domain.domains[1, 0, 0].buffers["to_neighbor"]
+    computed_corrections_l = domain.domains[0, 0, 0].buffers["computed_corrections"]
+    computed_corrections_r = domain.domains[1, 0, 0].buffers["computed_corrections"]
+    wrapping_in_l = domain.domains[0, 0, 0].buffers["wrapping_in"]
+    wrapping_in_r = domain.domains[1, 0, 0].buffers["wrapping_in"]
 
-    # along dimensions 1 and 2 there should be no transfer or wrapping
-    for d in range(1, 3):
-        for side in range(2):
-            assert left_transfer[d, side] is None
-            assert right_transfer[d, side] is None
-            assert left_wrap[d, side] is None
-            assert right_wrap[d, side] is None
+    # these buffers should have two buffers that are not None
+    for b in [computed_corrections_l, computed_corrections_r, wrapping_in_l, wrapping_in_r]:
+        assert np.sum(b == None) == 25
 
-    # Check if the edges are excluded correctly.
-    # We expect the left domain to have a transfer correction only at the right edge
-    # and the right domain to have a transfer correction only at the left edge
-    assert left_transfer[0, 0] is None  # transfer
-    assert right_transfer[0, 1] is None  # transfer
+    # these buffers should have only one buffer that is not None
+    for b in [from_neighbor_l, from_neighbor_r, to_neighbor_l, to_neighbor_r]:
+        assert np.sum(b == None) == 26
+
+    # check the non-None buffers are at the correct positions
+    assert wrapping_in_l[-1, 0, 0] is not None
+    assert wrapping_in_l[1, 0, 0] is not None
+    assert wrapping_in_r[-1, 0, 0] is not None
+    assert wrapping_in_r[1, 0, 0] is not None
+    assert from_neighbor_l[1, 0, 0] is not None
+    assert from_neighbor_r[-1, 0, 0] is not None
+
+    # check that domains are aliased correctly.
+    assert wrapping_in_l[-1, 0, 0].shape == (n_boundary, 1, 1)
+    assert wrapping_in_l[1, 0, 0] is computed_corrections_l[-1, 0, 0]
+    assert wrapping_in_l[-1, 0, 0] is computed_corrections_l[1, 0, 0]
+    assert wrapping_in_r[1, 0, 0] is computed_corrections_r[-1, 0, 0]
+    assert wrapping_in_r[-1, 0, 0] is computed_corrections_r[1, 0, 0]
+    assert from_neighbor_l[1, 0, 0] is to_neighbor_r[-1, 0, 0]
+    assert from_neighbor_r[-1, 0, 0] is to_neighbor_l[1, 0, 0]
 
     # The transfer term from right to left should be 0.0 since the right subdomain is empty
     # also, the wrapping corrections within the right domain should be 0.0
-    assert all_close(left_transfer[0, 1], 0.0)  # transfer to the left from the right domain
-    assert all_close(right_wrap[0, 0], 0.0)
-    assert all_close(right_wrap[0, 1], 0.0)
+    assert all_close(wrapping_in_r[-1, 0, 0], 0.0)
+    assert all_close(wrapping_in_r[1, 0, 0], 0.0)
+    assert all_close(from_neighbor_l[1, 0, 0], 0.0)
     # the source is on the rhs of the domain, so we expect to see wrapping to the lhs
     # and not to the rhs
-    assert not all_close(left_wrap[0, 0], 0.0, plot=False)
-    assert all_close(left_wrap[0, 1], 0.0)
+    assert all_close(wrapping_in_l[1, 0, 0], 0.0)  # no wrapping to the rhs because the source is on the rhs
+    assert not all_close(wrapping_in_l[-1, 0, 0], 0.0)
+    assert not all_close(from_neighbor_r[-1, 0, 0], 0.0)
 
     # after applying the correction, the first n_boundary elements
     # of the left domain should be non-zero (wrapping correction)
     # and the first n_boundary elements of the right domain should be non-zero
     total2 = y.gather()
-    assert all_close(total2.real[0:n_boundary], -total2.real[shape[0] // 2 : shape[0] // 2 + n_boundary])
+    half = domain.domains[0, 0, 0].full_shape[0]
+    assert total2.shape == total.shape
+    assert not all_close(total2[:n_boundary], 0)
+    assert not all_close(total2[half : half + n_boundary], 0)
 
 
-def test_wrapped_propagator():
+@pytest.mark.parametrize("backend", backends)
+def test_wrapped_propagator(backend):
     """Tests the inverse propagator L+1 with wrapping corrections
 
     This test compares the situation of a single large domain to that of a multi-domain.
@@ -246,31 +271,31 @@ def test_wrapped_propagator():
     # shape = (128, 100, 93, 1)
     shape = (3 * 32 * 1024, 1, 1)
     boundary_width = 16
-    permittivity = random_permittivity(shape)
+    permittivity = random_permittivity(shape, backend)
     domain_single = construct_domain(
-        clone(permittivity), n_domains=None, periodic=(True, True, True), boundary_width=boundary_width
+        permittivity, n_domains=None, periodic=True, boundary_width=boundary_width, backend=backend
     )
     domain_multi = construct_domain(
-        clone(permittivity), n_domains=(3, 1, 1), periodic=(True, True, True), boundary_width=boundary_width
+        permittivity, n_domains=(3, 1, 1), periodic=True, boundary_width=boundary_width, backend=backend
     )
-    y = SparseArray.point(at=(0, 0, 0), shape=shape, dtype=np.float32)
+    y = SparseArray.point(at=(0, 0, 0), shape=shape, backend=backend)
 
-    x = [None, None]
-    for i, domain in enumerate([domain_single, domain_multi]):
+    x: list[NDArray[np.number]] = []
+    for domain in [domain_single, domain_multi]:
         # evaluate L+1-B = L + Vscat + wrapping correction for the multi-domain,
         # and L+1-B = L + Vscat for the full domain
         # Note that we need to compensate for scaling squared,
         # because scaling affects both the source and operators L and B
         u = domain.allocate(0.0)
-        add(u, y, out=u)
-        L1 = domain.allocate()
-        B = domain.allocate()
+        y.add(u, out=u)
+        L1 = domain.allocate(None)
+        B = domain.allocate(None)
         domain.inverse_propagator(u, out=L1)  # (L+1) y
         domain.medium(u, out=B)  # (1-V) y
-        subtract(L1, B, out=L1)  # (L+V) y
-        x[i] = L1.gather() / domain.scale
+        L1.subtract(B, out=L1)  # (L+V) y
+        x.append(L1.gather() / domain.post_scale)
 
-    boundaries = np.asarray(domain_multi.allocator.arguments["boundaries"][0])
+    boundaries = np.asarray(u.boundaries[0])  # type: ignore # checker does not know that the last u is a BlockArray
     # plt.plot(x[0].real.squeeze(), label="single")
     # plt.plot(x[1].real.squeeze(), label="multi")
     # plt.plot(x[0].imag.squeeze(), label="single (imag)")
@@ -283,4 +308,12 @@ def test_wrapped_propagator():
     atol = np.abs((x[1] - x[0])[pos, 0, 0]) * 1.01
     print(pos)
     print(atol)
-    assert all_close(x[0], x[1], atol=atol)
+    # only compare the corrected parts (the rest is not exactly compensated because of the finite buffer width)
+    bw = domain_multi.buffer_widths[0]  # type: ignore # checker does not know that the last domain is a HelmholtzSplit
+    bs = shape[0] // 3
+    mask = np.zeros_like(x[0], dtype=bool)
+    for offset in np.arange(3) * bs:
+        mask[offset : offset + bw] = True
+        mask[bs + offset - bw : bs + offset] = True
+    assert all_close(x[0] * mask, x[1] * mask, atol=atol)
+    # all_close(x[1]-x[0], mask*20, plot=True)

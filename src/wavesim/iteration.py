@@ -1,7 +1,19 @@
 from typing import Callable, Optional
 
-from wavesim.engine.array import Array, mix, scale, norm_squared, subtract
-from .domain import Domain
+from wavesim.engine import Array
+from wavesim.domain import Domain
+import numpy as np
+
+"""Various functions to evaluate (preconditioned) operators
+
+Note: three types of units are used!
+- physical source units: the unit of Ax=y in the original equation.
+- physical field units: the unit of x in the original equation
+- scaled units: dimensionless, used during the iteration.
+
+Conversion from physical source units to scaled units: s = pre·y
+Conversion from scaled units to physical field units: x = post·s
+"""
 
 
 def preconditioned_richardson(
@@ -9,7 +21,7 @@ def preconditioned_richardson(
     source: Array,
     /,
     *,
-    alpha: float = 0.75,
+    alpha: float = 0.9,
     max_iterations: int = 1000,
     threshold: float = 1.0e-6,
     full_residuals: bool = False,
@@ -25,8 +37,7 @@ def preconditioned_richardson(
         alpha (float): relaxation parameter for the Richardson iteration
         max_iterations (int): maximum number of iterations
         threshold (float): threshold for the residual norm
-        full_residuals (bool): when True, returns list of residuals for all iterations. 
-                               Otherwise, returns final residual
+        full_residuals (bool): when True, returns list of residuals for all iterations. Otherwise, returns final residual
         callback (Callable): callback function that is called after each iteration.
             The callback function should accept the following arguments:
             - The domain
@@ -50,7 +61,7 @@ def preconditioned_richardson(
 
     # Reset the field u to zero
     x = domain.allocate(0.0)
-    tmp = domain.allocate()
+    tmp = domain.allocate(None)
     callback_kwargs = dict(
         kwargs,
         tmp=tmp,
@@ -59,11 +70,16 @@ def preconditioned_richardson(
     )
 
     # compute initial residual norm (with preconditioned source) for normalization
+    source_norm = source.norm_squared()  # |y|²
+    if np.isnan(source_norm) or np.isclose(source_norm, 0.0):
+        raise ValueError(f"Error, the norm of the source is {np.sqrt(source_norm)}.")
     preconditioner(domain, source, out=tmp)  # tmp = B(L+1)⁻¹y
-    init_norm = norm_squared(tmp)  # |tmp|²
+    init_norm = tmp.norm_squared()  # |tmp|²
+    if np.isnan(init_norm) or np.isclose(init_norm, 0.0):
+        raise Exception(f"Internal error, the norm^2 of the preconditioned source is {init_norm}.")
 
-    # save list of residuals if requested
-    residuals = [] if full_residuals else None
+    # save list of residuals
+    residuals = []
 
     for i in range(max_iterations):
         # x = x + α Γ⁻¹ (y - A x)
@@ -74,20 +90,22 @@ def preconditioned_richardson(
         )
 
         # callback
-        if callback:
+        if callback:  # todo: not tested
             continue_loop = callback(domain, i + 1, x, residual_norm=residual_norm, **callback_kwargs)
             if not continue_loop:
                 break
 
-        residuals.append(residual_norm) if full_residuals else None
+        residuals.append(residual_norm)
         if residual_norm < threshold:
             break
 
     if callback:
-        callback(domain, -1, x, residual_norm=residual_norm, **callback_kwargs)  # noqa
+        callback(domain, -1, x, residual_norm=residual_norm, **callback_kwargs)  # todo: not tested
+
+    x.scale(domain.post_scale, out=x)
 
     # return u and u_iter cropped to roi, residual arrays, and state object with information on run
-    return x.gather(), i + 1, residuals if full_residuals else residual_norm  # noqa
+    return x.gather(), i + 1, residuals if full_residuals else residual_norm
 
 
 def preconditioned_iteration(
@@ -95,10 +113,14 @@ def preconditioned_iteration(
 ) -> float:
     """Run one preconditioned iteration.
 
+    Vectors `x` and `out` are in **scaled units**, meaning that they need to be multiplied by post_scale
+    to convert to the final solution in physical output units.
+    Source term `y` is specified in **physical input units**, which need to be multiplied by pre_scale to convert to scaled units..
+
     Args:
         domain: Domain object
-        x: input vector. *This array will be overwritten!*
-        out: output slot that will receive the result, may be equal to x
+        x: input vector in scaled space
+        out: output array that will receive the result, may be equal to x
         source: slot holding the source term
         tmp: slot for temporary storage, will be overwritten. Cannot be equal to x, may be equal to slot_out
         alpha: relaxation parameter for the Richardson iteration
@@ -108,12 +130,15 @@ def preconditioned_iteration(
         x -> x + α (y - A x)
 
     Preconditioned Richardson iteration:
-        x -> x + α Γ⁻¹ (y - A x)
-            = x + α c B (L+1)⁻¹ (y - A x)
-            = x + α c B (L+1)⁻¹ (y - c⁻¹ [L+V] x)
-            = x + α c B (L+1)⁻¹ (y + c⁻¹ [1-V] x - c⁻¹ [L+1] x)
-            = x + α B [(L+1)⁻¹ (c y + B x) - x]
-            = x - α B x + α B (L+1)⁻¹ (c y + B x)
+    (note that x is in scaled space and thus needs to be multiplied by scale_post before applying A)
+    (note: A = pre⁻¹ [L+V] post⁻¹ and Γ⁻¹=B(L+1)⁻¹ pre)
+        x -> x + α Γ⁻¹ (y - A post x)
+            = x + α [B (L+1)⁻¹ pre] (y - A post x)
+            = x + α B (L+1)⁻¹ pre (y - pre⁻¹ [L+V] x)
+            = x + α B (L+1)⁻¹ (pre y - [L+V] x)
+            = x + α B (L+1)⁻¹ (pre y +  [1-V] x - [L+1] x)
+            = x + α B [(L+1)⁻¹ (pre y + B x) - x]
+            = x - α B x + α B (L+1)⁻¹ (pre y + B x)
     """
     if tmp is x:
         raise ValueError("x and slot_tmp should be different")
@@ -121,73 +146,81 @@ def preconditioned_iteration(
     medium, propagator = domain.medium, domain.propagator
 
     medium(x, out=tmp)  # [tmp] = B·x
-    scale(-domain.scale, source, offset=tmp, out=tmp)  # [tmp] = B·x + c·y
-    propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + c·y)
-    subtract(x, tmp, out=tmp)  # [tmp] = x - (L+1)⁻¹ (B·x + c·y)
-    medium(tmp, out=tmp)  # [tmp] = B(x - (L+1)⁻¹ (B·x + c·y))
+    source.scale(domain.source_scale, offset=tmp, out=tmp)  # [tmp] = B·x + pre·y #todo: sign???
+    propagator(tmp, out=tmp)  # [tmp] = (L+1)⁻¹ (B·x + pre·y)
+    tmp.subtract(x, out=tmp)  # [tmp] = -x + (L+1)⁻¹ (B·x + pre·y)
+    medium(tmp, out=tmp)  # [tmp] = -Bx + B(L+1)⁻¹ (B·x + pre·y))
 
     # optionally compute norm of residual of preconditioned system
-    retval = norm_squared(tmp) if compute_norm2 else 0.0
+    retval = tmp.norm_squared() if compute_norm2 else 0.0
 
-    scale(-alpha, tmp, offset=x, out=out)  # [out] = x - α B x + α B (L+1)⁻¹ (B·x + c·y)
+    tmp.scale(alpha, offset=x, out=out)  # [out] = x - α B x + α B (L+1)⁻¹ (B·x + c·y)
     return retval
 
 
 def forward(domain: Domain, x: Array, *, out: Array):
-    """Evaluates the forward operator A= c⁻¹ (L + V)
+    """Evaluates the forward operator A= pre⁻¹ (L + V) post⁻¹
+
+    `x` and `out` are in physical field and source units, respectively
 
     Args:
         domain: Domain object
-        x: Input.This array will be overwritten!
-        out: output slot that will receive A x
+        x: Input in field units.This array *will be overwritten* and must not be sparse!
+        out: output in source units.
     """
     if x is out:
         raise ValueError("input and output must be different")
 
+    x.divide(domain.post_scale, out=x)
     domain.medium(x, out=out)  # (1-V) x
     domain.inverse_propagator(x, out=x)  # (L+1) x
-    mix(1.0 / domain.scale, x, -1.0 / domain.scale, out, out=out)  # c⁻¹ (L+V) x
+    x.subtract(out, out=out)  # (L+1) x - (1-V) x = -[L+V] x
+    out.divide(domain.pre_scale, out=out)  # c⁻¹ (L+V) x
 
 
 def preconditioned_operator(domain: Domain, x: Array, *, out: Array):
-    """Evaluates the preconditioned operator Γ⁻¹ A
+    """Evaluates the preconditioned operator (Γ⁻¹ A post) x
 
-    Where Γ⁻¹ = c B (L+1)⁻¹
+    Here, A = pre⁻¹ (L+V) post⁻¹
+    Γ⁻¹ = B (L+1)⁻¹ pre is the left preconditioner,
+    and post is the right preconditioner.
 
-    Note: the scale factor c that makes A accretive and V a contraction is
-       included in the preconditioner. The Richardson step size is _not_.
+    Input `x` and output `out` are both in scaled units (needs to be multiplied by `domain.post_scale` to get the physical units).
 
-    Operator A is the original non-scaled operator, and we have (L+V) = c A
     Then:
 
-        Γ⁻¹ A    = c B (L+1)⁻¹ A
-                    = c B (L+1)⁻¹ c⁻¹ (L+V)
-                    = B (L+1)⁻¹ (L+V)
-                    = B (L+1)⁻¹ ([L+1] - [1-V])
-                    = B - B (L+1)⁻¹ B
+        Γ⁻¹ A post    = B (L+1)⁻¹ (L+V)
+                            = B (L+1)⁻¹ (L+V)
+                            = B (L+1)⁻¹ (L+V)
+                            = B (L+1)⁻¹ ([L+1] - [1-V])
+                            = (B - B (L+1)⁻¹ B)
 
     Args:
         domain: Domain object
-        x: slot holding input x. This slot will be overwritten!
-        out: output slot that will receive A x
+        x: input in scaled units. *This slot will be overwritten!*
+        out: output in scaled units.
     """
     if x is out:
         raise ValueError("x and slot_out must be different")
 
-    domain.medium(x, out=x)  # B x
-    domain.propagator(x, out=out)  # (L+1)⁻¹ B x
-    domain.medium(out, out=out)  # B (L+1)⁻¹ B x
-    subtract(x, out, out=out)  # B - B (L+1)⁻¹ B x
+    domain.medium(x, out=x)  # B post⁻¹ x
+    domain.propagator(x, out=out)  # (L+1)⁻¹ B post⁻¹ x
+    domain.medium(out, out=out)  # B (L+1)⁻¹ B post⁻¹ x
+    x.subtract(out, out=out)  # B - B (L+1)⁻¹ B x
 
 
-def preconditioner(domain: Domain, x: Array, *, out: Array):
-    """Evaluates Γ⁻¹ = c B(L+1)⁻¹
+def preconditioner(domain: Domain, y: Array, *, out: Array):
+    """Evaluates Γ⁻¹ = B(L+1)⁻¹ pre y
+
+    Note that this is only the left preconditioner and y is in physical input units.
+    Also see `preconditioned_operator`, which includes the right preconditioner too.
+    It also does not take into account a minus sign in the source if present.
 
     Args:
         domain: Domain object
-        x: Input.
-        out: output array that will receive A x
+        y: Input in source units
+        out: output in scaled units
     """
-    domain.propagator(x, out=out)  # (L+1)⁻¹ x
-    domain.medium(out, out=out)  # B (L+1)⁻¹ x
-    scale(domain.scale, out, out=out)  # c B (L+1)⁻¹ x
+    y.multiply(domain.pre_scale, out=out)
+    domain.propagator(out, out=out)  # (L+1)⁻¹ pre y
+    domain.medium(out, out=out)  # B (L+1)⁻¹ pre y

@@ -1,2 +1,2 @@
-Wavesim MATLAB examples (translated to python) gallery
+WaveSim MATLAB examples (translated to python) gallery
 =======================================================

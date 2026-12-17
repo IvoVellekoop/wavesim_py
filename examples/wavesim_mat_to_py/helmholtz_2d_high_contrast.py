@@ -6,6 +6,8 @@ with high refractive index contrast.
 Compare with reference solution (matlab repo result).
 """
 
+# sphinx_gallery_thumbnail_path = "_static/helmholtz_2d_high_contrast.png"
+
 import numpy as np
 from time import time
 from scipy.io import loadmat
@@ -13,7 +15,6 @@ from PIL.Image import fromarray, open, Resampling
 
 from wavesim.simulate import simulate
 from wavesim.utilities import relative_error, plot_computed_and_reference
-
 
 # Parameters
 n_iron = 2.8954 + 2.9179j

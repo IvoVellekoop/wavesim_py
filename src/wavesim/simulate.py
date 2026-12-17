@@ -1,22 +1,22 @@
 import numpy as np
-from typing import Callable, Optional, Sequence
+from typing import Callable, Optional, Sequence, cast
 
-from .engine import BlockArray, CupyArray, NumpyArray, SparseArray, Array
-from .utilities import add_absorbing_boundaries
-from .helmholtzdomain import Helmholtz
-from .maxwelldomain import Maxwell
-from .iteration import preconditioned_richardson
+from wavesim.engine import CupyBackend, NumpyBackend, Medium, Array, SparseArray, Medium, SparseArray, float_shape_like
+from wavesim.helmholtzdomain import Helmholtz, Domain
+from wavesim.helmholtzsplit import HelmholtzSplit
+from wavesim.maxwelldomain import Maxwell
+from wavesim.iteration import preconditioned_richardson
 
 
 def simulate(
-    permittivity: np.ndarray | NumpyArray,
-    sources: Sequence[tuple[np.ndarray, Sequence[int]]],
+    permittivity: np.ndarray | Array,
+    sources: Sequence[tuple[np.ndarray, float_shape_like]],
     wavelength: float,
     pixel_size: float,
-    boundary_width: float = 1.,
-    periodic: tuple[bool, bool, bool] = (False, False, False),
+    boundary_width: float = 1.0,
+    periodic: tuple[bool, ...] | bool = False,
     use_gpu: bool = True,
-    n_domains: tuple[int, int, int] = None,
+    n_domains: tuple[int, ...] | None = None,
     max_iterations: int = 100000,
     threshold: float = 1.0e-6,
     alpha: float = 0.75,
@@ -28,15 +28,15 @@ def simulate(
     display_cross_section: float = 0.5,
     display_update_interval: int = 500,
     display_show_convergence: bool = True,
+    pseudo_propagation_distance: float | None = None,
     **kwargs,
 ):
-    """Simulate the Helmholtz equation or time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials in 3D 
-    with a given permittivity grid and source(s). This is an advanced version of the simulate function for defining custom sources.
+    """Simulate the Helmholtz equation or time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials in 3D with a given permittivity grid and source(s).
     Args:
         permittivity: np.ndarray, the permittivity grid. Must be a 3D array of complex numbers.
         sources: list of sources. Each source is a tuple of (array of complex numbers containing source values, position).
             array of complex numbers: the source data. Must be a 3D array of complex numbers, and smaller than or equal to permittivity.shape.
-            position: a tuple of 3 or 4 integers, the position of the source in pixels. 
+            position: a tuple of 3 or 4 integers, the position of the source in pixels.
                 3 integers for solving the Helmholtz equation (scalar).
                 4 integers (polarization axis, x, y, z) for solving time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials (vector).
         wavelength: float, wavelength in micrometer (μm).
@@ -46,7 +46,7 @@ def simulate(
             This means that the simulation domain is not periodic in any direction and a wrapping correction is performed in each direction.
             If True in a direction, the simulation domain is periodic in that direction and no wrapping correction is performed.
         use_gpu: bool, if True, use CupyArray for GPU acceleration, else NumpyArray. Default is True.
-        n_domains: tuple[int, int, int], number of domains in each direction (None for single domain). Default is None.
+        n_domains: tuple[int, int, int], number of domains in each direction (None for single domain) for Helmholtz simulations. Not implemented for Maxwell's equations. Default is None.
         max_iterations: int, maximum number of iterations. Default is 100000.
         threshold: float, tolerance for convergence. Default is 1.0e-6.
         alpha: float, relaxation factor for the preconditioned Richardson method. Default is 0.75.
@@ -65,58 +65,52 @@ def simulate(
         display_update_interval: int, redraw every N iterations. Default 500.
         display_show_convergence: bool, if True, show the residual convergence
             plot above the field panel. Default is True.
+        pseudo_propagation_distance: float, pseudo-propagation distance in wavelengths. Default is None.
+            If provided, the number of iterations is automatically set to achieve this pseudo-propagation distance.
     Returns:
         u: np.ndarray, the field in the simulation domain
         iterations: int, number of iterations taken to converge
         residual_norm: float, norm of the residual at convergence
     """
-    # Validate input
     if not isinstance(permittivity, np.ndarray) and not isinstance(permittivity, Array):
         raise TypeError("permittivity must be a numpy array or WaveSim Array")
-    if pixel_size >= wavelength / 2:
-        raise ValueError("Pixel size must be < wavelength/2")
 
-    factory = CupyArray if use_gpu else NumpyArray  # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
-
-    # Parameters
-    boundary_width = (np.asarray(boundary_width) / pixel_size).astype(int)  # Boundary width in pixels
-
-    # permittivity shape adjusted to include the absorbing boundaries
-    permittivity, roi = add_absorbing_boundaries(factory(permittivity), boundary_width, strength=1.0, periodic=periodic)
+    # use vectorial mode (Maxwell) if any source has 4 position elements (polarization axis, x, y, z)
+    vectorial = any(len(s[1]) == 4 for s in sources)
+    boundary_width_integer = (np.asarray(boundary_width) / pixel_size).astype(int)
+    backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
+    medium = Medium(
+        permittivity,
+        boundary_widths=boundary_width_integer,
+        periodic=periodic,
+        pixel_size=pixel_size,
+        backend=backend,
+        n_domains=n_domains,
+    )
 
     # Create a SparseArray for the sources
-    top_left = [s.start for s in roi]
-    shape = permittivity.shape
-
-    # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
-    if any(len(s[1])==4 for s in sources):  # sources[i][0] is the source data and sources[i][1] is the source position
-        vectorial = True  # Solve time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials
-        # Add polarization dimension to the following variables 
-        roi = (slice(None),) + roi
-        top_left = [0] + top_left
-        shape = (3,) + shape
-    else:
-        vectorial = False  # Solve the Helmholtz equation
-    data = [factory(s[0], dtype=permittivity.dtype) for s in sources]
-    positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
-    source = SparseArray(data, at=positions, shape=shape)
-
-    if n_domains is not None:
-        permittivity = BlockArray(permittivity, n_domains=n_domains, factories=factory)
 
     if vectorial:
-        domain = Maxwell
+        if n_domains is not None:
+            raise NotImplementedError("Domain splitting not implemented for Maxwell's equations.")
+        domain = Maxwell(permittivity=medium, wavelength=wavelength)
+    elif n_domains is not None:
+        domain = HelmholtzSplit(permittivity=medium, wavelength=wavelength)
     else:
-        domain = Helmholtz
-    domain = domain(
-        permittivity=permittivity, 
-        pixel_size=pixel_size, 
-        wavelength=wavelength, 
-        periodic=periodic
-    )
+        domain = Helmholtz(permittivity=medium, wavelength=wavelength)
+    source = source_list_to_sparse_array(sources, domain)
+
+    if pseudo_propagation_distance is not None:
+        # Compute the pseudo-propagation distance per iteration in wavelengths [Osnabrugge et al., 2016; Mache and Vellekoop, 2026]
+        shift = np.max(domain.all_shifts) if isinstance(domain, HelmholtzSplit) else domain.shift
+        k0 = np.sqrt((shift - 1) / cast(complex, domain.post_scale)).real  # background wavenumber
+        c = domain.post_scale  # scaling factor
+        ppd_per_iter = np.abs(2 * k0 * c)  # pseudo-propagation distance in wavelengths per iteration
+        max_iterations = int(np.ceil(pseudo_propagation_distance / ppd_per_iter))
 
     if display and callback is None:
         from .utilities.callbacks import DisplayCallback
+
         callback = DisplayCallback(
             component=display_component,
             cross_section=display_cross_section,
@@ -135,8 +129,33 @@ def simulate(
         callback=callback,
         **kwargs,
     )
-    # crop the field
+
     if crop_boundaries:
-        u = u[*roi].squeeze()
+        u = u[*domain.roi_slices].squeeze()
 
     return u, iterations, residual_norm
+
+
+def source_list_to_sparse_array(sources: Sequence[tuple[np.ndarray, float_shape_like]], domain: Domain) -> SparseArray:
+    """Converts a list of sources as returned by gaussian_beam, etc to a SparseArray
+
+    This function is used to support the convertion in `simulate`.
+    todo: rewrite all source functions to return SparseArrays, so that this function is no longer needed
+    """
+    total_ndim = len(domain.vector_shape)
+
+    def _expand_pos(pos: tuple[int, ...]) -> np.ndarray:
+        """Prepend zeros to the position vector (so that default position of source is in element 0)"""
+        expanded_pos = np.zeros(total_ndim, dtype=int)
+        expanded_pos[-len(pos) :] = pos
+        return expanded_pos
+
+    def _allocate_data(d: np.ndarray) -> Array:
+        """Prepend singleton dimensions to the source data"""
+        full_shape = (1,) * (total_ndim - d.ndim) + d.shape
+        return domain.backend.allocate(d.reshape(full_shape))
+
+    top_left = [s.start if s.start is not None else 0 for s in domain.roi_slices]
+    data = [_allocate_data(s[0]) for s in sources]
+    positions = [_expand_pos(s[1]) + top_left for s in sources]
+    return SparseArray(data, at=positions, shape=domain.vector_shape)

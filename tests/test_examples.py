@@ -10,8 +10,6 @@ from wavesim.utilities import relative_error, all_close
 
 """ Tests to compare the result of wavesim_py with that of wavesim (MATLAB) """
 
-pytestmark = pytest.mark.gpu
-
 
 @pytest.mark.parametrize(
     "n_domains",
@@ -118,6 +116,7 @@ def test_2d_low_contrast(n_domains, use_gpu):
     # assert all_close(u, u_ref, rtol=4e-2)  # todo: relative error is too high. Absolute error is fine
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize(
     "n_domains",
     [None, (1, 1, 1), (1, 2, 1)],  # periodic boundaries, wrapped field.  # wrapping correction (here and beyond)

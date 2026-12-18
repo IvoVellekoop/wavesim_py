@@ -21,8 +21,9 @@ uv installs the `wavesim` package in editable mode. This means that changes in t
 In PyCharm, open the project. You should have wavesim_py as root, and `examples, tests, src`, etc. as subfolders.
 Select `Add new interpreter...` --> `Add local interpreter...`--> Generate New, `Type: uv`.
 
-GitHub Actions runs the test suite on Linux with Python 3.11 on pushes and pull requests.
-It runs without a GPU, so GPU-specific cases are skipped; GPU tests still need to be run on a compatible machine.
+GitHub Actions runs the test suite on Linux with Python 3.11 and 3.13, and on Windows
+with Python 3.11, on pushes and pull requests. These jobs run without a GPU, so
+GPU-specific cases are skipped; GPU tests still need to be run on a compatible machine.
 
 The examples are located in the ``examples`` directory. Note that a lot of functionality is also demonstrated in the automatic tests located in the ``tests`` directory. As an alternative to downloading the source code, the samples can also be copied directly from the example gallery on the documentation website :cite:`readthedocs_WaveSim`.
 

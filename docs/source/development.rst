@@ -40,6 +40,14 @@ each local commit, install pre-commit and its Git hook:
 
 If Black changes a file, review and stage the changes before committing again.
 
+Dependency updates
+--------------------------------------------------
+
+Dependabot checks Python dependencies and GitHub Actions weekly and proposes updates
+as pull requests. Review the changes and CI results before merging. The uv lockfile is
+not tracked, so updates that already satisfy the declared dependency ranges may not
+produce a pull request.
+
 Publishing releases
 --------------------------------------------------
 

@@ -21,6 +21,10 @@ jobs:
         run: uv sync --extra docs --extra dev
       - name: Build HTML documentation
         run: uv run --no-sync sphinx-build -b html docs/source docs/_build/html
+      - name: Check generated README
+        run: |
+          uv run --no-sync sphinx-build -b markdown docs/source docs/_build/markdown
+          git diff --exit-code -- README.md
       - uses: actions/upload-artifact@v4
         with:
           name: html-documentation

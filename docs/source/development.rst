@@ -26,6 +26,19 @@ It runs without a GPU, so GPU-specific cases are skipped; GPU tests still need t
 
 The examples are located in the ``examples`` directory. Note that a lot of functionality is also demonstrated in the automatic tests located in the ``tests`` directory. As an alternative to downloading the source code, the samples can also be copied directly from the example gallery on the documentation website :cite:`readthedocs_WaveSim`.
 
+Formatting
+--------------------------------------------------
+
+GitHub Actions checks Python formatting with Black. To format changed Python files before
+each local commit, install pre-commit and its Git hook:
+
+.. code-block:: shell
+
+    uv tool install pre-commit
+    pre-commit install
+
+If Black changes a file, review and stage the changes before committing again.
+
 Publishing releases
 --------------------------------------------------
 
@@ -45,8 +58,8 @@ Building the documentation
 --------------------------------------------------
 
 GitHub Actions builds the HTML documentation on pushes and pull requests and makes it
-available as a workflow artifact. Read the Docs publishes the documentation for its
-configured versions.
+available as a workflow artifact. It also checks that ``README.md`` matches the generated
+Markdown. Read the Docs publishes the documentation for its configured versions.
 
 .. only:: html or markdown
 

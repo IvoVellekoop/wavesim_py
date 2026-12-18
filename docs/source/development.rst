@@ -24,8 +24,22 @@ Select `Add new interpreter...` --> `Add local interpreter...`--> Generate New, 
 GitHub Actions runs the test suite on Linux with Python 3.11 on pushes and pull requests.
 It runs without a GPU, so GPU-specific cases are skipped; GPU tests still need to be run on a compatible machine.
 
-
 The examples are located in the ``examples`` directory. Note that a lot of functionality is also demonstrated in the automatic tests located in the ``tests`` directory. As an alternative to downloading the source code, the samples can also be copied directly from the example gallery on the documentation website :cite:`readthedocs_WaveSim`.
+
+Publishing releases
+--------------------------------------------------
+
+GitHub Actions builds and checks the source distribution and wheel on pushes and pull requests.
+Publishing a GitHub release also runs the CPU tests before uploading the distributions:
+prereleases go to TestPyPI, and final releases go to PyPI. The release tag must match the
+version in ``pyproject.toml``, optionally prefixed with ``v``, and a prerelease must use a
+prerelease version.
+
+Publishing requires trusted publishers configured separately on PyPI and TestPyPI for the
+``IvoVellekoop/wavesim_py`` repository and the ``publish.yml`` workflow. Configure their
+GitHub environment names as ``pypi`` and ``testpypi``, respectively. The matching GitHub
+environments can also be protected with deployment approval rules.
+
 
 Building the documentation
 --------------------------------------------------

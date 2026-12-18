@@ -42,6 +42,26 @@ jobs:
         run: uv build
       - name: Check distributions
         run: uvx twine check dist/*
+      - name: Check installed wheel
+        run: |
+          export EXPECTED_VERSION="$(uv version --short)"
+          uv venv --python 3.11 "$RUNNER_TEMP/wheel-smoke"
+          uv pip install --python "$RUNNER_TEMP/wheel-smoke/bin/python" dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/wheel-smoke/bin/python" - <<'PY'
+          import importlib.metadata
+          import os
+          from pathlib import Path
+          import sys
+          import wavesim
+
+          version = importlib.metadata.version("wavesim")
+          if version != os.environ["EXPECTED_VERSION"]:
+              raise SystemExit(f"Installed version {version!r} does not match {os.environ['EXPECTED_VERSION']!r}")
+          if not Path(wavesim.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()):
+              raise SystemExit(f"WaveSim was not imported from the wheel environment: {wavesim.__file__}")
+          print(f"Imported WaveSim {version} from {wavesim.__file__}")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: python-distributions

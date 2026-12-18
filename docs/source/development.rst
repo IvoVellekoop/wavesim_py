@@ -51,7 +51,8 @@ produce a pull request.
 Publishing releases
 --------------------------------------------------
 
-GitHub Actions builds and checks the source distribution and wheel on pushes and pull requests.
+GitHub Actions builds and checks the source distribution and wheel on pushes and pull requests,
+and verifies that the wheel installs and imports in a clean environment.
 Publishing a GitHub release also runs the CPU tests before uploading the distributions:
 prereleases go to TestPyPI, and final releases go to PyPI. The release tag must match the
 version in ``pyproject.toml``, optionally prefixed with ``v``, and a prerelease must use a

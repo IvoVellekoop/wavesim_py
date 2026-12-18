@@ -53,7 +53,7 @@ Then install WaveSim and its dependencies in one of the following ways. We recom
 * [2. Using pip](#pip-installation)
 * [3. Using conda](#conda-installation)
 
-All three install WaveSim itself from the cloned folder, plus its dependencies (SciPy, Numba and CuPy). The optional `dev` extra adds matplotlib, which the examples and the live `display` option use, and pytest for running the tests.
+All three install WaveSim itself from the cloned folder, plus its dependencies (SciPy, Numba, CuPy and Matplotlib). The optional `dev` extra adds pytest and related tools for running the tests.
 
 <a id="uv-installation"></a>
 

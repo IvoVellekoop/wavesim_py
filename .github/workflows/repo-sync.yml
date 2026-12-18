@@ -1,0 +1,67 @@
+name: Sync from public repo
+
+on:
+  schedule:
+    - cron: '*/60 * * * *'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    # only sync into the private repo; this file is also present in the public one
+    if: github.repository == 'IvoVellekoop/wavesim_py_dev'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout private repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Fetch from public repo
+        run: |
+          git remote add public https://github.com/IvoVellekoop/wavesim_py
+          git fetch public main
+          git config user.email "i.m.vellekoop@utwente.nl"
+          git config --global user.name "Auto-sync bot"
+
+      - name: Check for differences
+        id: diff
+        run: |
+          CHANGES=$(git rev-list HEAD..public/main --count)
+          echo "changes=$CHANGES" >> $GITHUB_OUTPUT
+
+      - name: Find existing sync PR
+        if: steps.diff.outputs.changes != '0'
+        id: existing_pr
+        run: |
+          BRANCH=$(gh pr list --base main --state open --json headRefName \
+            --jq '[.[] | select(.headRefName | startswith("sync/public"))] | first | .headRefName')
+          echo "branch=$BRANCH" >> $GITHUB_OUTPUT
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push to existing PR branch
+        if: steps.diff.outputs.changes != '0' && steps.existing_pr.outputs.branch != ''
+        run: |
+          git fetch origin ${{ steps.existing_pr.outputs.branch }}
+          git checkout ${{ steps.existing_pr.outputs.branch }}
+          git merge public/main --no-edit --allow-unrelated-histories
+          git push origin ${{ steps.existing_pr.outputs.branch }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create new PR branch
+        if: steps.diff.outputs.changes != '0' && steps.existing_pr.outputs.branch == ''
+        run: |
+          BRANCH="sync/public-$(date +%Y%m%d-%H%M%S)"
+          git checkout -b "$BRANCH"
+          git merge public/main --no-edit --allow-unrelated-histories
+          git push origin "$BRANCH"
+
+          gh pr create \
+            --title "Sync from public repo" \
+            --body "Automated sync of ${{ steps.diff.outputs.changes }} new commit(s) from the public repo." \
+            --base main \
+            --head "$BRANCH"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

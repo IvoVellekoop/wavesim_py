@@ -16,6 +16,17 @@ script_dir = Path(__file__).parent
 data_file_path = script_dir.parent / "examples" / "wavesim_mat_to_py" / "matlab_results.mat"
 reference_data = loadmat(str(data_file_path))
 
+
+def _gpu_available():
+    try:
+        import cupy as cp
+
+        return cp.cuda.is_available()
+    except Exception:
+        return False
+
+
+@pytest.mark.gpu
 def test_maxwell_mie():
     """Test for Maxwell's equations for Mie scattering. Compare with reference solution (matlab repo result)."""
     wavelength = 1.0  # Wavelength in micrometer (μm)
@@ -44,11 +55,11 @@ def test_maxwell_mie():
 
     u_sphere = simulate(
         permittivity=permittivity,
-        sources=[ (source_values, source_position) ], 
+        sources=[(source_values, source_position)],
         wavelength=wavelength,
         pixel_size=pixel_size,
         boundary_width=boundary_width,
-        periodic=periodic
+        periodic=periodic,
     )[0]
 
     # Run similar simulation, but without the medium (to get the background field)
@@ -56,38 +67,39 @@ def test_maxwell_mie():
 
     u_bg = simulate(
         permittivity=permittivity_bg,
-        sources=[ (source_values, source_position) ], 
+        sources=[(source_values, source_position)],
         wavelength=wavelength,
         pixel_size=pixel_size,
         boundary_width=boundary_width,
-        periodic=periodic
+        periodic=periodic,
     )[0]
 
-    u = (u_sphere - u_bg)[1, n_size[0]//2, ...]  # 2D section to compare with analytical solution
+    u = (u_sphere - u_bg)[1, n_size[0] // 2, ...]  # 2D section to compare with analytical solution
 
     # load results from matlab wavesim for comparison and validation
     u_ref = np.squeeze(reference_data["maxwell_mie"])
 
-    assert relative_error_check(u, u_ref, threshold=2.e-2)  # In this simulation, the maximum accuracy is limited by the discretization of the Mie sphere, and can be further improved by performing the simulation on a finer grid. (Osnabrugge et al., 2021)
+    # In this simulation, the maximum accuracy is limited by the discretization of the Mie sphere, and can be further improved by performing the simulation on a finer grid. (Osnabrugge et al., 2021)
+    assert relative_error_check(u, u_ref, threshold=2.0e-2)
 
 
 @pytest.mark.parametrize(
     "use_gpu",
-    [
-        True,  # GPU acceleration
-        False  # CPU acceleration
-    ],
+    [True, False],  # GPU acceleration  # CPU acceleration
 )
 def test_maxwell_2d(use_gpu):
     """Test for Maxwell's equations for 2D propagation. Compare with reference solution (matlab repo result).
 
     todo: compare to analytical solution for 2D plane wave propagation:
-     - Compare angle of reflection and refraction
-     - Compare amplitude of reflected and refracted wave (energy conservation)
-     - Compare phase of reflected and refracted wave
-     - For more accurate results, use ifft to get result for true Gaussian wave
-     - Check if the matlab result is correct, is energy conserved?
+    - Compare angle of reflection and refraction
+    - Compare amplitude of reflected and refracted wave (energy conservation)
+    - Compare phase of reflected and refracted wave
+    - For more accurate results, use ifft to get result for true Gaussian wave
+    - Check if the matlab result is correct, is energy conserved?
     """
+    if use_gpu and not _gpu_available():
+        pytest.skip("GPU backend not available")
+
     # simulation parameters
     wavelength = 1.0  # Wavelength in micrometer (μm)
     pixel_size = wavelength / 8  # Pixel size in micrometer (μm)
@@ -106,23 +118,28 @@ def test_maxwell_2d(use_gpu):
     # Source term
     # Create a plane wave source with Gaussian intensity profile with incident angle theta
     source_values, source_position = gaussian_beam(
-        shape=(sim_size[1]//2),  # source shape, 1D in Y direction, in micrometer (μm)
-        origin='topleft',  # source position is defined with respect to this origin
-        position=[2, 0, 0, 0],  # source top left position in [polarization axis, x , y, z]. 2 for z-polarization. x, y, z in micrometer (μm)
-        source_plane='y',
+        shape=(sim_size[1] // 2),  # source shape, 1D in Y direction, in micrometer (μm)
+        origin="topleft",  # source position is defined with respect to this origin
+        position=[
+            2,
+            0,
+            0,
+            0,
+        ],  # source top left position in [polarization axis, x , y, z]. 2 for z-polarization. x, y, z in micrometer (μm)
+        source_plane="y",
         pixel_size=pixel_size,
-        theta=np.pi / 4, 
-        wavelength=wavelength, 
+        theta=np.pi / 4,
+        wavelength=wavelength,
     )
 
     u = simulate(
         permittivity=permittivity,
-        sources=[ (source_values, source_position) ],
+        sources=[(source_values, source_position)],
         wavelength=wavelength,
         pixel_size=pixel_size,
         boundary_width=4,  # Boundary width in micrometer (μm)
         periodic=(False, False, True),
-        use_gpu=use_gpu
+        use_gpu=use_gpu,
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation

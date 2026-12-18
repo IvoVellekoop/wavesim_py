@@ -1,9 +1,11 @@
-""" 
+"""
 Helmholtz 3D disordered medium test
 ===================================
-Test for propagation in a 3D disordered medium. 
-Compare with reference solution (matlab repo result). 
+Test for propagation in a 3D disordered medium.
+Compare with reference solution (matlab repo result).
 """
+
+# sphinx_gallery_thumbnail_path = "_static/helmholtz_3d_disordered.png"
 
 import numpy as np
 from time import time
@@ -24,18 +26,18 @@ sim_size = np.asarray(permittivity.shape) * pixel_size
 # Create a point source at the center of the domain
 source_values, source_position = point_source(
     position=sim_size / 2 - pixel_size,  # Source center position in the center of the domain in micrometer (μm)
-    pixel_size=pixel_size
+    pixel_size=pixel_size,
 )
 
 # Run the wavesim iteration and get the computed field
 start = time()
 u, iterations, residual_norm = simulate(
-    permittivity=permittivity, 
-    sources=[ (source_values, source_position) ], 
-    wavelength=wavelength, 
-    pixel_size=pixel_size, 
+    permittivity=permittivity,
+    sources=[(source_values, source_position)],
+    wavelength=wavelength,
+    pixel_size=pixel_size,
     boundary_width=2,  # Boundary width in micrometer (μm)
-    periodic=(False, False, False)
+    periodic=(False, False, False),
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")

@@ -187,3 +187,9 @@ sg_execution_times.rst
 
 
 /poetry.lock
+
+# Ignore light examples directory
+examples/light_examples/
+
+# Personal angle-study script (kept locally, not tracked)
+examples/acoustic_examples/test_angles.py

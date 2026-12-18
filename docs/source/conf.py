@@ -4,11 +4,13 @@
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
 # -- Path setup --------------------------------------------------------------
+import importlib.metadata
 import os
 import sys
 import shutil
 from pathlib import Path
 
+from docutils import nodes
 from sphinx_markdown_builder import MarkdownBuilder
 
 # import wavesim.engine.functions
@@ -22,9 +24,9 @@ sys.path.append(root_dir)
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 project = "wavesim"
-copyright = "2024, Ivo Vellekoop, and Swapnil Mache, University of Twente"
-# author = "Swapnil Mache, Ivo M. Vellekoop"
-release = "0.2.0a1"
+copyright = "2024-2026, Ivo Vellekoop, Swapnil Mache, University of Twente; Rayfos Ltd. (contributions by Michael Ktistakis); and Giannis Stergou, Foundation for Research and Technology - Hellas (acoustic solver)"
+# author = "Ivo M. Vellekoop, Swapnil Mache, Giannis Stergou"
+release = importlib.metadata.version("wavesim")  # taken from pyproject.toml through the installed package
 html_title = "WaveSim - A Python package for wave propagation simulation"
 
 # -- latex configuration -----------------------------------------------------
@@ -62,11 +64,15 @@ latex_docclass = {
     "manual": "scrartcl",
     "howto": "scrartcl",
 }
-latex_documents = [("index_latex",
-                    "wavesim.tex",
-                    "WaveSim - A Python package for wave propagation simulation",
-                    "",
-                    "howto",)]
+latex_documents = [
+    (
+        "index_latex",
+        "wavesim.tex",
+        "WaveSim - A Python package for wave propagation simulation",
+        "",
+        "howto",
+    )
+]
 latex_toplevel_sectioning = "section"
 bibtex_default_style = "unsrt"
 bibtex_bibfiles = ["references.bib"]
@@ -104,7 +110,7 @@ html_theme = "sphinx_rtd_theme"
 # https://sphinx-gallery.github.io/stable/configuration.html
 sphinx_gallery_conf = {
     "examples_dirs": "../../examples",  # path to your example scripts
-    "ignore_pattern": "__init__.py|boundary_approximation.py",  # ignore files that match this pattern
+    "ignore_pattern": "__init__.py|new_interface_demo.py",  # ignore files that match this pattern
     "gallery_dirs": "auto_examples",  # path to where to save gallery generated output
 }
 
@@ -113,13 +119,18 @@ sphinx_gallery_conf = {
 def visit_citation(self, node):
     """Patch-in function for markdown builder to support citations."""
     id = node["ids"][0]
-    # wavesim.engine.functions.add(f'<a name="{id}"></a>')
-    self.add(f'<a name="{id}"></a>')
+    self.add(f'<a name="{id}"></a>', prefix_eol=2)
+
+
+def depart_citation(self, node):
+    """Patch-in function for markdown builder to support citations."""
+    pass
 
 
 def visit_label(self, node):
     """Patch-in function for markdown builder to support citations."""
-    pass
+    self.add(f"[{node.astext()}]")
+    raise nodes.SkipNode  # the label is fully written, so skip its children and the depart_label call
 
 
 def setup(app):
@@ -137,8 +148,9 @@ def setup(app):
     # monkey-patch the MarkdownTranslator class to support citations
     # TODO: this should be done in the markdown builder itself
     cls = MarkdownBuilder.default_translator_class
-    # cls.visit_citation = visit_citation
-    # cls.visit_label = visit_label
+    cls.visit_citation = visit_citation
+    cls.depart_citation = depart_citation
+    cls.visit_label = visit_label
 
 
 def source_read(app, docname, source):

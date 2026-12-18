@@ -5,6 +5,8 @@ This example demonstrates all the arguments of the simulate wrapper
 function through an example solving Maxwell's equations.
 """
 
+# sphinx_gallery_thumbnail_path = "_static/maxwell_simulate.png"
+
 import numpy as np
 from cupy import asnumpy
 from time import time
@@ -76,16 +78,19 @@ u, iterations, residual_norm = simulate(
     full_residuals=True,  # if true return full residuals, and if False, return only the final residual norm. Default is False.
     crop_boundaries=True,  # if true crop the boundaries of the field to remove the absorbing boundaries. Default is True.
     callback=simulation_callback,
+    pseudo_propagation_distance=2
+    * np.max(sim_size)
+    / wavelength,  # pseudo-propagation distance in wavelengths. Default is None.
 )
 sim_time = time() - start
 print(f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s")
-print(f"(Residual norm {residual_norm[-1]:.2e})")
+print(f"(Residual norm {residual_norm[-1]:.2e})")  # type: ignore # residual_norm is a list of residuals at each iteration since full_residuals=True
 
 # Plot the results (with absorbing boundaries)
 plot_computed(u[0, ...], pixel_size, log=True)
 
 # Plot the residual norm with iterations
-plt.semilogy(np.arange(1, iterations + 1), [asnumpy(r) for r in residual_norm])
+plt.semilogy(np.arange(1, iterations + 1), [asnumpy(r) for r in residual_norm])  # type: ignore
 plt.xlabel("Iterations")
 plt.ylabel("Residual norm")
 plt.show()

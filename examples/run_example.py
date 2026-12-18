@@ -5,6 +5,8 @@ Example script to run a simulation of a point source in a
 random refractive index map using the Helmholtz equation.
 """
 
+# sphinx_gallery_thumbnail_path = "_static/run_example.png"
+
 import numpy as np
 from time import time
 

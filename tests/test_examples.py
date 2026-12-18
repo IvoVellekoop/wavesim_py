@@ -10,13 +10,12 @@ from wavesim.utilities import relative_error, all_close
 
 """ Tests to compare the result of wavesim_py with that of wavesim (MATLAB) """
 
+pytestmark = pytest.mark.gpu
+
+
 @pytest.mark.parametrize(
     "n_domains",
-    [
-        None,  # periodic boundaries, wrapped field.
-        (1, 1, 1),  # wrapping correction (here and beyond)
-        (2, 1, 1)
-    ],
+    [None, (1, 1, 1), (2, 1, 1)],  # periodic boundaries, wrapped field.  # wrapping correction (here and beyond)
 )
 def test_1d_glass_plate(n_domains: tuple[int, ...]):
     """Test for 1D propagation through glass plate. Compare with reference solution (matlab repo result)."""
@@ -25,24 +24,25 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
     pixel_size = wavelength / 4  # pixel size in micrometer (μm)
 
     # Create refractive index map
-    n_size = (256, 1, 1)  # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
+    # size of simulation domain (in pixels in x, y, and z direction). We want to set up a 1D simulation, so y and z are 1.
+    n_size = (256, 1, 1)
     refractive_index = np.ones(n_size, dtype=np.complex64)  # background refractive index of 1
     refractive_index[99:130] = 1.5  # glass plate with refractive index of 1.5 in the defined region
 
     source_values, source_position = point_source(
         position=[0, 0, 0],  # source center position at the (starting) edge of the domain in micrometer (μm)
-        pixel_size=pixel_size
+        pixel_size=pixel_size,
     )
 
     # Run the wavesim iteration and get the computed field
     u = simulate(
-        permittivity=refractive_index**2, 
-        sources=[ (source_values, source_position) ], 
-        wavelength=wavelength, 
-        pixel_size=pixel_size, 
+        permittivity=refractive_index**2,
+        sources=[(source_values, source_position)],
+        wavelength=wavelength,
+        pixel_size=pixel_size,
         boundary_width=5,  # boundary width in micrometer (μm)
-        periodic=(False, True, True), 
-        n_domains=n_domains
+        periodic=(False, True, True),
+        n_domains=n_domains,
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
@@ -65,7 +65,7 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
         (1, 2, 1),
         (1, 3, 1),
         (2, 2, 1),
-        (3, 2, 1)
+        (3, 2, 1),
     ],
 )
 def test_2d_low_contrast(n_domains):
@@ -79,10 +79,14 @@ def test_2d_low_contrast(n_domains):
 
     # Load image and create refractive index map
     oversampling = 0.25
-    im = np.asarray(open("examples/wavesim_mat_to_py/logo_structure_vector.png")) / 255  # Load image and normalize to [0, 1]
+    im = (
+        np.asarray(open("examples/wavesim_mat_to_py/logo_structure_vector.png")) / 255
+    )  # Load image and normalize to [0, 1]
     n_im = (np.where(im[:, :, 2] > 0.25, 1, 0) * (n_fat - n_water)) + n_water  # Assign refractive index to pixels
     n_roi = int(oversampling * n_im.shape[0])  # Size of ROI in pixels
-    permittivity = np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None] ** 2  # permittivity of the domain
+    permittivity = (
+        np.asarray(fromarray(n_im).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None] ** 2
+    )  # permittivity of the domain
 
     # Source term
     source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
@@ -90,13 +94,13 @@ def test_2d_low_contrast(n_domains):
 
     # Run the wavesim iteration and get the computed field
     u = simulate(
-        permittivity=permittivity, 
-        sources=[ (source_values, source_position) ], 
-        wavelength=wavelength, 
-        pixel_size=pixel_size, 
-        boundary_width=5,  # Boundary width in micrometer (μm) 
-        periodic=(False, False, True), 
-        n_domains=n_domains
+        permittivity=permittivity,
+        sources=[(source_values, source_position)],
+        wavelength=wavelength,
+        pixel_size=pixel_size,
+        boundary_width=5,  # Boundary width in micrometer (μm)
+        periodic=(False, False, True),
+        n_domains=n_domains,
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
@@ -112,11 +116,7 @@ def test_2d_low_contrast(n_domains):
 
 @pytest.mark.parametrize(
     "n_domains",
-    [
-        None,  # periodic boundaries, wrapped field.
-        (1, 1, 1),  # wrapping correction (here and beyond)
-        (1, 2, 1)
-    ],
+    [None, (1, 1, 1), (1, 2, 1)],  # periodic boundaries, wrapped field.  # wrapping correction (here and beyond)
 )
 def test_2d_high_contrast(n_domains):
     """Test for propagation in 2D structure made of iron, with high refractive index contrast.
@@ -129,13 +129,17 @@ def test_2d_high_contrast(n_domains):
 
     # Load image and create refractive index map
     oversampling = 0.25
-    im = np.asarray(open("examples/wavesim_mat_to_py/logo_structure_vector.png")) / 255  # Load image and normalize to [0, 1]
+    im = (
+        np.asarray(open("examples/wavesim_mat_to_py/logo_structure_vector.png")) / 255
+    )  # Load image and normalize to [0, 1]
     n_im = (np.where(im[:, :, 2] > 0.25, 1, 0) * n_contrast) + 1  # Assign refractive index to pixels
     n_roi = int(oversampling * n_im.shape[0])  # Size of ROI in pixels
     permittivity = np.asarray(fromarray(n_im.real).resize((n_roi, n_roi), Resampling.BILINEAR)) + 1j * np.asarray(
         fromarray(n_im.imag).resize((n_roi, n_roi), Resampling.BILINEAR)
     )  # Resize to n_roi x n_roi
-    permittivity = permittivity[..., None] ** 2  # Add a dimension to make the array 3D and square it to get permittivity
+    permittivity = (
+        permittivity[..., None] ** 2
+    )  # Add a dimension to make the array 3D and square it to get permittivity
 
     # Source term
     source_values = np.asarray(fromarray(im[:, :, 1]).resize((n_roi, n_roi), Resampling.BILINEAR))[..., None]
@@ -143,14 +147,14 @@ def test_2d_high_contrast(n_domains):
 
     # Run the wavesim iteration and get the computed field
     u = simulate(
-        permittivity=permittivity, 
-        sources=[ (source_values, source_position) ], 
-        wavelength=wavelength, 
-        pixel_size=pixel_size, 
+        permittivity=permittivity,
+        sources=[(source_values, source_position)],
+        wavelength=wavelength,
+        pixel_size=pixel_size,
         boundary_width=5,  # Boundary width in micrometer (μm)
-        periodic=(False, False, True), 
-        n_domains=n_domains, 
-        max_iterations=int(1.0e5)
+        periodic=(False, False, True),
+        n_domains=n_domains,
+        max_iterations=int(1.0e5),
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
@@ -179,7 +183,7 @@ def test_2d_high_contrast(n_domains):
         (2, 2, 2),
         (3, 2, 1),
         (3, 1, 2),
-        (1, 2, 3)
+        (1, 2, 3),
     ],
 )
 def test_3d_disordered(n_domains):
@@ -195,18 +199,18 @@ def test_3d_disordered(n_domains):
     # Source term
     source_values, source_position = point_source(
         position=sim_size / 2 - pixel_size,  # Source center position in the center of the domain in micrometer (μm)
-        pixel_size=pixel_size
+        pixel_size=pixel_size,
     )
 
     # Run the wavesim iteration and get the computed field
     u = simulate(
-        permittivity=permittivity, 
-        sources=[ (source_values, source_position) ], 
-        wavelength=wavelength, 
-        pixel_size=pixel_size, 
+        permittivity=permittivity,
+        sources=[(source_values, source_position)],
+        wavelength=wavelength,
+        pixel_size=pixel_size,
         boundary_width=2,  # Boundary width in micrometer (μm)
-        periodic=(False, False, False), 
-        n_domains=n_domains
+        periodic=(False, False, False),
+        n_domains=n_domains,
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation

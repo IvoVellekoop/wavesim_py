@@ -6,6 +6,8 @@ with rectangular block(s) of material(s) in a homogeneous background
 permittivity, by solving Maxwell's equations.
 """
 
+# sphinx_gallery_thumbnail_path = "_static/maxwell_2d_create_medium.png"
+
 import numpy as np
 from time import time
 

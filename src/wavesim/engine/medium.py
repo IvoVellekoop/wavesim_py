@@ -328,7 +328,7 @@ class Medium:
         if max_pixel_size >= shortest_wavelength / 2:
             raise ValueError(
                 f"Nyquist criterion violated: the pixel size must be smaller than half of the wavelength in the medium with the highest permittivity."
-                f"The current pixel size is {max_pixel_size} and the smallest posisble pixel size is  {shortest_wavelength/2}."
+                f"The current pixel size is {max_pixel_size} and the largest possible pixel size is  {shortest_wavelength/2}."
             )
         if max_pixel_size >= shortest_wavelength / 3:
             logger.warning(

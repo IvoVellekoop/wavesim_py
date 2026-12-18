@@ -25,7 +25,7 @@ jobs:
         run: |
           uv run --no-sync sphinx-build -b markdown docs/source docs/_build/markdown
           git diff --exit-code -- README.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: html-documentation
           path: docs/_build/html/

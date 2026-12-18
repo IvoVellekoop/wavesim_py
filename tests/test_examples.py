@@ -17,7 +17,8 @@ pytestmark = pytest.mark.gpu
     "n_domains",
     [None, (1, 1, 1), (2, 1, 1)],  # periodic boundaries, wrapped field.  # wrapping correction (here and beyond)
 )
-def test_1d_glass_plate(n_domains: tuple[int, ...]):
+@pytest.mark.parametrize("use_gpu", [False, True])  # False for CPU, True for GPU acceleration
+def test_1d_glass_plate(n_domains: tuple[int, ...], use_gpu: bool):
     """Test for 1D propagation through glass plate. Compare with reference solution (matlab repo result)."""
     # Parameters
     wavelength = 1.0  # wavelength in micrometer (μm)
@@ -43,6 +44,7 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
         boundary_width=5,  # boundary width in micrometer (μm)
         periodic=(False, True, True),
         n_domains=n_domains,
+        use_gpu=use_gpu,
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
@@ -68,7 +70,8 @@ def test_1d_glass_plate(n_domains: tuple[int, ...]):
         (3, 2, 1),
     ],
 )
-def test_2d_low_contrast(n_domains):
+@pytest.mark.parametrize("use_gpu", [False, True])  # False for CPU, True for GPU acceleration
+def test_2d_low_contrast(n_domains, use_gpu):
     """Test for propagation in 2D structure with low refractive index contrast (made of fat and water to mimic
     biological tissue). Compare with reference solution (matlab repo result)."""
     # Parameters
@@ -101,6 +104,7 @@ def test_2d_low_contrast(n_domains):
         boundary_width=5,  # Boundary width in micrometer (μm)
         periodic=(False, False, True),
         n_domains=n_domains,
+        use_gpu=use_gpu,
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation
@@ -186,7 +190,8 @@ def test_2d_high_contrast(n_domains):
         (1, 2, 3),
     ],
 )
-def test_3d_disordered(n_domains):
+@pytest.mark.parametrize("use_gpu", [False, True])  # False for CPU, True for GPU acceleration
+def test_3d_disordered(n_domains, use_gpu):
     """Test for propagation in a 3D disordered medium. Compare with reference solution (matlab repo result)."""
     # Parameters
     wavelength = 1.0  # Wavelength in micrometer (μm)
@@ -211,6 +216,7 @@ def test_3d_disordered(n_domains):
         boundary_width=2,  # Boundary width in micrometer (μm)
         periodic=(False, False, False),
         n_domains=n_domains,
+        use_gpu=use_gpu,
     )[0]
 
     # load dictionary of results from matlab wavesim/anysim for comparison and validation

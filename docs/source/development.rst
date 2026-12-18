@@ -44,6 +44,10 @@ environments can also be protected with deployment approval rules.
 Building the documentation
 --------------------------------------------------
 
+GitHub Actions builds the HTML documentation on pushes and pull requests and makes it
+available as a workflow artifact. Read the Docs publishes the documentation for its
+configured versions.
+
 .. only:: html or markdown
 
     The html, and pdf versions of the documentation, as well as the ``README.md`` file in the root directory of the repository, are automatically generated from the docstrings in the source code and reStructuredText source files in the repository.

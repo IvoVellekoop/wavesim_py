@@ -1,0 +1,28 @@
+name: Documentation
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  html:
+    runs-on: ubuntu-latest
+    env:
+      CUDA_VISIBLE_DEVICES: "-1"
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v7
+      - name: Install dependencies
+        run: uv sync --extra docs --extra dev
+      - name: Build HTML documentation
+        run: uv run --no-sync sphinx-build -b html docs/source docs/_build/html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: html-documentation
+          path: docs/_build/html/
+          if-no-files-found: error
